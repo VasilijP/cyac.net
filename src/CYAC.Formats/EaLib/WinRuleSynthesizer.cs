@@ -74,15 +74,15 @@ public static class WinRuleSynthesizer
     public sealed class Layout
     {
         public int[] ExportOffsets { get; } = new int[5];
-        public List<int> HelperOffsets { get; } = new();
+        public List<int> HelperOffsets { get; } = [];
         /// <summary>Code-entity spans (offset, length) — helpers and the 5 functions.</summary>
-        public List<(int Off, int Len, string What)> CodeSpans { get; } = new();
+        public List<(int Off, int Len, string What)> CodeSpans { get; } = [];
         /// <summary>Every near-call target emitted (must land on a helper).</summary>
-        public List<int> CallTargets { get; } = new();
+        public List<int> CallTargets { get; } = [];
         /// <summary>Text key -&gt; (offset, length) in the block.</summary>
         public Dictionary<string, (int Off, int Len)> Texts { get; } = new();
         public int SaveOff { get; set; }
-        public List<int> ByteVarOffsets { get; } = new();
+        public List<int> ByteVarOffsets { get; } = [];
         public int FirstCodeOffset { get; set; }
         public int Size { get; set; }
     }
@@ -327,7 +327,7 @@ public static class WinRuleSynthesizer
                     {
                         foreach (WinRuleTest t in s.Tests!) EmitTest(a, t, after, ctx.CtrOff);
                     }
-                    EmitBody(a, s.Body ?? new List<WinRuleStmt>(), style, ctx);
+                    EmitBody(a, s.Body ?? [], style, ctx);
                     a.Label(after);
                     break;
                 }
@@ -399,20 +399,20 @@ public static class WinRuleSynthesizer
         return a.Resolve();
     }
 
-    private static byte[] Prologue(int save) => new byte[]
-    {
+    private static byte[] Prologue(int save) =>
+    [
         0x55, 0x8B, 0xEC,                      // push bp; mov bp,sp
         0x56, 0x57,                            // push si; push di
         0x2E, 0x8C, 0x1E, (byte)save, (byte)(save >> 8),   // mov cs:[save],ds
         0x8C, 0xC8,                            // mov ax,cs
-        0x8E, 0xD8,                            // mov ds,ax
-    };
+        0x8E, 0xD8 // mov ds,ax
+    ];
 
-    private static byte[] Epilogue(int save) => new byte[]
-    {
+    private static byte[] Epilogue(int save) =>
+    [
         0x2E, 0x8E, 0x1E, (byte)save, (byte)(save >> 8),   // mov ds,cs:[save]
-        0x5F, 0x5E, 0x5D, 0xCB,                // pop di; pop si; pop bp; retf
-    };
+        0x5F, 0x5E, 0x5D, 0xCB // pop di; pop si; pop bp; retf
+    ];
 
     private static byte[] Latin1(string s) => Encoding.Latin1.GetBytes(s);
 
@@ -431,16 +431,16 @@ public static class WinRuleSynthesizer
     /// </summary>
     private sealed class Asm
     {
-        private readonly List<byte> _buf = new();
+        private readonly List<byte> _buf = [];
         private readonly Dictionary<string, int> _labels = new();
-        private readonly List<(int BufOff, string Label)> _fix = new();
+        private readonly List<(int BufOff, string Label)> _fix = [];
         private int _uid;
 
         public Asm(int org) { Org = org; }
 
         public int Org { get; }
         public int Here => Org + _buf.Count;
-        public List<int> CallTargets { get; } = new();
+        public List<int> CallTargets { get; } = [];
 
         public string NewLabel(string prefix) => $"{prefix}{++_uid}";
 
@@ -509,7 +509,7 @@ public static class WinRuleSynthesizer
     /// </summary>
     public static List<string> Sanity(byte[] block, Layout? layout = null)
     {
-        List<string> errs = new List<string>();
+        List<string> errs = [];
         if (block.Length < 10 + 5) { errs.Add($"block is only {block.Length} B"); return errs; }
         int[] offs = new int[5];
         for (int i = 0; i < 5; i++) offs[i] = block[i * 2] | (block[i * 2 + 1] << 8);

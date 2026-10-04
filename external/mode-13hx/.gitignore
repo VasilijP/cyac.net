@@ -3,3 +3,8 @@
 /src/bin
 /src/.idea
 /src/obj
+/tests/*/bin
+/tests/*/obj
+
+# the paddle demo writes its controls file into the working directory
+paddle-controls.json

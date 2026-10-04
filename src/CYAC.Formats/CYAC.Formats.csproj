@@ -1,13 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    CYAC.Formats — shared, UI-free library of CYAC on-disk format codecs.
+    CYAC.Formats — shared, UI-free library of the game's on-disk format codecs.
 
-    Extracted from CYAC.Tools.ResourceBrowser/EaLib in the r102 mission-system
-    campaign (pilot 9, stage 2) so that BOTH the read-only resource browser and
-    the (write-capable) mission editor sit on one implementation.  The browser
-    remains read-only; every WRITE path (EaLibWriter, LzssCompressor) lives
-    here and is exercised by the editor.
+    One implementation serves both the read-only tools and the write-capable
+    mission editor; every WRITE path (EaLibWriter, LzssCompressor) lives here.
 
     No Avalonia / no UI dependencies — this must stay usable from plain CLI
     tools and test harnesses.

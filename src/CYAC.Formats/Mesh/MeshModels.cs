@@ -105,7 +105,7 @@ public sealed class Polygon
     // Raw record bytes (variable-length, opcode-dispatched). Stored so the
     // viewer can show a hex dump alongside the decoded field interpretation.
     // Empty array when not populated.
-    public byte[] RawBytes { get; set; } = Array.Empty<byte>();
+    public byte[] RawBytes { get; set; } = [];
 
     // sub_obj parent header offset (image@). Non-zero only when RecordKind ∈
     // {SubObjPolygon, SubObjEdge, SubObjOther}. Lets the viewer group
@@ -238,7 +238,7 @@ public sealed class MeshRecord
     // (immediately preceding `PolyBlockStart`) when one was detected;
     // `SubObjectHeader` (single field above) duplicates that entry for
     // backwards compat. Empty when no headers were found in the gap.
-    public SubObjectHeader[] AllSubObjectHeaders { get; init; } = Array.Empty<SubObjectHeader>();
+    public SubObjectHeader[] AllSubObjectHeaders { get; init; } = [];
 
     // per-face-group OOB count. Polygons tagged `FaceGroupPolyOob`
     // (indices exceed owner sub-mesh's vert_count or exceed the
@@ -259,7 +259,7 @@ public sealed class MeshRecord
     // (mesh_visibility_lod_select @0x16BE8). This MeshRecord is ONE LOD.
     public int LodIndex { get; init; } = -1;             // which LOD this record is (0..2); -1 = legacy path
     public int LodPopulatedCount { get; init; }          // how many LODs this object has
-    public int[] LodVertCounts { get; init; } = Array.Empty<int>();  // vert_count per LOD slot (0 = absent)
+    public int[] LodVertCounts { get; init; } = [];// vert_count per LOD slot (0 = absent)
     public string? LodEngineNote { get; init; }          // "engine draws one-of" annotation for the UI
 }
 
@@ -313,7 +313,7 @@ public sealed class DescriptorItem
     public byte Flag { get; init; }
     public ushort NextPtr { get; init; }
     public byte Color { get; init; }
-    public byte[] Indices { get; init; } = Array.Empty<byte>();
+    public byte[] Indices { get; init; } = [];
     public ushort[]? FaceIds { get; init; }
 }
 

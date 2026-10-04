@@ -45,7 +45,7 @@ namespace CYAC.Formats.EaLib;
 public static class SMissionDecoder
 {
     /// <summary>u16 0x6319, u16 0x0620 — image@0x09745 / image@0x0974D.</summary>
-    public static ReadOnlySpan<byte> Magic => new byte[] { 0x19, 0x63, 0x20, 0x06 };
+    public static ReadOnlySpan<byte> Magic => [0x19, 0x63, 0x20, 0x06];
 
     /// <summary>
     /// The briefing-text destination buffer, in bytes.
@@ -130,7 +130,7 @@ public static class SMissionDecoder
             [0x89] = OperandKind.Script,  // AUTHORED AI SCRIPT       image@0x09D14
         };
 
-    // ---- human-readable tag names (P3 §2 / §5; unnamed tags stay generic) --
+    // ---- human-readable tag names (unnamed tags stay generic) --
 
     public static string DirectiveName(byte tag) => tag switch
     {
@@ -284,15 +284,15 @@ public static class SMissionDecoder
         public required int FileOffset { get; init; }     // file offset of block byte 0
         public required int[] ExportOffsets { get; init; } // 5 entries, block-relative
 
-        /// <summary>P4 §2 slot names (the 5-slot ABI).</summary>
+        /// <summary>Slot names (the 5-slot ABI).</summary>
         public static readonly string[] SlotNames =
-        {
+        [
             "get_briefing_text",   // 0 — s_asset_briefing_text_extract @image@0x0966B
             "on_slot_destroyed",   // 1 — wrapper @image@0x08C72
             "script_hook",         // 2 — wrapper @image@0x08CAB (AI opcode 0xE0)
             "check_win_condition", // 3 — combat_vtable_slot_dispatch @image@0x08BF0
-            "get_debrief_text",    // 4 — ui_post_death_message @image@0x25BAF
-        };
+            "get_debrief_text" // 4 — ui_post_death_message @image@0x25BAF
+        ];
 
         /// <summary>
         /// Upper bound on a slot's extent: distance to the next-higher export
@@ -319,7 +319,7 @@ public static class SMissionDecoder
         /// <summary>
         /// Independent (fixture-free) recovery of slot 0's briefing copy, the
         /// way func0 does it: `mov si,imm16; mov cx,imm16; les di,[bp+6]; rep
-        /// movsb` (P4 §5.1 — 50/51 modules; FREE.S's slot 0 is a no-op). Scans
+        /// movsb` (50/51 modules; FREE.S's slot 0 is a no-op). Scans
         /// the slot-0 body up to the `rep movsb` and returns the last `mov si`
         /// / `mov cx` immediates before it.
         /// </summary>
@@ -393,7 +393,7 @@ public static class SMissionDecoder
         }
     }
 
-    /// <summary>Fine accounting class -> the 8 P3 §4 report classes.</summary>
+    /// <summary>Fine accounting class -> the 8 report classes.</summary>
     public static readonly IReadOnlyDictionary<string, string> Rollups =
         new Dictionary<string, string>
         {
@@ -479,7 +479,7 @@ public static class SMissionDecoder
     public static SFile Parse(byte[] data, string name = "?")
     {
         Reader r = new Reader(data);
-        List<string> notes = new List<string>();
+        List<string> notes = [];
 
         // ---- header (8 bytes) --------------------------------------------
         r.Mark();
@@ -491,7 +491,7 @@ public static class SMissionDecoder
         r.Account("header");
 
         // ---- section 1 ----------------------------------------------------
-        List<Sec1Record> sec1 = new List<Sec1Record>();
+        List<Sec1Record> sec1 = [];
         while (true)
         {
             r.Mark();
@@ -523,7 +523,7 @@ public static class SMissionDecoder
         int nameCount = r.U16();     // image@0x09934
         int namesLen = r.U16();      // image@0x0993B
         r.Account("sec2_header");
-        List<byte[]> names = new List<byte[]>();
+        List<byte[]> names = [];
         r.Mark();
         for (int i = 0; i < nameCount; i++) names.Add(r.CStrBytes());  // image@0x09983
         r.Account("names");
@@ -534,7 +534,7 @@ public static class SMissionDecoder
         r.Account("names_term");
 
         // ---- section 2 object / directive stream --------------------------
-        List<object> items = new List<object>();
+        List<object> items = [];
         int? subtypeMax = null;      // [0xB54A], set by directive 0x83
         while (true)
         {
@@ -587,7 +587,7 @@ public static class SMissionDecoder
             }
 
             // ---- attribute loop (image@0x09B58) ----
-            List<Attr> attrs = new List<Attr>();
+            List<Attr> attrs = [];
             Position pos;
             while (true)
             {
@@ -645,7 +645,7 @@ public static class SMissionDecoder
                         pos = new Position(a, 0, Coords(r, 2), null);
                         break;
                     case 2:
-                        pos = new Position(a, r.U8(), Array.Empty<int>(), null); // image@0x09F60
+                        pos = new Position(a, r.U8(), [], null); // image@0x09F60
                         break;
                     case 3:
                     {
@@ -666,8 +666,8 @@ public static class SMissionDecoder
                         break;
                     }
                     case 7:
-                        pos = new Position(a, 0, Array.Empty<int>(),
-                                           new[] { r.U8(), r.U8(), r.U8() });
+                        pos = new Position(a, 0, [],
+                            [r.U8(), r.U8(), r.U8()]);
                         break;
                     default:
                         throw new ParseException(
@@ -680,7 +680,7 @@ public static class SMissionDecoder
         }
 
         // ---- trailer (image@0x0A350..0x0A376) -----------------------------
-        List<TrailerItem> trailer = new List<TrailerItem>();
+        List<TrailerItem> trailer = [];
         ModuleBlock? module = null;
         while (true)
         {
@@ -924,7 +924,7 @@ public static class SMissionDecoder
     /// <summary>Parse every .S/.W entry of an archive (2b.lib), in archive order.</summary>
     public static List<SFile> ParseArchive(EaLibArchive archive)
     {
-        List<SFile> outList = new List<SFile>();
+        List<SFile> outList = [];
         foreach (EaLibEntry e in archive.Entries)
         {
             if (!IsMissionAsset(e.Name)) continue;

@@ -27,15 +27,15 @@ namespace CYAC.Formats.EaLib;
 /// parameter says ("semantic"), or to stay the same ("inert", no longer editable).
 /// </para>
 /// <para>
-/// A container is refused, with the reason, where the Python tool would stop: no module block, a
-/// module that does not disassemble, a rule model that cannot be computed.  One check is added: the
-/// header's table offset must point at the module block, since every file offset is computed from it.
+/// A container is refused, with the reason, when it has no module block, a module that does not
+/// disassemble, or a rule model that cannot be computed, or when the header's table offset does not
+/// point at the module block (every file offset is computed from it).
 /// </para>
 /// </remarks>
 public static class WinRuleParamCollector
 {
     /// <summary>The note every briefing copy carries.</summary>
-    public const string BriefingNote = "(src,len) copy — string edits move the module layout; stage-2.1 territory";
+    public const string BriefingNote = "(src,len) copy — string edits move the module layout";
 
     /// <summary>What an inert parameter's meaning gains.</summary>
     public const string InertNote = " [INERT: dead rule in shipped form — patching it has no semantic effect]";
@@ -106,7 +106,7 @@ public static class WinRuleParamCollector
     }
 
     /// <summary>
-    /// <c>imm_encoding</c>: the width and block offset of an instruction's trailing immediate, for the
+    /// Immediate encoding: the width and block offset of an instruction's trailing immediate, for the
     /// opcodes whose immediate is a patchable scalar (the ALU compares/arithmetic and <c>mov reg, imm</c>).
     /// How the immediate reads as a number is <see cref="WinRulesCatalog.FormOf"/>.
     /// </summary>
@@ -206,15 +206,16 @@ public static class WinRuleParamCollector
             };
         }
 
-        mission.RuleLines = RuleLines(rules);
+        mission.RuleLines = WinRuleVocabulary.BespokeRuleLines.TryGetValue(name, out IReadOnlyList<string>? lines)
+            ? [.. lines]
+            : RuleLines(rules);
         return mission;
     }
 
-    /// <summary>The author-readable rule lines (the wording of the Python tool's
-    /// <c>--rules</c>).</summary>
+    /// <summary>The readable rule lines derived from the rule model.</summary>
     private static List<string> RuleLines(ModuleRules m)
     {
-        List<string> lines = new List<string>();
+        List<string> lines = [];
         foreach (int slot in (int[])[1, 2])
         {
             if (m.Event(slot) is { Count: > 0 } map)
@@ -242,13 +243,13 @@ public static class WinRuleParamCollector
         return lines;
     }
 
-    // ---- collect_params ----------------------------------------------------------------------
+    // ---- Parameter collection ----------------------------------------------------------------
 
     private static List<Draft> CollectParams(string name, ModuleAnalysis r, ModuleRules m,
                                              IReadOnlyList<WinRuleVocabulary.Annotation> annotations)
     {
-        List<Draft> drafts = new List<Draft>();
-        HashSet<int> seen = new HashSet<int>();
+        List<Draft> drafts = [];
+        HashSet<int> seen = [];
         IReadOnlyList<string> besp = m.BespokeSlots;
         CheckWinRule? cw = m.CheckWin;
         long? fn3Helper = cw?.Helper;
@@ -265,11 +266,11 @@ public static class WinRuleParamCollector
             (int size, int ioff) = encoding;
             int val = ImmediateValue(ins.I, size);
 
-            // The Python tool caps every byte immediate at 0x7F.  That is exact for the sign-extended
+            // Every byte immediate is capped at 0x7F.  That is exact for the sign-extended
             // 0x83 group and conservative for the byte operations, whose immediate holds 0..255
             // (WinRulesCatalog.FormOf); widening their cap would change the proven range of four
             // shipped parameters (ALONE besp_cmp2, GAUNTLET besp_cmp1, INSTR besp_cmp7, MOOLAH
-            // besp_cmp3: 127 -> 255), so it waits for a ruling.
+            // besp_cmp3: 127 -> 255), so the cap stays.
             if (size == 1 && vmax > 0x7F)
             {
                 vmax = 0x7F;
@@ -414,7 +415,7 @@ public static class WinRuleParamCollector
         }
 
         // bespoke slots: a generic scalar scan
-        List<ModuleFunction> scan = new List<ModuleFunction>();
+        List<ModuleFunction> scan = [];
         foreach (int slot in (int[])[3, 4])
         {
             if (besp.Contains($"slot{slot}"))
@@ -522,7 +523,7 @@ public static class WinRuleParamCollector
             bytes[^size..], WinRulesCatalog.FormOf(bytes[..^size], size));
     }
 
-    /// <summary><c>_find_owner</c>: the label of the first swept function whose extent holds the offset.</summary>
+    /// <summary>The label of the first swept function whose extent holds the offset.</summary>
     private static string FindOwner(ModuleAnalysis r, int blockOffset)
     {
         foreach (ModuleFunction f in r.Exports.Concat(r.HelpersInDiscoveryOrder))
@@ -536,7 +537,7 @@ public static class WinRuleParamCollector
         return "?";
     }
 
-    // ---- verify_param ------------------------------------------------------------------------
+    // ---- Parameter verification --------------------------------------------------------------
 
     private static string Verify(byte[] body, int tableOff, int[] offs, Draft d, ModuleRules origM)
     {
@@ -705,7 +706,7 @@ public static class WinRuleParamCollector
         return b.All(e => map.TryGetValue(e.Counter, out string? v) && v == e.Arguments);
     }
 
-    /// <summary><c>_spec_tokens</c>: the non-empty pieces of a value set split at <c>,</c>, <c>+</c> and <c>-</c>.</summary>
+    /// <summary>The non-empty pieces of a value set split at <c>,</c>, <c>+</c> and <c>-</c>.</summary>
     private static HashSet<string> SpecTokens(string spec) =>
         new(spec.Split([',', '+', '-'], StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 }

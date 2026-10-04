@@ -38,7 +38,7 @@ public readonly record struct SpeechExport(
 /// payload re-points the vtable at. (The BLASTER instance is the documented one; the generalisation to
 /// all five, and the descriptor's field order, is measured here)
 /// </para>
-/// <para><b>Law L6 — the body is CODE.</b> This type models the ABI and re-emits the module exactly.</para>
+/// <para><b>The body is CODE.</b> This type models the ABI and re-emits the module exactly.</para>
 /// </remarks>
 public sealed class SpeechDriverModule
 {

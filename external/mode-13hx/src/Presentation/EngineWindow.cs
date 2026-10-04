@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using mode13hx.Configuration;
+using mode13hx.Input;
 using mode13hx.Model;
 using mode13hx.Presentation.Compression;
 using Silk.NET.Input;
@@ -25,8 +26,10 @@ public class EngineWindow : IDisposable
     private readonly Timer timer = new(1000);
     private readonly CommonOptions config;
     private volatile bool isExiting;
+    private volatile bool exitRequested; // config.ExitAction (any thread) → window.Close() on the window thread
 
     private IInputContext inputContext;
+    private InputPoller inputPoller; // only when config.InputMap != null
     private float lastMouseX, lastMouseY, lastScrollY;
     private readonly IFrameCompressor compressor;
 
@@ -61,6 +64,8 @@ public class EngineWindow : IDisposable
         timer.Elapsed += (_, _) => { Console.WriteLine($"FPS copied: {frameCount / elapsedTime.Elapsed.TotalSeconds:F1}, FPS rendered: {(frameCount + frameBuffer.DroppedFrames) / elapsedTime.Elapsed.TotalSeconds:F1}, elapsed time: {elapsedTime}, frame count: {frameCount} +dropped: {frameBuffer.DroppedFrames} PCIe Bandwidth: {bytesTransmitted / elapsedTime.Elapsed.TotalSeconds / 1024 / 1024:F2} MB/s"); };
         timer.Start();
 
+        config.ExitAction ??= () => exitRequested = true;
+
         window.Load += OnLoad;
         window.Render += OnRenderFrame;
         window.Update += OnUpdateFrame;
@@ -86,6 +91,8 @@ public class EngineWindow : IDisposable
         // Grab cursor
         foreach (ICursor cursor in inputContext.Mice.Select(m => m.Cursor))
             cursor.CursorMode = CursorMode.Raw;
+
+        if (config.InputMap != null) config.InputPoller = inputPoller = new InputPoller(inputContext, config.InputMap, config.MouseControls);
 
         elapsedTime.Restart();
         renderThread.Start();
@@ -142,6 +149,15 @@ public class EngineWindow : IDisposable
 
     private void OnUpdateFrame(double deltaTime)
     {
+        if (exitRequested) { window.Close(); return; }
+
+        if (inputPoller != null)
+        {
+            if (config.CloseOnEscape && inputContext.Keyboards.Count > 0 && inputContext.Keyboards[0].IsKeyPressed(Key.Escape)) { window.Close(); return; }
+            inputPoller.Poll();
+            return;
+        }
+
         if (inputContext.Keyboards.Count > 0)
         {
             IKeyboard kb = inputContext.Keyboards[0];
@@ -187,6 +203,7 @@ public class EngineWindow : IDisposable
     {
         renderer?.Dispose();
         glRenderer?.Dispose();
+        inputPoller?.Dispose();
         inputContext?.Dispose();
         timer.Dispose();
         window.Dispose();

@@ -394,7 +394,7 @@ public static class WinRuleExtractor
         private void Analyze()
         {
             Fn[] fns = new Fn[5];
-            SortedSet<int> pending = new SortedSet<int>();
+            SortedSet<int> pending = [];
             for (int slot = 0; slot < 5; slot++)
             {
                 int off = U16(blk, slot * 2);
@@ -445,8 +445,8 @@ public static class WinRuleExtractor
         /// </summary>
         private Fn Sweep(int off, string what, int maxBytes)
         {
-            List<Insn> insns = new List<Insn>();
-            List<int> calls = new List<int>();
+            List<Insn> insns = [];
+            List<int> calls = [];
             int addr = off;
             int reach = off;
             while (addr < blk.Length)
@@ -580,8 +580,8 @@ public static class WinRuleExtractor
                 codeFollows = false;
             }
 
-            SortedSet<int> byteOffs = new SortedSet<int>();
-            SortedSet<int> rtextOffs = new SortedSet<int>();
+            SortedSet<int> byteOffs = [];
+            SortedSet<int> rtextOffs = [];
             foreach (Fn f in _fns.Concat(_helpers.Values))
             {
                 Insn? prev = null;
@@ -609,12 +609,12 @@ public static class WinRuleExtractor
                 }
             }
 
-            List<(int Off, DataKind Kind)> items = new List<(int Off, DataKind Kind)> { (saveOff, DataKind.Save) };
+            List<(int Off, DataKind Kind)> items = [(saveOff, DataKind.Save)];
             items.AddRange(byteOffs.Select(o => (o, DataKind.Byte)));
             items.AddRange(rtextOffs.Select(o => (o, DataKind.Rtext)));
             items.Sort();
 
-            List<(int Off, DataKind Kind, byte[]? Text)> layout = new List<(int Off, DataKind Kind, byte[]? Text)>();
+            List<(int Off, DataKind Kind, byte[]? Text)> layout = [];
             int pos = 0x0A;
             for (int k = 0; k < items.Count; k++)
             {
@@ -711,7 +711,7 @@ public static class WinRuleExtractor
                     $"the data region does not reach the code (+0x{pos:X} vs +0x{dataEnd:X})");
             }
 
-            List<int> byteVarOffs = new List<int>();
+            List<int> byteVarOffs = [];
             foreach ((int off, DataKind kind, byte[]? text) in layout)
             {
                 if (kind == DataKind.Byte)
@@ -953,7 +953,7 @@ public static class WinRuleExtractor
             }
             else
             {
-                List<int> les = new List<int>();
+                List<int> les = [];
                 for (int i = 0; i < all.Count; i++)
                 {
                     if (all[i].Op == Op.LesDi)
@@ -1009,7 +1009,7 @@ public static class WinRuleExtractor
             }
 
             Dictionary<(int, int), string> registry = new Dictionary<(int, int), string>();
-            List<(int Src, int Len, int At)> order = new List<(int Src, int Len, int At)>();
+            List<(int Src, int Len, int At)> order = [];
             BodyParser parser = new BodyParser(this, body, stop, style, (src, len, at) =>
             {
                 if (!registry.TryGetValue((src, len), out string? key))
@@ -1089,7 +1089,7 @@ public static class WinRuleExtractor
 
             public List<WinRuleStmt> Parse(int start, int stop)
             {
-                List<WinRuleStmt> stmts = new List<WinRuleStmt>();
+                List<WinRuleStmt> stmts = [];
                 int addr = start;
                 while (addr < stop)
                 {
@@ -1216,7 +1216,7 @@ public static class WinRuleExtractor
             /// <summary>Consecutive (cmp, jcc) pairs sharing one fail target form one <c>if</c>.</summary>
             private (List<WinRuleTest> Tests, int Target, int Next, int FirstJcc) GatherTests(int addr)
             {
-                List<WinRuleTest> tests = new List<WinRuleTest>();
+                List<WinRuleTest> tests = [];
                 int? target = null;
                 int firstJcc = addr;
                 while (At(addr) is { IsCmp: true } cmp)
@@ -1285,7 +1285,7 @@ public static class WinRuleExtractor
             private int ParseActivate(Insn head, out WinRuleStmt stmt)
             {
                 int addr = Expect(head.End, Op.MovBxActors, "mov bx,[bp+0xE]").End;
-                List<int> slots = new List<int>();
+                List<int> slots = [];
                 while (At(addr) is { Op: Op.MovSiActor } si)
                 {
                     // The displacement is signed on the CPU; only 0..0x7F reads as a slot index.

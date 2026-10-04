@@ -82,7 +82,7 @@ public static class PngWriter
         WriteChunk(stream, "IDAT", zlib);
 
         // IEND
-        WriteChunk(stream, "IEND", Array.Empty<byte>());
+        WriteChunk(stream, "IEND", []);
     }
 
     private static byte[] DeflateBytes(byte[] input)

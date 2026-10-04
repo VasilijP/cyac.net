@@ -188,7 +188,7 @@ public static class ModuleRuleExtractor
     /// <param name="top">The domain's last value.</param>
     public static string Condense(IReadOnlyList<long> values, long top = 40)
     {
-        List<(long A, long B)> runs = new List<(long A, long B)>();
+        List<(long A, long B)> runs = [];
         long s = 0, p = 0;
         bool open = false;
         foreach (long v in values)
@@ -362,9 +362,9 @@ public static class ModuleRuleExtractor
         }
 
         Dictionary<int, Insn> byAddress = ModuleFunction.Index(body);
-        List<long> order = new List<long>();
+        List<long> order = [];
         Dictionary<long, List<long>> table = new Dictionary<long, List<long>>();
-        List<long> incs = new List<long>();
+        List<long> incs = [];
         for (int arg = 0; arg <= 40; arg++)
         {
             incs.Clear();
@@ -458,7 +458,7 @@ public static class ModuleRuleExtractor
             }
         }
 
-        List<long> reads = new List<long>();
+        List<long> reads = [];
         foreach (Insn i in h.Code)
         {
             if (i.M == "cmp")
@@ -539,7 +539,7 @@ public static class ModuleRuleExtractor
 
         const int Dom = 10;
         Env env = new Env(reads);
-        List<int> truth = new List<int>();
+        List<int> truth = [];
         foreach (int code in Combinations(Dom, reads.Count))
         {
             env.Load(code, Dom);
@@ -564,7 +564,7 @@ public static class ModuleRuleExtractor
         bool[][] member = new bool[n][];
         for (int k = 0; k < n; k++)
         {
-            SortedSet<long> values = new SortedSet<long>();
+            SortedSet<long> values = [];
             foreach (int code in truth)
             {
                 values.Add(Digit(code, k, n, dom));
@@ -659,7 +659,7 @@ public static class ModuleRuleExtractor
     /// <summary><c>body_counters</c>: every cs: variable the debrief body (and its helpers) reads.</summary>
     private static List<long> BodyCounters(ArraySegment<Insn> body, ModuleAnalysis r)
     {
-        List<long> offs = new List<long>();
+        List<long> offs = [];
         foreach (Insn i in body)
         {
             if (i.M is "cmp" or "mov" or "add" && i.O.Contains("ptr cs:[", StringComparison.Ordinal)
@@ -703,7 +703,7 @@ public static class ModuleRuleExtractor
         List<long> offs = BodyCounters(body, r);
         const int Dom = 7;
         Env env = new Env(offs);
-        List<string> keys = new List<string>();
+        List<string> keys = [];
         Dictionary<string, (List<(long?, long?)> Copies, long? Ax, HashSet<int> Combos)> outcomes = new Dictionary<string, (List<(long?, long?)> Copies, long? Ax, HashSet<int> Combos)>();
         foreach (int code in Combinations(Dom, offs.Count))
         {
@@ -742,7 +742,7 @@ public static class ModuleRuleExtractor
         long? si = null, cx = null, ax = null, al = null;
         (long? L, long R)? cmpPair = null;
         bool? cf = null;
-        List<(long?, long?)> copies = new List<(long?, long?)>();
+        List<(long?, long?)> copies = [];
         for (int step = 0; step < 300; step++)
         {
             if (addr != (int)addr || !fn.ByAddress.TryGetValue((int)addr, out Insn? ins))

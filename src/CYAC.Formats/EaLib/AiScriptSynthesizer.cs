@@ -8,7 +8,6 @@ namespace CYAC.Formats.EaLib;
 // The proof standard:
 //     Synth(Extract(payload)) == payload, byte for byte, for ALL 268 shipped
 //     scripts, with ZERO per-script special cases.
-// `--selftest-scriptsynth` stage S-A asserts exactly that against sources/2b.lib.
 //
 // WHERE THE RULES COME FROM.  Every refusal below is an engine fact with a
 // citation, not editor taste:
@@ -18,14 +17,14 @@ namespace CYAC.Formats.EaLib;
 //   * refs at-or-before the owner — place coords are patched in as the file is
 //     PARSED (image@0x094EF), so a forward reference reads what was registered
 //     so far; own-slot refs are legal (registration precedes the patch at the
-//     same object close — P16 ESCORT calibration)
+//     same object close)
 //   * loop needs a yield first — 0xDD only rewinds the PC; without a
 //     phase-setting (frame-yielding) op before it the interpreter spins forever
 //     inside one frame
 //   * refused opcodes — the patcher/VM width disagreement law
 // ---------------------------------------------------------------------------
 
-/// <summary>Extract / validate / synthesize authored AI scripts (python: ai_script_synth).</summary>
+/// <summary>Extract / validate / synthesize authored AI scripts.</summary>
 public static class AiScriptSynthesizer
 {
     // =======================================================================
@@ -144,20 +143,20 @@ public static class AiScriptSynthesizer
     /// Validate a model, optionally in MISSION CONTEXT.  <paramref name="mission"/>
     /// is the container model the script will live in and
     /// <paramref name="ownerIndex"/> the index (in <see cref="SDataModel.Stream"/>,
-    /// directives included — python's <c>stream</c> index) of the object that
+    /// directives included) of the object that
     /// owns it; with both supplied, slot references are checked against what the
     /// load-time patcher will actually have registered by then.
     /// </summary>
     public static (List<string> Errors, List<string> Warnings) Validate(
         AiScriptModel model, SDataModel? mission = null, int? ownerIndex = null)
     {
-        List<string> errors = new List<string>();
-        List<string> warnings = new List<string>();
+        List<string> errors = [];
+        List<string> warnings = [];
         if (model.Format != AiScriptOps.Format)
-            return (new List<string> { $"not a {AiScriptOps.Format} document" }, warnings);
+            return ([$"not a {AiScriptOps.Format} document"], warnings);
         List<AiScriptStep> steps = model.Steps;
         if (steps.Count == 0)
-            return (new List<string> { "script has no steps" }, warnings);
+            return (["script has no steps"], warnings);
 
         // slot -> stream index of its FIRST registration (attr 0x86;
         // named_place_entry_register @image@0x08EE7 runs at object close)
@@ -212,7 +211,7 @@ public static class AiScriptSynthesizer
             else
             {
                 if (d != AiScriptOps.DelayRunNow && d != AiScriptOps.DelayHold && d > AiScriptOps.DelayClamp)
-                    warnings.Add($"step {n}: delay {d} > {AiScriptOps.DelayClamp} clamps at commit (doc §3)");
+                    warnings.Add($"step {n}: delay {d} > {AiScriptOps.DelayClamp} clamps at commit");
                 if (d != 0 && !op.Commits)
                     warnings.Add($"step {n}: op {op.Name} ignores its delay word (no commit_timer " +
                                  $"call) — value {d} is dead data (shipped corpus always uses 0)");
@@ -266,7 +265,7 @@ public static class AiScriptSynthesizer
                         errors.Add($"step {n}: {f.Key} must be an int");
                         continue;
                     }
-                    vals = new[] { one };
+                    vals = [one];
                 }
                 foreach (int x in vals)
                 {
@@ -337,7 +336,7 @@ public static class AiScriptSynthesizer
         if (errors.Count > 0) throw new AiScriptException(string.Join("; ", errors));
         warnings?.AddRange(warns);
 
-        List<byte> outBytes = new List<byte>();
+        List<byte> outBytes = [];
         foreach (AiScriptStep s in model.Steps)
         {
             AiScriptOp op = AiScriptOps.ByName[s.Op];
@@ -361,7 +360,7 @@ public static class AiScriptSynthesizer
                         outBytes.Add((byte)(s.Int(f.Key) & 0xFF));
                         break;
                     default:
-                        foreach (int x in f.Count > 1 ? s.Ints(f.Key) : new[] { s.Int(f.Key) })
+                        foreach (int x in f.Count > 1 ? s.Ints(f.Key) : [s.Int(f.Key)])
                         {
                             int w = x & 0xFFFF;
                             outBytes.Add((byte)(w & 0xFF));
@@ -389,8 +388,8 @@ public static class AiScriptSynthesizer
 
     /// <summary>
     /// <c>+OFFS  [delay=…]  MNEMONIC  operands  ; comment</c>.  The preview pane
-    /// renders this, so what an author sees while editing is the same reading
-    /// the reference disassembler gives of the bytes that will ship.
+    /// renders this, so what an author sees while editing is a reading of the
+    /// bytes that will ship.
     /// </summary>
     public static string Disasm(AiScriptModel model, bool withComments = true)
     {
@@ -425,7 +424,7 @@ public static class AiScriptSynthesizer
     /// <summary>The operand rendering used by both the listing and the step-row summary.</summary>
     public static string OperandText(AiScriptStep step, AiScriptOp op)
     {
-        List<string> parts = new List<string>();
+        List<string> parts = [];
         foreach (AiScriptField f in op.Fields)
         {
             switch (f.Kind)
@@ -438,8 +437,8 @@ public static class AiScriptSynthesizer
                 case AiOperandKind.Units:
                 {
                     string[] names = f.Count == 2
-                        ? new[] { "dx_units", "dz_units" }
-                        : new[] { "dx_units", "dy_units", "dz_units" };
+                        ? ["dx_units", "dz_units"]
+                        : ["dx_units", "dy_units", "dz_units"];
                     int[] vals = step.Ints(f.Key);
                     for (int k = 0; k < f.Count; k++)
                         parts.Add($"{(k < names.Length ? names[k] : f.Key + k)}=" +
@@ -494,8 +493,8 @@ public static class AiScriptSynthesizer
 
     /// <summary>
     /// Replace-or-add the ai_script attr of <c>stream[streamIndex]</c> with the
-    /// synth of <paramref name="script"/>, validated IN MISSION CONTEXT — the
-    /// python <c>attach_script</c>, and the one write path for authored scripts.
+    /// synth of <paramref name="script"/>, validated IN MISSION CONTEXT — the one
+    /// write path for authored scripts.
     /// </summary>
     public static void AttachScript(SDataModel mission, int streamIndex, AiScriptModel script,
                                     List<string>? warnings = null)

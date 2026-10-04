@@ -75,7 +75,7 @@ namespace CYAC.Formats.EaLib;
 // copy of some record's 4-byte {ord,n,peak,hs} header).  They are NOT read by
 // the bounded consumers, but `fme_low_speed_limit_check @ image@0x2A9BE`
 // scans with a FIXED ceiling of fme_base+0x20 rather than n_points, so they
-// are reachable in principle.  See P8 findings §4.2.
+// are reachable in principle.
 // ---------------------------------------------------------------------------
 public static class FlightModelDecoder
 {
@@ -97,7 +97,7 @@ public static class FlightModelDecoder
     /// as stored in `g_aircraft_basename_table` DGROUP+0x2A02.
     /// </summary>
     public static readonly string[] Basenames =
-        { "p51", "fw190", "f86", "mig15", "f4", "mig21" };
+        ["p51", "fw190", "f86", "mig15", "f4", "mig21"];
 
     // A display name is not in the .fme/.fmd: it is the pi.bin page's short name of the
     // flyable class, which the caller reads and passes to LoadFromArchive.
@@ -241,7 +241,7 @@ public static class FlightModelDecoder
     // =====================================================================
     /// <summary>Role / confidence annotation per 16-B block (index == master offset / 16).</summary>
     public static readonly (int MasterOff, string Role, string Confidence)[] BlockRoles =
-    {
+    [
         (0x00, "forward velocity (vel_forward_i32)",           "base verified / bounds hypothesis"),
         (0x10, "angular velocity 2 (state_10_u32)",            "base verified / bounds hypothesis"),
         (0x20, "angular velocity 3 (state_20_u32)",            "base verified / bounds hypothesis"),
@@ -250,8 +250,8 @@ public static class FlightModelDecoder
         (0x50, "roll control, ALIVE path (s_ctrl_state_block)","verified"),
         (0x60, "pos_x   (bounds look like heading limits +/-180)", "hypothesis"),
         (0x70, "pos_y   (bounds look like pitch   limits +/- 90)", "hypothesis"),
-        (0x80, "pos_z   (bounds look like roll    limits +/-180)", "hypothesis"),
-    };
+        (0x80, "pos_z   (bounds look like roll    limits +/-180)", "hypothesis")
+    ];
 
     public enum TailKind { U8, I16, U16, I32 }
 
@@ -261,7 +261,7 @@ public static class FlightModelDecoder
     /// </summary>
     public static readonly (int Off, string Name, TailKind Kind, string? ScannerName, string Note)[]
         TailFields =
-    {
+        [
         (0x090, "tail_90",              TailKind.U16, null,                       "0 in all 6"),
         (0x092, "perf_param_1",         TailKind.U16, "perf_param_1_u16",         "300 prop / 350 jet"),
         (0x094, "tail_94",              TailKind.U16, null,                       "50 in all 6"),
@@ -335,8 +335,8 @@ public static class FlightModelDecoder
         (0x124, "status_flags_init",    TailKind.U8,  "s_aircraft_master +0x124", "0x20 props / 0x60 jets"),
         (0x125, "tail_125",             TailKind.U8,  null,                       "0 in all 6"),
         (0x126, "envelope_corner_x",    TailKind.U16, "s_aircraft_master +0x126", "0 on disk; flight_envelope_load computes"),
-        (0x128, "envelope_corner_y",    TailKind.U16, "s_aircraft_master +0x128", "0 on disk; flight_envelope_load computes"),
-    };
+        (0x128, "envelope_corner_y",    TailKind.U16, "s_aircraft_master +0x128", "0 on disk; flight_envelope_load computes")
+        ];
 
     public sealed class IntegratorBlock
     {
@@ -483,7 +483,7 @@ public static class FlightModelDecoder
     /// </param>
     public static FlightModelSet LoadFromArchive(EaLibArchive lib, IReadOnlyList<string>? displayNames = null)
     {
-        List<Aircraft> list = new List<Aircraft>();
+        List<Aircraft> list = [];
         for (int i = 0; i < Basenames.Length; i++)
         {
             string bn = Basenames[i];

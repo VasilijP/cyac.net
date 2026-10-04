@@ -91,8 +91,8 @@ public static class PiBinDecoder
     // ---- semantic tables ---------------------------------------------------
 
     // The decoder keeps ids.  The class ids are the scenario.bin +0x04 id space (the class table
-    // image@0x34F90, whose engagement prototypes name themselves at stat-block +0x04); P6 §3
-    // confirmed all 15 matchup hints decode to sensible pairs.
+    // image@0x34F90, whose engagement prototypes name themselves at stat-block +0x04); all 15
+    // matchup hints decode to sensible pairs.
 
     /// <summary>
     /// class id -&gt; player-aircraft slot 0..5 for the six FLYABLE types. Two
@@ -117,8 +117,8 @@ public static class PiBinDecoder
     /// <summary>
     /// class id -&gt; national-marking frame index 0..3, i.e. the aircraft stat
     /// block's +0x2C byte (`mov cl,[0xef4e]` image@0x2452C -&gt;
-    /// panel_sprite_blit).  Values byte-read from the 19 stat blocks by P1 §2.3
-    /// / P6 §6; the frame indexes the same 4-frame 32x11 "insig" atlas the
+    /// panel_sprite_blit).  Values byte-read from the 19 stat blocks;
+    /// the frame indexes the same 4-frame 32x11 "insig" atlas the
     /// Scenarios tab shows (scenario.bin's insignia_idx_u8).
     /// This is NOT a pi.bin field — pi.bin +0x2C is the length-callout left
     /// tick (P6 defect D2) — it is a join through the class id.
@@ -243,7 +243,7 @@ public static class PiBinDecoder
         /// <summary>Bytes after the last record's span end (empty in the shipped file).</summary>
         public required byte[] Trailer { get; init; }
 
-        /// <summary>True when the plane directory is not sorted (it is not — P6 §1).</summary>
+        /// <summary>True when the plane directory is not sorted (it is not).</summary>
         public bool DirectoryIsMonotonic
         {
             get
@@ -363,7 +363,7 @@ public static class PiBinDecoder
                 Blob = body.AsSpan(o + PlaneHeaderLen, end - o - PlaneHeaderLen).ToArray(),
                 NameFull = Str(U16(o + PfNameFullPtr)),
                 NameShort = Str(U16(o + PfNameShortPtr)),
-                Armament = new[] { Str(a1), Str(a2), Str(a3) },
+                Armament = [Str(a1), Str(a2), Str(a3)],
                 ArmamentSummary = Str(U16(o + PfArmSumPtr)),
                 EngineName = Str(U16(o + PfEnginePtr)),
                 Description = Str(U16(o + PfDescriptionPtr)),

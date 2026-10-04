@@ -74,7 +74,7 @@ public static class StringsBinDecoder
         // string; everything else is pad.
         if (padNuls > 0) bodyEnd++;
 
-        List<StringEntry> strings = new List<StringEntry>();
+        List<StringEntry> strings = [];
         int strStart = 0;
         for (int i = 0; i < bodyEnd; i++)
         {

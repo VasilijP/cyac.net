@@ -61,7 +61,7 @@ public sealed class PntFile
         // Highest-detail LOD = highest LOD index that is populated.
         for (int i = LodVertices.Length - 1; i >= 0; i--)
             if (LodVertices[i].Length > 0) return LodVertices[i];
-        return Array.Empty<Vec3i>();
+        return [];
     }
 }
 
@@ -129,7 +129,7 @@ public static class PntLoader
         {
             if (data.Length < 28) return null;
 
-            byte[] flags = new byte[] { data[0], data[1], data[2] };
+            byte[] flags = [data[0], data[1], data[2]];
             int[] vertsOffs = new int[3];
             int[] polysOffs = new int[3];
             int[] subsOffs = new int[3];
@@ -141,7 +141,7 @@ public static class PntLoader
             }
 
             // All non-zero offsets + file end give us section spans.
-            List<int> allOffs = new List<int> { data.Length };
+            List<int> allOffs = [data.Length];
             foreach (int v in vertsOffs) if (v != 0) allOffs.Add(v);
             foreach (int p in polysOffs) if (p != 0) allOffs.Add(p);
             foreach (int s in subsOffs) if (s != 0) allOffs.Add(s);
@@ -175,7 +175,7 @@ public static class PntLoader
                     }
                     lodVerts[i] = verts;
                 }
-                else lodVerts[i] = Array.Empty<Vec3i>();
+                else lodVerts[i] = [];
 
                 if (polysOffs[i] != 0)
                 {
@@ -185,7 +185,7 @@ public static class PntLoader
                     Array.Copy(data, a, pb, 0, b - a);
                     lodPolys[i] = pb;
                 }
-                else lodPolys[i] = Array.Empty<byte>();
+                else lodPolys[i] = [];
 
                 if (subsOffs[i] != 0)
                 {
@@ -195,7 +195,7 @@ public static class PntLoader
                     Array.Copy(data, a, sb, 0, b - a);
                     lodSubs[i] = sb;
                 }
-                else lodSubs[i] = Array.Empty<byte>();
+                else lodSubs[i] = [];
             }
 
             return new PntFile

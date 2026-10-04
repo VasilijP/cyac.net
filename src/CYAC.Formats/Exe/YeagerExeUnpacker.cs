@@ -81,7 +81,7 @@ public static class YeagerExeUnpacker
         ushort nextCs = memory.Read16(work + 0x0D);
 
         ExepackStubInfo stub2 = ExepackUnpacker.ReadStub(memory, nextCs, nextIp);
-        List<int> relocationSites = new List<int>();
+        List<int> relocationSites = [];
         (ExepackStubInfo trailer, int layer2Output) =
             ExepackUnpacker.Expand(memory, nextCs, nextIp, nextSs, nextSp, relocationSites);
 

@@ -1,4 +1,5 @@
 using CommandLine;
+using mode13hx.Input;
 using mode13hx.Model;
 using Silk.NET.Input;
 
@@ -15,16 +16,31 @@ public class CommonOptions
     [Option('f', "fullscreen", Default = false, HelpText = "Set fullscreen mode.")]
     public bool Fullscreen { get; set; }
 
-    // CYAC local extension (see VENDOR.md): whether the window closes itself on ESC. The default keeps
+    // Local extension for the port (see VENDOR.md): whether the window closes itself on ESC. The default keeps
     // upstream behaviour; an application that gives ESC a meaning of its own (an in-game menu) sets it
     // false and closes the window through its own action instead.
     public bool CloseOnEscape { get; set; } = true;
 
-    // CYAC local extension (see VENDOR.md): which presenter draws the frame.
+    // Local extension for the port (see VENDOR.md): which presenter draws the frame.
     [Option("gfx", Default = "opengl", HelpText = "opengl|vulkan — the presenter. OpenGL 3.3 core is the default and runs on every desktop driver, macOS included; Vulkan needs a loader (the GPU driver on Windows and Linux, MoltenVK on macOS) and is the one with --frame-compression.")]
     public string Gfx { get; set; }
 
     public bool UseVulkan => string.Equals(Gfx, "vulkan", StringComparison.OrdinalIgnoreCase);
+
+    // Local extension (see VENDOR.md): the action-binding input layer (mode13hx.Input). null = the legacy KbControls /
+    // MouseControls loops in EngineWindow, unchanged. Set = EngineWindow runs an InputPoller over this map instead.
+    public InputMap InputMap { get; set; }
+
+    // Optional: the application's action table, used by InputMap.Defaults when it is given no explicit list.
+    public IReadOnlyList<ActionInfo> Actions { get; set; }
+
+    // Local extension (see VENDOR.md): the live poller EngineWindow built over InputMap (set in OnLoad, before the
+    // rasterizer thread starts; null without InputMap). Dialogs and HUDs read devices / capture through it.
+    public InputPoller InputPoller { get; set; }
+
+    // Local extension (see VENDOR.md): asks the window to close at its next update; safe to call from the rasterizer
+    // thread. EngineWindow installs it when the application left it null.
+    public Action ExitAction { get; set; }
 
     [Option('v', "vsync", Default = false, HelpText = "Enable or disable VSync.")]
     public bool VSync { get; set; }

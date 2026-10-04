@@ -18,7 +18,12 @@ dotnet mode13hx.dll test --frame-compression -c rle
 // "fast" mode: rasterizer drops its own old frames instead of blocking, CPU stays hot
 // most useful with vsync — get stable framepacing without idle/wakeup hiccups
 dotnet mode13hx.dll test -d --fast -v
+// paddle demo: a paddle you steer with keyboard, mouse or gamepad and balls to bounce; F10 = Controls
+// dialog (rebind any action to any device), F1 = Input devices (live axes/buttons, rename, dead zone, invert)
+dotnet mode13hx.dll paddle -w 1920 -h 1080 --balls 8
 ~~~
+
+Input layer (actions bound to keyboard, mouse and SDL gamepads at once, the two dialogs, restyling): see [doc/input.md](doc/input.md).
 
 Feeling nostalgic for Mode 13h? Try out Mode 13HX - a modern alternative inspired by the classic graphics mode, built on [Silk.NET](https://dotnet.github.io/Silk.NET/) (Vulkan + windowing + input) and targeting **.NET 10**. Earlier versions used OpenTK / OpenGL; the project moved to Vulkan to enable cross-platform compute (frame decompression).
 

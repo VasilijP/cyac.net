@@ -7,7 +7,7 @@ namespace CYAC.Formats.EaLib;
 //
 // PROOF STANDARD: for all 51 `.S` and all
 // 3 `.W`, Synth(Extract(body)) must equal the shipping body BYTE FOR BYTE, with
-// zero per-mission special cases (`--selftest-datasynth`, stage D-A).  Every
+// zero per-mission special cases.  Every
 // framing field is DERIVED here:
 //
 //   header table_off   = the file offset of the trailer block's u16 size word
@@ -145,7 +145,7 @@ public static class SDataSynthesizer
 
     public static byte[] Synth(SDataModel model, out List<string> warnings)
     {
-        warnings = new List<string>();
+        warnings = [];
         return Synth(model, warnings);
     }
 
@@ -155,7 +155,7 @@ public static class SDataSynthesizer
             throw new SDataException($"not a {SDataModel.FormatTag} document");
 
         // ---- section 1 -----------------------------------------------------
-        List<byte> sec1 = new List<byte>();
+        List<byte> sec1 = [];
         foreach (SDataSite s in model.Sites)
         {
             if (s.Type is < 0 or > 8)
@@ -171,17 +171,17 @@ public static class SDataSynthesizer
         sec1.Add(0xFF);
 
         // ---- name table (framing derived) ----------------------------------
-        List<byte> nameBlob = new List<byte>();
+        List<byte> nameBlob = [];
         foreach (SDataText n in model.Names) nameBlob.AddRange(n.ToBytes());
-        List<byte> nametab = new List<byte>();
+        List<byte> nametab = [];
         EmitU16(nametab, model.Names.Count);
         EmitU16(nametab, nameBlob.Count);
         nametab.AddRange(nameBlob);
         nametab.Add(0xFF);
 
         // ---- object / directive stream --------------------------------------
-        List<byte> stream = new List<byte>();
-        HashSet<int> registered = new HashSet<int>();
+        List<byte> stream = [];
+        HashSet<int> registered = [];
         int? subtypeMax = null;
         foreach (SDataItem item in model.Stream)
         {
@@ -332,7 +332,7 @@ public static class SDataSynthesizer
         stream.Add(0xFF);
 
         // ---- trailer + derived header ---------------------------------------
-        List<byte> trailer = new List<byte>();
+        List<byte> trailer = [];
         int tableOff = 0;
         int preLen = 8 + sec1.Count + nametab.Count + stream.Count;
         foreach (SDataTrailerItem t in model.Trailer)
@@ -397,7 +397,7 @@ public static class SDataSynthesizer
     /// exactly that — an `at_site` type no `.W` populates, a nav slot past the
     /// proven range).  Nothing in there blocks an export; every one of them is
     /// calibrated against the corpus, so the 54 shipping assets validate with
-    /// ZERO errors (selftest stage D-C).</para>
+    /// ZERO errors.</para>
     /// </summary>
     /// <param name="m">The model.</param>
     /// <param name="warnings">Collects the advisories, when given.</param>
@@ -405,8 +405,8 @@ public static class SDataSynthesizer
     public static List<string> ValidateModel(SDataModel m, List<string>? warnings = null,
                                              Func<int, string?>? className = null)
     {
-        List<string> errs = new List<string>();
-        List<string> warn = warnings ?? new List<string>();
+        List<string> errs = [];
+        List<string> warn = warnings ?? [];
 
         // ---- synthesize: the grammar-level refusals + advisories -------------
         try { Synth(m, warn); }
@@ -445,7 +445,7 @@ public static class SDataSynthesizer
             errs.Add($"{used} objects carry a slot but only {SDataModel.SlotBudget} exist (0..12)");
 
         // ---- placements + scripts (order is semantic: refs must be BACKWARD) --
-        HashSet<int> live = new HashSet<int>();
+        HashSet<int> live = [];
         foreach (SDataObject o in m.Objects)
         {
             string what = Describe(o, className);

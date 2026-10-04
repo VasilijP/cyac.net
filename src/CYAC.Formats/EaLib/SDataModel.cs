@@ -10,16 +10,12 @@ namespace CYAC.Formats.EaLib;
 // This is the semantic, JSON-serializable EDITABLE DOCUMENT of everything in a
 // mission container EXCEPT the trailer x86 module (which is carried opaque here
 // and owned by <see cref="WinRuleModel"/> / <see cref="WinRuleSynthesizer"/>).
-// It sits on top of <see cref="SMissionDecoder"/> the way s_data_synth.py sits
-// on top: the decoder is the byte grammar (a transcription of the engine's own
+// It sits on top of <see cref="SMissionDecoder"/>: the decoder is the byte grammar (a transcription of the engine's own
 // tag interpreter `wld_or_s_asset_parser @image@0x096F2`), and this projects
 // that stream into content the editor can author.
 //
-// SCHEMA PARITY IS A CONTRACT.  The JSON emitted here is EXACTLY the python
-// tool's `json.dumps(extract(body))` shape — same keys, same order, same
-// advisory `_`-prefixed annotations — so the 54 canonical models in deserialize
-// here unchanged and a model authored here feeds `python3 --synth` unchanged.
-// `--selftest- datasynth` proves both directions.
+// THE AUTHORING JSON SCHEMA: fixed keys in a fixed order, plus advisory
+// `_`-prefixed annotations that are derived from the rest and ignored on load.
 //
 //   * an object = opener (kind) + ordered attributes + ONE position that closes
 //     it; stream ORDER is semantic (rel_prev chains, slot re-registration is
@@ -32,7 +28,7 @@ namespace CYAC.Formats.EaLib;
 //     (read_3bytes @image@0x0A403), whose low byte is always 0.
 // ---------------------------------------------------------------------------
 
-/// <summary>Raised by the data-section model / synthesizer (python: ModelError).</summary>
+/// <summary>Raised by the data-section model / synthesizer — a malformed container or a model that cannot be synthesized.</summary>
 public sealed class SDataException : Exception
 {
     public SDataException(string msg) : base(msg) { }
@@ -40,7 +36,7 @@ public sealed class SDataException : Exception
 
 /// <summary>
 /// A NUL-terminated stream string.  Printable ASCII round-trips as text; any
-/// other byte run is carried as hex (python `_text_or_hex`).
+/// other byte run is carried as hex.
 /// </summary>
 public sealed class SDataText
 {
@@ -56,7 +52,7 @@ public sealed class SDataText
 
     public static SDataText FromBytes(byte[] b)
     {
-        // python `_text_or_hex`: ASCII + trailing NUL -> text, else hex
+        // printable ASCII + trailing NUL -> text, else hex
         if (b.Length > 0 && b[^1] == 0 && b[..^1].All(c => c >= 0x20 && c <= 0x7E))
             return new SDataText(Encoding.ASCII.GetString(b, 0, b.Length - 1), null);
         return new SDataText(null, b);
@@ -120,13 +116,13 @@ public sealed class SDataAttr
     };
 }
 
-/// <summary>The position that CLOSES an object (python `pos` sub-object).</summary>
+/// <summary>The position that CLOSES an object (the <c>pos</c> sub-object).</summary>
 public sealed class SDataPos
 {
     public required string Pos { get; set; }
 
     /// <summary>tags 0/4/5/6: x,y,z world units.  tag 1: x,z.</summary>
-    public int[] Coords { get; set; } = Array.Empty<int>();
+    public int[] Coords { get; set; } = [];
 
     /// <summary>tag 2: the section-1 site TYPE (the engine picks a random unvisited site of it).</summary>
     public int SiteType { get; set; }
@@ -153,19 +149,19 @@ public sealed class SDataPos
     };
 
     public static SDataPos Absolute(int x, int y, int z) =>
-        new() { Pos = "absolute", Coords = new[] { x, y, z } };
+        new() { Pos = "absolute", Coords = [x, y, z] };
     public static SDataPos RelPrev(int x, int y, int z) =>
-        new() { Pos = "rel_prev", Coords = new[] { x, y, z } };
+        new() { Pos = "rel_prev", Coords = [x, y, z] };
     public static SDataPos RelSpawn(int x, int y, int z) =>
-        new() { Pos = "rel_spawn_origin", Coords = new[] { x, y, z } };
+        new() { Pos = "rel_spawn_origin", Coords = [x, y, z] };
     public static SDataPos RelPlace(int place, int x, int y, int z) =>
-        new() { Pos = "rel_place", Place = place, Coords = new[] { x, y, z } };
+        new() { Pos = "rel_place", Place = place, Coords = [x, y, z] };
     public static SDataPos AtSite(int siteType) =>
         new() { Pos = "at_site", SiteType = siteType };
     public static SDataPos Ground(int x, int z) =>
-        new() { Pos = "ground", Coords = new[] { x, z } };
+        new() { Pos = "ground", Coords = [x, z] };
     public static SDataPos TrackActors(int a, int b, int c) =>
-        new() { Pos = "track_actors", Slots = new[] { a, b, c } };
+        new() { Pos = "track_actors", Slots = [a, b, c] };
 }
 
 /// <summary>A directive or an object — the stream is an ordered list of these.</summary>
@@ -205,7 +201,7 @@ public sealed class SDataObject : SDataItem
     /// <summary>opener 0x03 / 0x04 label.</summary>
     public SDataText? Label { get; set; }
 
-    public List<SDataAttr> Attrs { get; set; } = new();
+    public List<SDataAttr> Attrs { get; set; } = [];
     public required SDataPos Pos { get; set; }
 
     public override SDataItem Clone() => new SDataObject
@@ -231,7 +227,7 @@ public sealed class SDataTrailerItem
     /// <summary>The module block payload (null for a skip byte).</summary>
     public byte[]? Module { get; set; }
 
-    /// <summary>The ignored byte (python `skip`), when <see cref="Module"/> is null.</summary>
+    /// <summary>The ignored byte (<c>skip</c>), when <see cref="Module"/> is null.</summary>
     public int Skip { get; set; }
 
     public SDataTrailerItem Clone() => new() { Module = Module?.ToArray(), Skip = Skip };
@@ -251,10 +247,10 @@ public sealed class SDataModel
     public string Name { get; set; } = "?";
     /// <summary>"S" (mission) or "W" (theater catalog).</summary>
     public string Kind { get; set; } = "S";
-    public List<SDataSite> Sites { get; set; } = new();
-    public List<SDataText> Names { get; set; } = new();
-    public List<SDataItem> Stream { get; set; } = new();
-    public List<SDataTrailerItem> Trailer { get; set; } = new();
+    public List<SDataSite> Sites { get; set; } = [];
+    public List<SDataText> Names { get; set; } = [];
+    public List<SDataItem> Stream { get; set; } = [];
+    public List<SDataTrailerItem> Trailer { get; set; } = [];
 
     public IEnumerable<SDataObject> Objects => Stream.OfType<SDataObject>();
     public IEnumerable<SDataDirective> Directives => Stream.OfType<SDataDirective>();
@@ -278,7 +274,7 @@ public sealed class SDataModel
     // vocabulary (names = the authoring vocabulary; tags are the byte truth)
     // =======================================================================
 
-    /// <summary>Header-level directive tag -> authoring name (python DIRECTIVE_NAMES).</summary>
+    /// <summary>Header-level directive tag -> authoring name.</summary>
     public static readonly IReadOnlyDictionary<byte, string> DirectiveNames = new Dictionary<byte, string>
     {
         [0x81] = "unknown81",                  // byte, discarded    image@0x09A4F
@@ -294,7 +290,7 @@ public sealed class SDataModel
         [0x9E] = "opponent_class",             // -> [0xF1C6]
     };
 
-    /// <summary>Attribute tag -> authoring name (python ATTR_NAMES).</summary>
+    /// <summary>Attribute tag -> authoring name.</summary>
     public static readonly IReadOnlyDictionary<byte, string> AttrNames = new Dictionary<byte, string>
     {
         [0x80] = "aux0_heading",     // word; spawn aux +0x12 (heading, 1/8 deg — hypothesis)
@@ -335,13 +331,11 @@ public sealed class SDataModel
     // pointer to a mesh-registry descriptor whose +0x22 near pointer (in the geometry segment at
     // +0x26) names the scenery mesh (class 31 -> 0x8EF6 -> desc@image@0x44C56 -> its
     // basename); ids 0 and 1 are the player / home-base sentinels.  The transform reads the names
-    // through that table (CYAC.Port.Transform OriginalNames); the tables as decoded before this
-    // tables live on in the project's own tooling, where the mission editor's --selftest-map
-    // still re-derives the scenery half from the image.
+    // through that table (CYAC.Port.Transform OriginalNames).
 
     /// <summary>
     /// Opener 0x19 hardcodes prim 0x4D00 — the SAME descriptor class 26 points
-    /// at, so a <c>prim_4d00</c> object is an airport (P15 §opener census).
+    /// at, so a <c>prim_4d00</c> object is an airport.
     /// </summary>
     public const string Prim4D00Name = "airport";
 
@@ -361,7 +355,7 @@ public sealed class SDataModel
     /// scenario record) is what <c>scenario_filter_by_era</c> @image@0x24B24
     /// matches against that selector, so era IS theater.
     /// </summary>
-    public static readonly string[] TheaterAssetForEra = { "GERMANY.W", "KOREA.W", "VIETNAM.W" };
+    public static readonly string[] TheaterAssetForEra = ["GERMANY.W", "KOREA.W", "VIETNAM.W"];
 
     private static readonly Dictionary<string, byte> _dirByName =
         DirectiveNames.ToDictionary(kv => kv.Value, kv => kv.Key);
@@ -430,7 +424,7 @@ public sealed class SDataModel
     /// <summary>
     /// Walk an authored script in RAW form, the way the load-time patcher does.
     /// Throws <see cref="SDataException"/> on desync / unknown / patcher-unsafe
-    /// opcode — the same rejections python's <c>script_walk</c> makes.
+    /// opcode.
     /// </summary>
     public static IEnumerable<ScriptStep> ScriptWalk(byte[] p)
     {
@@ -466,8 +460,8 @@ public sealed class SDataModel
     /// <summary>Place / actor slots a script references (patched at load time).</summary>
     public static (List<int> Places, List<int> Actors) ScriptRefs(byte[] p)
     {
-        SortedSet<int> places = new SortedSet<int>();
-        SortedSet<int> actors = new SortedSet<int>();
+        SortedSet<int> places = [];
+        SortedSet<int> actors = [];
         foreach (ScriptStep s in ScriptWalk(p))
         {
             if (s.Op >= 0xE3 && s.Op <= 0xEF) places.Add(s.Op - 0xE3);
@@ -488,7 +482,7 @@ public sealed class SDataModel
     }
 
     // =======================================================================
-    // JSON (exact schema parity)
+    // JSON (authoring schema)
     // =======================================================================
 
     /// <param name="className">
@@ -504,7 +498,7 @@ public sealed class SDataModel
             ["name"] = Name,
             ["kind"] = Kind,
         };
-        JsonArray sites = new JsonArray();
+        JsonArray sites = [];
         foreach (SDataSite s in Sites)
         {
             JsonObject js = new JsonObject { ["type"] = s.Type, ["x"] = s.X, ["z"] = s.Z };
@@ -513,15 +507,15 @@ public sealed class SDataModel
         }
         o["sites"] = sites;
 
-        JsonArray names = new JsonArray();
+        JsonArray names = [];
         foreach (SDataText n in Names) names.Add(n.ToJson());
         o["names"] = names;
 
-        JsonArray stream = new JsonArray();
+        JsonArray stream = [];
         foreach (SDataItem item in Stream) stream.Add(ItemToJson(item, className));
         o["stream"] = stream;
 
-        JsonArray trailer = new JsonArray();
+        JsonArray trailer = [];
         foreach (SDataTrailerItem t in Trailer)
             trailer.Add(t.Module is not null
                 ? new JsonObject { ["module_hex"] = Convert.ToHexString(t.Module).ToLowerInvariant() }
@@ -559,7 +553,7 @@ public sealed class SDataModel
                 break;
         }
 
-        JsonArray attrs = new JsonArray();
+        JsonArray attrs = [];
         foreach (SDataAttr a in ob.Attrs)
         {
             JsonObject ja = new JsonObject { ["attr"] = a.Attr };
@@ -722,8 +716,8 @@ public sealed class SDataModel
 
     /// <summary>
     /// Normalized rendering used for MODEL EQUALITY: every <c>_</c>-prefixed key
-    /// (the advisory <c>_class_name</c> / <c>_refs</c> annotations both
-    /// implementations recompute) is dropped, everything else — including list
+    /// (the advisory <c>_class_name</c> / <c>_refs</c> annotations, which
+    /// are derived from the rest) is dropped, everything else — including list
     /// ORDER, which is semantic — is preserved.
     /// </summary>
     public string CanonicalJson() => Canonicalize(ToJsonNode());

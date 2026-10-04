@@ -247,7 +247,7 @@ public static class CockpitPackParser
     /// <param name="painted">Which of them are opaque.</param>
     public static IReadOnlyList<CockpitPaintRun> RunsOf(ReadOnlySpan<byte> canvas, ReadOnlySpan<bool> painted)
     {
-        List<CockpitPaintRun> runs = new List<CockpitPaintRun>();
+        List<CockpitPaintRun> runs = [];
         for (int y = 0; y < ScreenHeight; y++)
         {
             int x = 0;

@@ -10,7 +10,7 @@ namespace CYAC.Formats.EaLib;
 ///
 /// <list type="bullet">
 /// <item>every patch must lie INSIDE the module block extent, PAST the 10-byte
-/// export table (block+0..9 = the 5 u16 export offsets, P4 §2);</item>
+/// export table (block+0..9 = the 5 u16 export offsets);</item>
 /// <item>patches are same-length (old/new byte counts equal) — the body size
 /// cannot change;</item>
 /// <item>the old bytes must match the current body (stale-catalog guard);</item>

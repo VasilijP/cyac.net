@@ -2,8 +2,7 @@ namespace CYAC.Formats.EaLib;
 
 // ---------------------------------------------------------------------------
 // strings2.bin — the COPY-PROTECTION answer table (1b.lib idx 13, LZSS,
-// 1,611 B stored -> 5,532 B decompressed).  Round 7c found the asset and read
-// its manual cross-references; the decompressed body is an ordinary
+// 1,611 B stored -> 5,532 B decompressed).  The decompressed body is an ordinary
 // <see cref="StringsBinCodec"/> string table, and its INDEXING is fixed by
 // copy_protection_prompt @image@0x2529C:
 //
@@ -14,9 +13,7 @@ namespace CYAC.Formats.EaLib;
 //   * string 0 is the failure message the prompt prints after a wrong answer.
 //
 // 1 + 2*102 = 205 strings, which is exactly what the shipping asset decompresses
-// to (205 was predicted from the index table before the LZSS codec was
-// known — CONFIRMED here, and the strings are plain text, so §4.3's
-// "strip-hi" reconstruction is superseded).
+// to; the strings are plain text.
 //
 // The port never asks the question (there is no disk to check), but the table is
 // part of the game's knowledge: it is a 102-entry aircraft-specification quiz

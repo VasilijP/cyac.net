@@ -201,7 +201,7 @@ public static class LzssCompressor
 
         int len = 0;
         while (len < MaxMatch && src < data.Length) text[r0 + len++] = data[src++];
-        if (len == 0) return Array.Empty<byte>();
+        if (len == 0) return [];
 
         // Seed the tree with the F slots preceding the write cursor.
         for (int i = 1; i <= MaxMatch; i++) InsertNode((r0 - i) & (WindowSize - 1));

@@ -71,7 +71,7 @@ public static class StringsBinCodec
     /// <exception cref="InvalidDataException">No split makes the trailer the offset table of the strings before it.</exception>
     public static StringsBinFile Parse(ReadOnlySpan<byte> body)
     {
-        List<int> starts = new List<int>();
+        List<int> starts = [];
         StringsBinFile? found = null;
         int position = 0;
 

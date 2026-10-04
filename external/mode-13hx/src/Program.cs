@@ -2,6 +2,7 @@ using CommandLine;
 using Silk.NET.Maths;
 using Silk.NET.Windowing;
 using mode13hx.Configuration;
+using mode13hx.Paddle;
 using mode13hx.Presentation;
 
 namespace mode13hx;
@@ -10,10 +11,11 @@ public static class Program
 {
     public static int Main(string[] args)
     {
-        return Parser.Default.ParseArguments<TestOptions, BlankOptions>(args) // https://github.com/commandlineparser/commandline
+        return Parser.Default.ParseArguments<TestOptions, BlankOptions, PaddleOptions>(args) // https://github.com/commandlineparser/commandline
             .MapResult(
-                (TestOptions opts) => RunWithOptions(opts, new TestRasterizer(opts)),
+                (TestOptions opts) => RunWithOptions(TestInput.Apply(opts), new TestRasterizer(opts)),
                 (BlankOptions opts) => RunWithOptions(opts, new BlankRasterizer(opts)),
+                (PaddleOptions opts) => RunWithOptions(opts, new PaddleRasterizer(opts)),
                 errs => 1);
     }
 

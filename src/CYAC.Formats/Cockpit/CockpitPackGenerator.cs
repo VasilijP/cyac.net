@@ -50,8 +50,8 @@ public static class CockpitPackGenerator
     public static byte[] EmitVga(IReadOnlyList<CockpitPaintRun> runs, int elementCount)
     {
         ArgumentNullException.ThrowIfNull(runs);
-        List<byte> code = new List<byte>();
-        List<byte> data = new List<byte>();
+        List<byte> code = [];
+        List<byte> data = [];
 
         code.AddRange(Bytes(0x55, 0x8B, 0xEC, 0x53, 0x51, 0x52, 0x56, 0x57, 0x1E));  // frame + saves
         code.AddRange(Bytes(0x2E, 0xC5, 0x36, 0x08, 0x00));                          // lds si, cs:[8]
@@ -70,7 +70,7 @@ public static class CockpitPackGenerator
 
         code.AddRange(Bytes(0x1F, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0x5D, 0xCB));
 
-        List<byte> head = new List<byte>();
+        List<byte> head = [];
         head.AddRange(Bytes(0x55, 0x8B, 0xEC, 0x53, 0x51, 0x52, 0x56, 0x57, 0x1E, 0x06));
         head.AddRange(Bytes(0x2E, 0x8C, 0x0E, 0x0A, 0x00));
         byte[] tail = Bytes(0x07, 0x1F, 0x5F, 0x5E, 0x5A, 0x59, 0x5B, 0x5D, 0xCB);
@@ -78,7 +78,7 @@ public static class CockpitPackGenerator
         // The fourth entry slot's stub is a far NOP: the same register saves and restores with no
         // body and — unlike the init stub — no `mov cs:[0x0A], cs`.  19 B, byte-identical in all six
         // VGA packs.
-        List<byte> farNop = new List<byte>();
+        List<byte> farNop = [];
         farNop.AddRange(Bytes(0x55, 0x8B, 0xEC, 0x53, 0x51, 0x52, 0x56, 0x57, 0x1E, 0x06));
         farNop.AddRange(tail);
 
@@ -112,8 +112,8 @@ public static class CockpitPackGenerator
     public static byte[] EmitMcga(IReadOnlyList<CockpitPaintRun> runs, int elementCount)
     {
         ArgumentNullException.ThrowIfNull(runs);
-        List<byte> code = new List<byte>();
-        List<byte> data = new List<byte>();
+        List<byte> code = [];
+        List<byte> data = [];
 
         code.AddRange(Bytes(0x55, 0x8B, 0xEC, 0x56, 0x57, 0x1E, 0x8C, 0xC8, 0x8E, 0xD8));
         code.AddRange(Bytes(0x8B, 0x46, 0x06, 0x8E, 0xC0));
@@ -150,7 +150,7 @@ public static class CockpitPackGenerator
 
         code.AddRange(Bytes(0x1F, 0x5F, 0x5E, 0x5D, 0xCB));
 
-        List<byte> pack = new List<byte>();
+        List<byte> pack = [];
         pack.AddRange(Word(4 + data.Count + elementCount + 1));   // paint entry = after the element list
         pack.AddRange(Word(4 + data.Count));                      // element-list offset
         pack.AddRange(data);
@@ -165,7 +165,7 @@ public static class CockpitPackGenerator
         int c = run.EndX - 1;
         int coreStart = (a + 3) & ~3;
         int coreEnd = ((c + 1) & ~3) - 1;
-        List<int> edges = new List<int>();
+        List<int> edges = [];
 
         if (coreStart <= coreEnd)
         {

@@ -4,7 +4,7 @@ namespace CYAC.Formats.Exe;
 /// What the 822-byte SLR loader stub at the tail of a packed executable says about itself.
 /// </summary>
 /// <remarks>
-/// Layout source:–§3, re-derived from the stub bytes for this decoder.  All offsets are relative to the stub's
+/// Layout re-derived from the stub bytes for this decoder.  All offsets are relative to the stub's
 /// own base, which is <c>e_cs:0000</c> of the packed <c>MZ</c> — note that the entry point is <c>e_cs:e_ip</c>
 /// with <c>e_ip = 0</c>, so the stub base and the entry coincide for this layer.
 /// </remarks>

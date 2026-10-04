@@ -31,7 +31,7 @@ public readonly record struct SoundDriverCommand(int Code, string Name, string M
 /// command code, so one entry per EVEN code 0x00..0x1E).
 /// </para>
 /// <para>
-/// <b>Law L6 — the body is CODE.</b> Nothing here disassembles or rewrites it: this type models the
+/// <b>The body is CODE.</b> Nothing here disassembles or rewrites it: this type models the
 /// container and the ABI, which is what the port consumes, and re-emits the module byte for byte.
 /// </para>
 /// </remarks>

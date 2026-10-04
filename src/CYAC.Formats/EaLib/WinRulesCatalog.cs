@@ -35,16 +35,16 @@ public sealed class WinRulesCatalog
     {
         /// <summary>"template" (the parameter-only rule model covers it 100%) or "bespoke".</summary>
         [JsonPropertyName("class")] public string Class { get; set; } = "";
-        [JsonPropertyName("bespoke_slots")] public List<string> BespokeSlots { get; set; } = new();
+        [JsonPropertyName("bespoke_slots")] public List<string> BespokeSlots { get; set; } = [];
         [JsonPropertyName("table_off")] public int TableOff { get; set; }
         [JsonPropertyName("block_file_off")] public int BlockFileOff { get; set; }
         [JsonPropertyName("block_size")] public int BlockSize { get; set; }
-        [JsonPropertyName("params")] public List<Param> Params { get; set; } = new();
+        [JsonPropertyName("params")] public List<Param> Params { get; set; } = [];
         /// <summary>A one-line description of a bespoke module's idiom.</summary>
         [JsonPropertyName("idiom")] public string? Idiom { get; set; }
         /// <summary>The briefing copy export 0 makes, when it makes one.</summary>
         [JsonPropertyName("briefing")] public BriefingCopy? Briefing { get; set; }
-        [JsonPropertyName("rule_lines")] public List<string> RuleLines { get; set; } = new();
+        [JsonPropertyName("rule_lines")] public List<string> RuleLines { get; set; } = [];
 
         public bool IsTemplate => Class == "template";
     }
@@ -188,7 +188,7 @@ public sealed class WinRulesCatalog
             throw new ArgumentOutOfRangeException(nameof(value),
                 $"{p.Id}: {value} does not fit its {p.Form} immediate [{lo}..{hi}]");
         return p.EncodingBytes == 1
-            ? new[] { (byte)value }
-            : new[] { (byte)value, (byte)(value >> 8) };
+            ? [(byte)value]
+            : [(byte)value, (byte)(value >> 8)];
     }
 }

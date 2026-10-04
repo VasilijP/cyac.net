@@ -144,7 +144,7 @@ public static class SngSequence
     /// <exception cref="InvalidDataException">The last status byte's operand is missing.</exception>
     public static IReadOnlyList<SngEvent> Parse(ReadOnlySpan<byte> stream, SngDialect dialect)
     {
-        List<SngEvent> events = new List<SngEvent>();
+        List<SngEvent> events = [];
         int i = 0;
         while (i < stream.Length)
         {

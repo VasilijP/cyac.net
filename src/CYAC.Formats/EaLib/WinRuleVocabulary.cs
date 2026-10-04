@@ -169,7 +169,10 @@ public static class WinRuleVocabulary
         new("INSTR.S", 0x468, ClockTest, "Radio call 2 window end",
             "end of the radio-call-2 clock window (shipped {value})"),
         new("INSTR.S", 0x472, "cmp m2[es:bx++d] imm2", "Radio call 2 altitude gate",
-            "call 2 fires only while player word[+0xC] >= N (shipped {value:x} — the 'climb' instruction gate)"),
+            // The call fires only while the player is still at or above the students' altitude
+            // (asset:2b/INSTR.S@B+0x457..B+0x47F).
+            "call 2 fires only while player word[+0xC] >= N (shipped {value:x} — a 'still high' gate: the player " +
+            "has not left the students' altitude; not a climb instruction)"),
         new("INSTR.S", 0x48C, ClockTest, "Radio call 3 window start",
             "instructor call 3 clock window start (shipped {value}..{end})",
             null, Reference.Imm("end", 0x48F, ClockTest)),
@@ -212,8 +215,9 @@ public static class WinRuleVocabulary
             Reference.Imm("first", 0x2AE, ClockTest),
             Reference.Imm("second", 0x2C8, ClockTest)),
         new("BOLO.S",
-            "kill threshold + event-armed delayed radio: when actor {actor/2} word[+0x33] != {trigger}, " +
-            "arm deadline clock+{delay:x}, fire message once",
+            // Actor word[+0x33] is the engagement overlay's acquisition target.
+            "kill threshold + event-armed delayed radio: when actor {actor/2}'s acquisition target " +
+            "(word[+0x33] = engagement overlay +0x1B) != {trigger}, arm deadline clock+{delay:x}, fire message once",
             Reference.Disp("actor", 0x204, "mov bx m2[ss:bx++d]"),
             Reference.Imm("trigger", 0x20B, "cmp m2[es:bx++d] imm2"),
             Reference.Imm("delay", 0x215, "add ax imm2")),
@@ -235,11 +239,33 @@ public static class WinRuleVocabulary
             Reference.Imm("first", 0x2DE, ClockTest),
             Reference.Imm("second", 0x2F8, ClockTest)),
         new("INSTR.S",
-            "checkride monitor: one-shot formation checks + {calls:word} timed radio calls with altitude " +
+            // The group-release checks are damage tests (asset:2b/INSTR.S@B+0x350..B+0x437).
+            "checkride monitor: damage-triggered group release (the first hit-point loss in slots 2-5, then " +
+            "6-7, aborts every member's script) + {calls:word} timed radio calls with altitude " +
             "gates; win = c[+0xc]+c[+0xd] >= {threshold}",
             Reference.Count("calls", 3, MessageReturn),
             Reference.Imm("threshold", 0xC5, SumTest)),
     ];
+
+    /// <summary>
+    /// Hand-decoded rule lines, keyed by module name, that replace the generic extractor's lines where
+    /// the generic wording is wrong.
+    /// </summary>
+    /// <remarks>
+    /// GAUNTLET's counter is a word (<c>inc word cs:[0xC]</c>, <c>asset:2b/GAUNTLET.S@B+0x258</c>) and its
+    /// debrief is a land-at-place test with an appended paragraph (<c>B+0x498..B+0x4D0</c>), which the
+    /// generic extractor does not list.
+    /// </remarks>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> BespokeRuleLines { get; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["GAUNTLET.S"] =
+            [
+                "on_event: arg in [always] → WORD counter[+0xc]++ (inc word cs:[0xc])",
+                "debrief[ret=1]: at place 0 → success part 1 + (WORD counter[+0xc] != 0: the 'However' paragraph) + NUL",
+                "debrief[ret=0]: not at place 0 → failure text",
+            ],
+        };
 
     private static readonly string[] Words =
     [

@@ -144,7 +144,7 @@ public sealed class ModuleAnalysis
     {
         int budget = InstructionBudget;
         ModuleFunction[] functions = new ModuleFunction[exports.Count];
-        SortedSet<long> helperOffsets = new SortedSet<long>();
+        SortedSet<long> helperOffsets = [];
         for (int k = 0; k < exports.Count; k++)
         {
             functions[k] = Sweep(block, exports[k], k, ref budget);
@@ -152,8 +152,8 @@ public sealed class ModuleAnalysis
         }
 
         // The closure pops the highest pending offset first, as the Python list does.
-        List<ModuleFunction> helpers = new List<ModuleFunction>();
-        HashSet<long> seen = new HashSet<long>();
+        List<ModuleFunction> helpers = [];
+        HashSet<long> seen = [];
         List<long> todo = new List<long>(helperOffsets);
         while (todo.Count > 0)
         {
@@ -181,8 +181,8 @@ public sealed class ModuleAnalysis
     /// <summary><c>linear_sweep</c>.</summary>
     private static ModuleFunction Sweep(byte[] block, long start, int slot, ref int budget)
     {
-        List<Insn> code = new List<Insn>();
-        List<long> calls = new List<long>();
+        List<Insn> code = [];
+        List<long> calls = [];
         long maxTarget = start;
         long addr = start;
         while (addr < block.Length)

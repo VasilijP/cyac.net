@@ -44,11 +44,11 @@ public static class FontDecoder
     public const int NameFieldSize = FieldsOffset - NameOffset;   // = 18
 
     private static readonly byte[] s_marker =
-    {
+    [
         (byte)'[', (byte)'D', (byte)'e', (byte)'l', (byte)'u', (byte)'x',
         (byte)'e', (byte)'F', (byte)'o', (byte)'n', (byte)'t', (byte)']',
         0x00
-    };
+    ];
 
     public sealed record Glyph(int Codepoint, int Width, int Height, byte[] Pixels)
     {

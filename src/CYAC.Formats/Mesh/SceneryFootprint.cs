@@ -87,9 +87,9 @@ public readonly record struct FootprintSeg(int X0, int Z0, int X1, int Z1);
 /// <para><b>Independent confirmation from the shipped data.</b> Rendering the
 /// three theaters' river/road footprints both ways is decisive: with the negation
 /// the 507 river instances trace smooth continuous water courses with tributaries;
-/// without it the same dashes scatter into noise.  Pilot 17's map drew heading
-/// stalks with the un-negated convention (0 = +z turning toward +x) — that was an
-/// assumption, and this replaces it.  the engine
+/// without it the same dashes scatter into noise.  An earlier map drew heading
+/// stalks with the un-negated convention (0 = +z turning toward +x); this
+/// replaces it.  the engine
 /// negates; see above.</para>
 /// </summary>
 public static class HeadingConvention
@@ -322,8 +322,8 @@ public static class SceneryFootprints
         static int ToWorld(int v, int e) => e >= 0 ? v << e : v >> -e;
         MeshRecord rec = set.Lods[lod]!;
         Vec3i[] verts = rec.Vertices;
-        HashSet<(int, int)> seen = new HashSet<(int, int)>();
-        List<FootprintSeg> segs = new List<FootprintSeg>();
+        HashSet<(int, int)> seen = [];
+        List<FootprintSeg> segs = [];
         int nonEdge = 0;
 
         foreach (Polygon poly in rec.Polygons)

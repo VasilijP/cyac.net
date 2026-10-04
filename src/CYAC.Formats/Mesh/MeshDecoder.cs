@@ -85,12 +85,12 @@ public static class MeshDecoder
 
     // Oracle: named non-aircraft entries. NOT necessarily 1:1 to registry slots
     // — found by basename in the mesh region.
-    public static readonly string[] NamedMeshes = new[]
-    {
+    public static readonly string[] NamedMeshes =
+    [
         "bridge", "build", "hangar", "eject2", "eject3", "ejectsh", "me110sh", "sam",
         "b29", "b52", "canopy", "factory", "hedge", "me110", "me163", "me163sh",
-        "me262", "me262sh", "p47", "tower", "truck", "yak9", "f105",
-    };
+        "me262", "me262sh", "p47", "tower", "truck", "yak9", "f105"
+    ];
 
     // The image is always the caller's: a codec library has no business walking up from the working
     // directory to find one.  The development tools keep that walk-up themselves.
@@ -310,21 +310,21 @@ public static class MeshDecoder
             }
             else if (opcode == 1)
             {
-                indices = new[] { img[p + 5], img[p + 6] };
+                indices = [img[p + 5], img[p + 6]];
                 stride = 7;
                 kind = PolygonRecordKind.SubObjEdge;
             }
             else if (opcode == 2)
             {
                 if (p + 6 > img.Length) break;
-                indices = new[] { img[p + 5] };
+                indices = [img[p + 5]];
                 stride = 6;
                 kind = PolygonRecordKind.SubObjPoint;
             }
             else if (opcode == 3)
             {
                 if (p + 8 > img.Length) break;
-                indices = new[] { img[p + 7] };
+                indices = [img[p + 7]];
                 circleRadius = img[p + 5];
                 stride = 8;
                 kind = PolygonRecordKind.SubObjCircle;
@@ -332,7 +332,7 @@ public static class MeshDecoder
             else if (opcode == 4)
             {
                 if (p + 8 > img.Length) break;
-                indices = new[] { img[p + 7] };
+                indices = [img[p + 7]];
                 stride = 8;
                 kind = PolygonRecordKind.SpecialEffect;
                 suppressPatch = true;   // op4 skips the color write (still consumes a byte)
@@ -414,13 +414,13 @@ public static class MeshDecoder
                             : new Vec3i(ReadI16(img, v), ReadI16(img, v + 2), ReadI16(img, v + 4));
                     }
                 }
-                else verts = Array.Empty<Vec3i>();
+                else verts = [];
             }
-            else verts = Array.Empty<Vec3i>();
+            else verts = [];
         }
 
         // Engine-draws-one-of note for the metadata panel.
-        List<string> lodList = new List<string>();
+        List<string> lodList = [];
         for (int i = 0; i < 3; i++) if (vertCounts[i] > 0) lodList.Add($"LOD{i}({vertCounts[i]}v)");
         string note = populatedCount <= 1
             ? $"single LOD"
@@ -436,9 +436,9 @@ public static class MeshDecoder
             PolyBlockStart = recStart,
             PolyBlockEnd = p,
             Polygons = polys.ToArray(),
-            FaceGroups = Array.Empty<FaceGroup>(),
+            FaceGroups = [],
             FaceGroupEnd = p,
-            InterHeaderBytes = Array.Empty<byte>(),
+            InterHeaderBytes = [],
             NeededVertexCount = maxIdx + 1,
             PlausibleVertexCountFromBytes = verts.Length,
             PntSourceBasename = pntSrc,
@@ -456,14 +456,14 @@ public static class MeshDecoder
     // PNT sub-section (per-record color stream) bytes for a LOD, or empty.
     private static byte[] PntSubBytesForLod(PntFile? pnt, int lod)
     {
-        if (pnt is null || lod < 0 || lod >= pnt.LodSubBytes.Length) return Array.Empty<byte>();
-        return pnt.LodSubBytes[lod] ?? Array.Empty<byte>();
+        if (pnt is null || lod < 0 || lod >= pnt.LodSubBytes.Length) return [];
+        return pnt.LodSubBytes[lod] ?? [];
     }
 
     // Find all lowercase+digit ASCII basenames (NUL-terminated) within a region.
     public static List<(int offset, string name)> FindBasenames(byte[] img, int start, int end)
     {
-        List<(int, string)> result = new List<(int, string)>();
+        List<(int, string)> result = [];
         int i = start;
         while (i < end - 2)
         {
@@ -605,7 +605,7 @@ public static class MeshDecoder
     // polygon block, not just the one immediately at `polyStart - 14`.
     public static List<SubObjectHeader> ScanSubObjectHeaders(byte[] img, int searchStart, int searchEnd)
     {
-        List<SubObjectHeader> headers = new List<SubObjectHeader>();
+        List<SubObjectHeader> headers = [];
         int pos = Math.Max(0, searchStart);
         int limit = Math.Min(searchEnd, img.Length) - 14;
         while (pos <= limit)
@@ -993,7 +993,7 @@ public static class MeshDecoder
         for (int lod = 0; lod < pnt.LodVertices.Length; lod++)
         {
             if (pnt.LodVertices[lod].Length == 0) continue;
-            HashSet<(short, short, short)> set = new HashSet<(short, short, short)>();
+            HashSet<(short, short, short)> set = [];
             foreach (Vec3i v in pnt.LodVertices[lod]) set.Add((v.X, v.Y, v.Z));
             for (int k = 0; k < exeVertCount; k++)
             {
@@ -1021,7 +1021,7 @@ public static class MeshDecoder
             if (pnt.LodVertices[lod].Length > 0) { densestLod = lod; break; }
         Vec3i[] pntVerts = exeVerts;                  // = PNT coords, concatenated LODs
         byte[] pntPoly = densestLod >= 0 && densestLod < pnt.LodPolyBytes.Length
-            ? pnt.LodPolyBytes[densestLod] : Array.Empty<byte>();
+            ? pnt.LodPolyBytes[densestLod] : [];
         // The densest LOD's verts occupy a contiguous run in the EXE array; find
         // its base so the parent-pointer tree (local to that LOD) indexes the
         // right EXE slots.
@@ -1032,7 +1032,7 @@ public static class MeshDecoder
         // Build PNT parent-pointer edge polys (wireframe) — mirrors
         // DecodePntLod's edgePolys (candidate (c)). vert[i] → vert[parent],
         // indices offset by densestBase into the concatenated EXE array.
-        List<Polygon> edgePolys = new List<Polygon>();
+        List<Polygon> edgePolys = [];
         int densestCount = densestLod >= 0 ? pnt.LodVertices[densestLod].Length : 0;
         for (int i = 0; i < densestCount && i < pntPoly.Length; i++)
         {
@@ -1048,11 +1048,11 @@ public static class MeshDecoder
                 Flag = 0x10,
                 NextPtr = 0,
                 Color = 0x0F,
-                Indices = new byte[] { (byte)parentIdx, (byte)childIdx },
+                Indices = [(byte)parentIdx, (byte)childIdx],
                 SourceOffset = i,
                 OpcodeBits = parent,
                 RecordKind = PolygonRecordKind.PntEdgeTree,
-                RawBytes = new byte[] { (byte)parentIdx, (byte)childIdx },
+                RawBytes = [(byte)parentIdx, (byte)childIdx],
             });
         }
 
@@ -1113,7 +1113,7 @@ public static class MeshDecoder
             Polygons = allPolys.ToArray(),
             FaceGroups = faceGroups.ToArray(),
             FaceGroupEnd = fgEnd,
-            InterHeaderBytes = Array.Empty<byte>(),
+            InterHeaderBytes = [],
             NeededVertexCount = polys.Count == 0 ? 0 : maxIdx + 1,
             SubObjectHeader = null,
             HasPendingPntVerts = false,
@@ -1127,7 +1127,7 @@ public static class MeshDecoder
 
     public static (int end, List<Polygon> polys) ParsePolygons(byte[] img, int start, int maxEnd)
     {
-        List<Polygon> polys = new List<Polygon>();
+        List<Polygon> polys = [];
         int cur = start;
         while (cur + 7 <= maxEnd)
         {
@@ -1163,7 +1163,7 @@ public static class MeshDecoder
 
     public static (int end, List<FaceGroup> groups) ParseFaceGroups(byte[] img, int start, int maxEnd)
     {
-        List<FaceGroup> groups = new List<FaceGroup>();
+        List<FaceGroup> groups = [];
         int cur = start;
         while (cur + 2 <= maxEnd && img[cur] == 0x03)
         {
@@ -1187,7 +1187,7 @@ public static class MeshDecoder
     public static (int end, List<Polygon> polys) ParseAircraftPolygons(
         byte[] img, int start, int maxEnd)
     {
-        List<Polygon> polys = new List<Polygon>();
+        List<Polygon> polys = [];
         int cur = start;
         while (cur + 7 <= maxEnd)
         {
@@ -1202,7 +1202,7 @@ public static class MeshDecoder
             // truly self-referential. We don't verify, just record.
             byte[] idx = new byte[cnt];
             Array.Copy(img, cur + 6, idx, 0, cnt);
-            // Record size includes the +1 trailing terminator byte (R15h §4.3
+            // Record size includes the +1 trailing terminator byte (the R15h
             // "lap-over"). Raw bytes capture the full record incl. terminator
             // for hex display.
             int recSize = 6 + cnt + 1;
@@ -1363,7 +1363,7 @@ public static class MeshDecoder
             Polygons = polys.ToArray(),
             FaceGroups = faceGroups.ToArray(),
             FaceGroupEnd = fgEnd,
-            InterHeaderBytes = Array.Empty<byte>(),
+            InterHeaderBytes = [],
             NeededVertexCount = needed,
             SubObjectHeader = null,
             HasPendingPntVerts = true,
@@ -1480,7 +1480,7 @@ public static class MeshDecoder
         if (detailedRecords is not null) PatchOneDescriptor(detailedRecords);
 
         // Build edge polygons from the parent-tree.
-        List<Polygon> edgePolys = new List<Polygon>();
+        List<Polygon> edgePolys = [];
         int rootCount = 0;
         for (int i = 0; i < pntVerts.Length && i < pntPoly.Length; i++)
         {
@@ -1493,14 +1493,14 @@ public static class MeshDecoder
                 Flag = 0x10,
                 NextPtr = 0,
                 Color = 0x0F,
-                Indices = new byte[] { parent, (byte)i },
+                Indices = [parent, (byte)i],
                 // PNT edge-tree provenance. `SourceOffset` carries the
                 // child-vertex index so the viewer can show which edge in
                 // PNT.poly this came from.
                 SourceOffset = i,
                 OpcodeBits = parent,
                 RecordKind = PolygonRecordKind.PntEdgeTree,
-                RawBytes = new byte[] { parent, (byte)i },
+                RawBytes = [parent, (byte)i],
             });
         }
 
@@ -1654,9 +1654,9 @@ public static class MeshDecoder
             PolyBlockStart = 0,
             PolyBlockEnd = 0,
             Polygons = allPolys.ToArray(),
-            FaceGroups = Array.Empty<FaceGroup>(),
+            FaceGroups = [],
             FaceGroupEnd = 0,
-            InterHeaderBytes = Array.Empty<byte>(),
+            InterHeaderBytes = [],
             NeededVertexCount = pntVerts.Length,
             SubObjectHeader = null,
             HasPendingPntVerts = false,
@@ -1685,9 +1685,9 @@ public static class MeshDecoder
     // is unchanged; the future port will apply motion blur / additive blend
     // / palette cycling per the engine's runtime effects.
     private static readonly (string Basename, int FileOffset)[] SpecialEffectTable =
-    {
+    [
         // FW-190 propeller spinner disk (white hexagon, polygon #251).
-        ("fw190", 0x042EFC),
+        ("fw190", 0x042EFC)
         // MiG-21 afterburner flame (magenta polygon at the back of the
         // fuselage; identifiable by position).
         // The flame survives the OOB filter (it lives in slot[2] / LOD2 verts),
@@ -1697,7 +1697,7 @@ public static class MeshDecoder
         // NOTE: the exact polygon is not confirmed across the other aircraft,
         // so this entry is a placeholder. (hypothesis)
         // No-op if no FileOffset match.
-    };
+    ];
 
     private static void TagSpecialEffectPolygons(List<Polygon> polys, string basename)
     {
@@ -1794,7 +1794,7 @@ public static class MeshDecoder
         public required int SlotIndex { get; init; }      // 0..4 (slot inside descriptor)
         // Full raw record bytes (opcode-dispatched length) so the viewer's
         // polygon inspector can show a hex dump. Mutable — see Color.
-        public byte[] RawBytes { get; set; } = Array.Empty<byte>();
+        public byte[] RawBytes { get; set; } = [];
         // Record size in bytes (opcode-dispatched: 7+count for op0, 7 for
         // op1, 6/8 for op2/3/4). Equals RawBytes.Length.
         public int RecordSize { get; init; }
@@ -1859,14 +1859,14 @@ public static class MeshDecoder
     // edges. See class-level comment for the record-stream grammar.
     public static SubObjDecodeResult DecodeSubObjRecords(byte[] img, int descOffset)
     {
-        List<SubObjPolygonRecord> records = new List<SubObjPolygonRecord>();
+        List<SubObjPolygonRecord> records = [];
         int validSlots = 0;
         if (descOffset <= 0 || descOffset + 0x24 > img.Length)
             return new SubObjDecodeResult
             {
                 DescriptorOffset = descOffset,
                 ValidSlots = 0,
-                PolygonRecords = Array.Empty<SubObjPolygonRecord>(),
+                PolygonRecords = [],
             };
 
         // Iterate slots until first null (matches pnt_load_and_prerender).
@@ -1926,7 +1926,7 @@ public static class MeshDecoder
                 {
                     if (si + 7 > img.Length) break;
                     size = 7;
-                    byte[] idx = new byte[] { img[si + 5], img[si + 6] };
+                    byte[] idx = [img[si + 5], img[si + 6]];
                     byte[] raw1 = new byte[size];
                     Array.Copy(img, si, raw1, 0, size);
                     records.Add(new SubObjPolygonRecord
@@ -1962,7 +1962,7 @@ public static class MeshDecoder
                         Flag = img[si],
                         NextPtr = ReadU16(img, si + 1),
                         Color = img[si + 3],
-                        Indices = new byte[] { img[si + 5] },
+                        Indices = [img[si + 5]],
                         SubObjOffset = subObj,
                         SlotIndex = j / 2,
                         RawBytes = raw2,
@@ -1986,7 +1986,7 @@ public static class MeshDecoder
                         Flag = img[si],
                         NextPtr = ReadU16(img, si + 1),
                         Color = img[si + 3],
-                        Indices = new byte[] { img[si + 7] },
+                        Indices = [img[si + 7]],
                         Radius = img[si + 5],
                         SubObjOffset = subObj,
                         SlotIndex = j / 2,
@@ -2016,7 +2016,7 @@ public static class MeshDecoder
                         Flag = img[si],
                         NextPtr = ReadU16(img, si + 1),
                         Color = img[si + 3],
-                        Indices = new byte[] { img[si + 7] },
+                        Indices = [img[si + 7]],
                         SubObjOffset = subObj,
                         SlotIndex = j / 2,
                         RawBytes = raw4,
@@ -2181,7 +2181,7 @@ public static class MeshDecoder
 
     public static List<int> FindDescriptorSubMeshMarkers(byte[] img, int descStart, int descEnd)
     {
-        List<int> list = new List<int>();
+        List<int> list = [];
         int i = descStart;
         int limit = Math.Min(descEnd, img.Length) - 14;
         while (i < limit)
@@ -2203,7 +2203,7 @@ public static class MeshDecoder
     public static (int end, List<DescriptorItem> items) ParseDescriptorBlock(
         byte[] img, int start, int maxEnd)
     {
-        List<DescriptorItem> items = new List<DescriptorItem>();
+        List<DescriptorItem> items = [];
         int cur = start;
         int limit = Math.Min(maxEnd, img.Length);
         while (cur < limit)
@@ -2237,7 +2237,7 @@ public static class MeshDecoder
                 if (img[cur + 4] != 0xFF) break;
                 ushort np = ReadU16(img, cur + 1);
                 byte col = img[cur + 3];
-                byte[] idx = new byte[] { img[cur + 5], img[cur + 6] };
+                byte[] idx = [img[cur + 5], img[cur + 6]];
                 items.Add(new DescriptorItem
                 {
                     Kind = DescriptorItemKind.Edge,
@@ -2279,7 +2279,7 @@ public static class MeshDecoder
     public static int ComputeDescriptorEnd(byte[] img, int descOffset)
     {
         List<RegistryEntry> reg = ReadRegistry(img);
-        SortedSet<int> sorted = new SortedSet<int>();
+        SortedSet<int> sorted = [];
         foreach (RegistryEntry e in reg) if (e.DescriptorOffset > 0) sorted.Add(e.DescriptorOffset);
         sorted.Add(0x47000);
         foreach (int d in sorted)
@@ -2298,7 +2298,7 @@ public static class MeshDecoder
         List<int> markers = FindDescriptorSubMeshMarkers(img, descOffset, descEnd);
 
         // First pass — decode each candidate marker.
-        List<(int markerOff, int bodyStart, int bodyEnd, List<DescriptorItem> items, int polyCount)> decoded = new List<(int markerOff, int bodyStart, int bodyEnd, List<DescriptorItem> items, int polyCount)>();
+        List<(int markerOff, int bodyStart, int bodyEnd, List<DescriptorItem> items, int polyCount)> decoded = [];
         for (int k = 0; k < markers.Count; k++)
         {
             int markerOff = markers[k];
@@ -2313,7 +2313,7 @@ public static class MeshDecoder
         }
 
         // Second pass — drop sub-meshes with zero polys/edges (false positives).
-        List<DescriptorSubMesh> subMeshes = new List<DescriptorSubMesh>();
+        List<DescriptorSubMesh> subMeshes = [];
         int totalPolys = 0;
         int overallMax = 0;
         foreach ((int markerOff, int bodyStart, int final, List<DescriptorItem> items, int polyCount) in decoded)
@@ -2379,14 +2379,14 @@ public static class MeshDecoder
                                                     PntFile? pnt)
     {
         DescriptorSubMeshSet set = DecodeDescriptorSubMeshes(img, descOffset);
-        List<Polygon> allPolys = new List<Polygon>();
-        List<FaceGroup> allGroups = new List<FaceGroup>();
+        List<Polygon> allPolys = [];
+        List<FaceGroup> allGroups = [];
         int faceGroupOob = 0;
         // Determine the "active" vertex count we'll be rendering against
         // (set after PNT lookup, below). We need that to decide which sub-
         // meshes are off-LOD. To avoid a second pass, collect per-sub-mesh
         // polygons first into a parallel list, then post-process for OOB.
-        List<(DescriptorSubMesh sm, int firstPolyIdx, int lastPolyIdx)> perSubMesh = new List<(DescriptorSubMesh sm, int firstPolyIdx, int lastPolyIdx)>();
+        List<(DescriptorSubMesh sm, int firstPolyIdx, int lastPolyIdx)> perSubMesh = [];
         foreach (DescriptorSubMesh sm in set.SubMeshes)
         {
             int firstIdx = allPolys.Count;
@@ -2513,7 +2513,7 @@ public static class MeshDecoder
             Polygons = allPolys.ToArray(),
             FaceGroups = allGroups.ToArray(),
             FaceGroupEnd = 0,
-            InterHeaderBytes = Array.Empty<byte>(),
+            InterHeaderBytes = [],
             NeededVertexCount = needed,
             SubObjectHeader = null,
             HasPendingPntVerts = anyPlaceholder && pntSrc is null,

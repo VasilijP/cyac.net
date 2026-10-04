@@ -14,10 +14,8 @@ namespace CYAC.Formats.EaLib;
 // offset in the emitted module falls out of the codegen rulebook
 // (<see cref="WinRuleSynthesizer"/>).
 //
-// The JSON schema is EXACTLY the Python tool's `asdict` output, so the models
-// produced by `python3 --extract-all <dir>` deserialize here unchanged (and vice
-// versa); <see cref="WinRuleExtractor"/> derives the same models from the module
-// bytes.  Two implementation notes that the schema depends on:
+// <see cref="WinRuleExtractor"/> derives the model from the module bytes.  Two
+// implementation notes that the JSON schema depends on:
 //
 //   * TEXTS ARE BYTES.  Briefing / debrief / radio strings are latin-1 with
 //     EMBEDDED control bytes (0x01 paragraph, 0x0C open-quote) and embedded /
@@ -57,7 +55,7 @@ public sealed class WinRuleHelper
 {
     /// <summary>"stc_first" (tests jump away on FALSE) | "clc_first" (single test jumps away on TRUE).</summary>
     [JsonPropertyName("polarity")] public string Polarity { get; set; } = "stc_first";
-    [JsonPropertyName("tests")] public List<WinRuleTest> Tests { get; set; } = new();
+    [JsonPropertyName("tests")] public List<WinRuleTest> Tests { get; set; } = [];
 
     public WinRuleHelper Clone() => new()
     {
@@ -103,7 +101,7 @@ public sealed class WinRuleStmt
         Helper = Helper,
         Tests = Tests?.Select(t => t.Clone()).ToList(),
         Body = Body?.Select(s => s.Clone()).ToList(),
-        Slots = Slots is null ? null : new List<int>(Slots),
+        Slots = Slots is null ? null : [..Slots],
     };
 }
 
@@ -119,8 +117,8 @@ public sealed class WinRuleFn3
 {
     [JsonPropertyName("kind")] public string Kind { get; set; } = "never";
     [JsonPropertyName("helper")] public int? Helper { get; set; }
-    [JsonPropertyName("pre")] public List<WinRuleStmt> Pre { get; set; } = new();
-    [JsonPropertyName("extra")] public List<WinRuleStmt> Extra { get; set; } = new();
+    [JsonPropertyName("pre")] public List<WinRuleStmt> Pre { get; set; } = [];
+    [JsonPropertyName("extra")] public List<WinRuleStmt> Extra { get; set; } = [];
 
     public WinRuleFn3 Clone() => new()
     {
@@ -149,7 +147,7 @@ public sealed class WinRuleDataItem
 [JsonConverter(typeof(OrderedTextMapConverter))]
 public sealed class OrderedTextMap
 {
-    private readonly List<KeyValuePair<string, string>> _items = new();
+    private readonly List<KeyValuePair<string, string>> _items = [];
 
     public int Count => _items.Count;
     public IReadOnlyList<KeyValuePair<string, string>> Items => _items;
@@ -268,11 +266,11 @@ public sealed class WinRuleModel
     /// <summary>Briefing byte string (latin-1, control bytes included), or null.</summary>
     [JsonPropertyName("briefing")] public string? Briefing { get; set; }
     [JsonPropertyName("debrief_texts")] public OrderedTextMap DebriefTexts { get; set; } = new();
-    [JsonPropertyName("helpers")] public List<WinRuleHelper> Helpers { get; set; } = new();
-    [JsonPropertyName("fn1")] public List<WinRuleStmt> Fn1 { get; set; } = new();
-    [JsonPropertyName("fn2")] public List<WinRuleStmt> Fn2 { get; set; } = new();
+    [JsonPropertyName("helpers")] public List<WinRuleHelper> Helpers { get; set; } = [];
+    [JsonPropertyName("fn1")] public List<WinRuleStmt> Fn1 { get; set; } = [];
+    [JsonPropertyName("fn2")] public List<WinRuleStmt> Fn2 { get; set; } = [];
     [JsonPropertyName("fn3")] public WinRuleFn3 Fn3 { get; set; } = new();
-    [JsonPropertyName("fn4")] public List<WinRuleStmt> Fn4 { get; set; } = new();
+    [JsonPropertyName("fn4")] public List<WinRuleStmt> Fn4 { get; set; } = [];
     /// <summary>
     /// Explicit data-region layout in source-declaration order.  null = the
     /// template default <c>[save, byte × n_counters]</c> (save at +0xA).
@@ -324,7 +322,7 @@ public sealed class WinRuleModel
     public List<WinRuleDataItem> EffectiveLayout()
     {
         if (DataLayout is not null) return DataLayout;
-        List<WinRuleDataItem> l = new List<WinRuleDataItem> { new() { Kind = "save" } };
+        List<WinRuleDataItem> l = [new() { Kind = "save" }];
         for (int i = 0; i < NCounters; i++) l.Add(new WinRuleDataItem { Kind = "byte" });
         return l;
     }
@@ -355,7 +353,7 @@ public sealed class WinRuleModel
     /// </summary>
     public List<string> Validate()
     {
-        List<string> errs = new List<string>();
+        List<string> errs = [];
         List<WinRuleDataItem> layout = EffectiveLayout();
         int saveAt = -1, bytes = 0, pos = 10;
         foreach (WinRuleDataItem item in layout)
@@ -414,7 +412,7 @@ public sealed class WinRuleModel
                         errs.Add($"if calls helper #{s.Helper} — only {Helpers.Count} helper(s) exist");
                     if (s.Helper is null && (s.Tests is null || s.Tests.Count == 0))
                         errs.Add("if with neither a helper nor tests");
-                    foreach (WinRuleTest t in s.Tests ?? new List<WinRuleTest>()) CheckTest(t, errs);
+                    foreach (WinRuleTest t in s.Tests ?? []) CheckTest(t, errs);
                     break;
                 case "activate":
                     if (s.Slots is null || s.Slots.Count == 0) errs.Add("activate with no actor slots");
@@ -480,10 +478,9 @@ public sealed class WinRuleModel
     public static int Latin1Len(string s) => Encoding.Latin1.GetByteCount(s);
 
     /// <summary>
-    /// A normalized JSON rendering used for MODEL EQUALITY (the pilot-13
-    /// oracle compares a C#-edited model against the model the Python
-    /// extractor recovers from the emitted bytes).  Null-valued fields are
-    /// dropped so that the two writers' null padding cannot matter, while
+    /// A normalized JSON rendering used for MODEL EQUALITY (an edited model
+    /// against the model extracted back from the emitted bytes).  Null-valued
+    /// fields are dropped so that null padding cannot matter, while
     /// text-map and layout ORDER is preserved because it is semantic.
     /// </summary>
     public string CanonicalJson()
