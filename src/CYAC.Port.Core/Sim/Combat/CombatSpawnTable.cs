@@ -17,8 +17,8 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </para>
 /// <para>
 /// <b>The per-frame iteration order is slot 29 DOWN to slot 0</b>, not 0 up.  It matters: the order
-/// fixes the RNG draw order inside <c>combat_object_tick</c>'s subtree, which an earlier pass measured as one of
-/// only two stage transitions that draw at all.
+/// fixes the RNG draw order inside <c>combat_object_tick</c>'s subtree, one of only two stage
+/// transitions that draw at all.
 /// </para>
 /// <para>
 /// <b>A slot is ACTIVE when its first word is non-zero</b> (<c>cmp word ptr [si],0 / je</c>

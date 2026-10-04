@@ -9,8 +9,8 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// </summary>
 /// <param name="Offset">Byte offset inside <c>s_aircraft_master</c>.</param>
 /// <param name="Width">1, 2 or 4 bytes.</param>
-/// <param name="OriginalName">
-/// </param>
+/// <param name="OriginalName">The field's name in the reverse-engineered struct layout, or the port's
+/// own where none exists.</param>
 /// <param name="ReadOnly">
 /// True when the port derives the field from <see cref="AircraftDefinition"/> instead of storing it
 /// (the original has no runtime writer for it either).
@@ -24,20 +24,20 @@ public readonly record struct AircraftMasterField(
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the verification bridge: a K0 flight-trace record carries 298 raw bytes of the live
+/// This is the verification bridge: a flight-trace record carries 298 raw bytes of the live
 /// struct, and a stage test has to turn them into an <see cref="Aircraft"/>, run a port function, and
-/// compare the result against the next record.  The map is B4's
-/// <c>[OriginalField]</c> attributes, transcribed here as data so a test can enumerate it.
+/// compare the result against the next record.  The map is the
+/// <see cref="Aircraft"/> <c>[OriginalField]</c> attributes, transcribed here as data so a test can enumerate it.
 /// </para>
 /// <para>
 /// <b>The unmodelled bytes are the point.</b>  <see cref="UnmodelledOffsets"/> is not a to-do list —
 /// it is the evidence a stage test needs to make the assertion that matters: <i>the stage did not
 /// touch a byte the port does not model</i>.  A byte that moves in a trace but is not in
-/// <see cref="ModelledFields"/> is a field B4 missed, and the test says so by name and offset.
+/// <see cref="ModelledFields"/> is a field the port missed, and the test says so by name and offset.
 /// </para>
 /// <para>
 /// <b>Not modelled by construction:</b> the two far pointers at <c>+0x11A..+0x121</c>.
-/// <c>+0x11A/+0x11C</c> is the player world object (K0 finding F1) and <c>+0x11E/+0x120</c> is the FME
+/// <c>+0x11A/+0x11C</c> is the player world object and <c>+0x11E/+0x120</c> is the FME
 /// table — in the port those are a <c>WorldObject</c> reference and
 /// <see cref="AircraftDefinition.Envelope"/>, so their BYTES have no port counterpart and a
 /// round-trip cannot reproduce them.  They are listed as unmodelled and skipped deliberately.
@@ -171,7 +171,7 @@ public static class AircraftMasterCodec
     {
         List<Entry> entries = new List<Entry>();
 
-        // --- the three 16-byte velocity blocks --------------
+        // --- the three 16-byte velocity blocks -------------------------------------------------
         entries.AddRange(Velocity(0x00, "vel_forward", a => a.ForwardVelocity));
         entries.AddRange(Velocity(0x10, "state_10", a => a.AngularVelocityA));
         entries.AddRange(Velocity(0x20, "state_20", a => a.AngularVelocityB));
@@ -199,7 +199,9 @@ public static class AircraftMasterCodec
         entries.Add(new(0x88, 2, "attitude_heading_limit_upper_i16", a => a.AttitudeHeadingLimitUpper, (a, v) => a.AttitudeHeadingLimitUpper = S16(v)));
         entries.Add(new(0x8A, 2, "attitude_heading_limit_lower_i16", a => a.AttitudeHeadingLimitLower, (a, v) => a.AttitudeHeadingLimitLower = S16(v)));
 
-        // --- ground-contact survival thresholds (K4;
+        // --- ground-contact survival thresholds (crash_conditions_valid @image@0x2C25C) ---------
+        // +0x98 and +0x99 are two separate SIGNED BYTES (both read through CBW), not one u16 with
+        // a named high byte.
         entries.Add(new(0x92, 2, "crash_threshold_a_u16", a => a.CrashAirspeedLimit, (a, v) => a.CrashAirspeedLimit = S16(v)));
         entries.Add(new(0x94, 2, "crash_threshold_b_u16", a => a.CrashAngularRateLimit, (a, v) => a.CrashAngularRateLimit = S16(v)));
         entries.Add(new(0x96, 2, "crash_threshold_c_u16", a => a.CrashDescentRateLimit, (a, v) => a.CrashDescentRateLimit = S16(v)));
@@ -259,7 +261,7 @@ public static class AircraftMasterCodec
         entries.Add(new(0x104, 2, "hold_altitude_timer_init_u16", a => a.HoldAltitudeTimerInit, (a, v) => a.HoldAltitudeTimerInit = U16(v)));
         entries.Add(new(0x106, 2, "hold_altitude_timer_u16", a => a.HoldAltitudeTimer, (a, v) => a.HoldAltitudeTimer = U16(v)));
         entries.Add(new(0x10E, 4, "airspeed_a_i32", a => a.AirspeedA, (a, v) => a.AirspeedA = v));
-        // The field is the aircraft CLASS's GROUND CLEARANCE;
+        // The field is the aircraft CLASS's GROUND CLEARANCE (see Aircraft.AirspeedB).
         entries.Add(new(0x116, 4, "class_ground_clearance_i32", a => a.AirspeedB, (a, v) => a.AirspeedB = v));
         entries.Add(new(0x122, 1, "active_flag_u8", a => a.ActiveState, (a, v) => a.ActiveState = unchecked((byte)v)));
         entries.Add(new(0x123, 1, "damage_flags_u8", a => (byte)a.DamageFlags, (a, v) => a.DamageFlags = (AircraftDamageFlags)unchecked((byte)v)));

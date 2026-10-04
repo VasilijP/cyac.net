@@ -87,16 +87,26 @@ public enum PlayerFatePhase
 /// not run the query — a Test Flight has no world grid).
 /// </param>
 /// <param name="EjectRequested">The Shift-E arm ran this step.</param>
+/// <param name="Collided">
+/// The precise gunnery module's collision law killed the player (<c>GunneryModule.PlayerCollided</c>):
+/// the same step's <c>[0xEE58]</c> edge then reads as <see cref="PlayerFateCause.Rammed"/>, not SHOT DOWN.
+/// Always false outside the mesh collision law.
+/// </param>
+/// <param name="CollisionRef">The other party of the collision (a pool object), or 0 for scenery.</param>
+/// <param name="CollisionScenery">The scenery class flown into, or null.</param>
 public readonly record struct PlayerFateObservation(
     byte ActiveState,
     CrashCheckOutcome CrashOutcome,
     bool CrashKilledByConditions,
     byte ObjectDestroyedFlag,
     ushort ProximityKillRef,
-    bool EjectRequested);
+    bool EjectRequested,
+    bool Collided = false,
+    ushort CollisionRef = 0,
+    string? CollisionScenery = null);
 
 /// <summary>
-/// THE PLAYER'S OWN END — an <b>authorised deviation</b>.
+/// THE PLAYER'S OWN END — a deliberate deviation from the original.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -112,19 +122,18 @@ public readonly record struct PlayerFateObservation(
 /// frames and never draws the crash.</b>
 /// </para>
 /// <para>
-/// The PoC has no debrief screen, so those four frames became "keep stepping the flight kernel for
-/// ever" — the relax arm of <c>ControlIntegrationStage</c> freezes the controls but
-/// <c>ApplyVelocityStage</c> keeps integrating the frozen velocity, and the wreck slides across the
-/// ground at its impact speed until the player presses <c>r</c>.  That is the slide seen in play,
-/// and it is an artefact of the PoC, not of the game.
+/// Without a debrief at that point the port would keep stepping the flight kernel for ever — the
+/// relax arm of <c>ControlIntegrationStage</c> freezes the controls but <c>ApplyVelocityStage</c>
+/// keeps integrating the frozen velocity, and the wreck slides across the ground at its impact speed
+/// until the player presses <c>r</c>.  That slide is not the game's.
 /// </para>
 /// <para>
 /// <b>The deviation.</b>  This type replaces those never-ending frames with a small state machine —
 /// <see cref="PlayerFatePhase.Flying"/> → <see cref="PlayerFatePhase.Destroyed"/> →
 /// <see cref="PlayerFatePhase.Wreck"/> → <see cref="PlayerFatePhase.Ended"/> — that (a) stops the
 /// flight kernel dead, exactly as the original stops running flight frames, and (b) plays the
-/// destruction sequence H7 built for an ENEMY on the player's own object.  Everything it triggers on
-/// is a writer the port already had; everything it ADDS is presentation-adjacent and labelled.
+/// destruction sequence the port builds for an ENEMY on the player's own object.  Everything it triggers on
+/// is a writer the port already has; everything it ADDS is presentation-adjacent and labelled.
 /// </para>
 /// <para>
 /// <b>Law.</b>  It is inert until its trigger frame — it writes no simulation state at all while
@@ -195,16 +204,15 @@ public sealed class PlayerFate
     /// PASSIVE mode (<c>--fate off</c>): classify and MEASURE, change nothing.
     /// </summary>
     /// <remarks>
-    /// It is what produces the BEFORE number: with the machine passive the
-    /// flight kernel keeps stepping exactly as it did before H9, the aeroplane keeps sliding, and
-    /// <see cref="RestDriftX"/>/<see cref="RestDriftZ"/> measure how far.  A passive machine writes
+    /// With the machine passive the flight kernel keeps stepping as if there were no fate machine,
+    /// the aeroplane keeps sliding, and <see cref="RestDriftX"/>/<see cref="RestDriftZ"/> measure how far.  A passive machine writes
     /// no simulation state at all and makes no world-grid query.
     /// </remarks>
     public bool Passive { get; init; }
 
     /// <summary>
     /// The aeroplane's resting altitude in POSITION units — <c>master[+0x116]</c>, the player
-    /// object's class-record ground clearance (H2: <c>image@0x2A165..0x2A16F</c>; 5,376 = 21 ft for
+    /// object's class-record ground clearance (<c>image@0x2A165..0x2A16F</c>; 5,376 = 21 ft for
     /// the P-51).
     /// </summary>
     /// <remarks>
@@ -229,6 +237,9 @@ public sealed class PlayerFate
     /// <summary>The object <c>engagement_kill_query</c> named, when the cause was a ram.</summary>
     public ushort RammedObjectRef { get; private set; }
 
+    /// <summary>The scenery class the player flew into, when the cause was a scenery collision; else null.</summary>
+    public string? RammedScenery { get; private set; }
+
     /// <summary>Whether the 500-mph rule killed the ejecting pilot (<c>image@0x0130F</c>).</summary>
     public bool EjectionWasFatal { get; set; }
 
@@ -245,7 +256,7 @@ public sealed class PlayerFate
     public long StepsSinceDestroyed { get; private set; }
 
     /// <summary>How far the wreck's X has moved since it came to rest, in world units.</summary>
-    /// <remarks>The acceptance number: it must be exactly 0.</remarks>
+    /// <remarks>Exactly 0 once the wreck rests: the rest pose is latched in integers.</remarks>
     public double RestDriftX { get; private set; }
 
     /// <summary>…and its Z.</summary>
@@ -268,7 +279,7 @@ public sealed class PlayerFate
 
     /// <summary>
     /// Whether the camera should follow the EJECTING PILOT rather than the aeroplane — true only for
-    /// <see cref="PlayerFateCause.Ejected"/>, where H7's three-slot pool really has a pilot object.
+    /// <see cref="PlayerFateCause.Ejected"/>, where the ejection's three-slot pool really has a pilot object.
     /// </summary>
     public bool WantsPilotView => Cause == PlayerFateCause.Ejected;
 
@@ -293,7 +304,7 @@ public sealed class PlayerFate
     /// </summary>
     /// <returns>True exactly once per sortie, on the frame the wreck reaches the ground.</returns>
     /// <remarks>
-    /// The host answers it with H7's own ground-impact treatment —
+    /// The host answers it with the port's ground-impact treatment —
     /// <c>SessionEffects.ImpactEffects</c>, i.e. <c>subsystem5x06_per_frame_slot_fire @image@0x2DB69</c>
     /// (a <c>crater</c>) plus a deferred-effect record with <c>+0x0C = +0x0D = 1</c> (the bitmap
     /// explosion and the smoke column that follows it).
@@ -381,10 +392,11 @@ public sealed class PlayerFate
             return PlayerFateCause.Crash;
         }
 
-        // (b) [0xEE58] 0 → 1 — the sustain tick's death deadline (image@0x0FE3C).
+        // (b) [0xEE58] 0 → 1 — the sustain tick's death deadline (image@0x0FE3C), or the precise
+        //     collision law's own use of the same routine (image@0x1004A): a COLLISION.
         if (observation.ObjectDestroyedFlag != 0 && _previousDestroyedFlag == 0)
         {
-            return PlayerFateCause.ShotDown;
+            return observation.Collided ? PlayerFateCause.Rammed : PlayerFateCause.ShotDown;
         }
 
         // (c) engagement_kill_query named something (image@0x229B7's kill_result).
@@ -400,7 +412,8 @@ public sealed class PlayerFate
     {
         Cause = cause;
         DestroyedStep = step;
-        RammedObjectRef = observation.ProximityKillRef;
+        RammedObjectRef = observation.Collided ? observation.CollisionRef : observation.ProximityKillRef;
+        RammedScenery = observation.Collided ? observation.CollisionScenery : null;
         CrashReason = cause == PlayerFateCause.Crash
             ? observation.CrashKilledByConditions
                 ? PlayerCrashReason.ConditionsRejected
@@ -446,7 +459,7 @@ public sealed class PlayerFate
         if (Passive)
         {
             // MEASURE ONLY: whatever the still-running flight kernel did to the player object is the
-            // slide, and this is the "before" number.
+            // slide the passive mode measures.
             SecondsSinceRest += dtSeconds;
             MeasureDrift(state);
             return;
@@ -485,7 +498,7 @@ public sealed class PlayerFate
         }
     }
 
-    /// <summary>Puts the wreck on the ground and asks the host for H7's impact treatment.</summary>
+    /// <summary>Puts the wreck on the ground and asks the host for the ground-impact treatment.</summary>
     private void EnterRest(FlightKernelState state)
     {
         Phase = PlayerFatePhase.Wreck;

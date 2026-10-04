@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Model.Combat;
 /// is spine state.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes.  The value <b>is</b> the index the original dispatches on —
+/// The value <b>is</b> the index the original dispatches on —
 /// <c>cmp ax,0x17; ja …; shl ax,1; xchg bx,ax; jmp word cs:[bx-0xd0b]</c>
 /// @<c>image@0x0FBC8..0x0FBD0</c>, whose 24-word table sits at <c>image@0x0FBD5</c> (near offsets in
 /// segment <c>0x108E</c>).  It is also the index into the per-aircraft damage-weight table (see
@@ -20,8 +20,7 @@ namespace CYAC.Port.Core.Model.Combat;
 /// <para>
 /// Each member's message is the cockpit string the arm posts through
 /// <c>show_cockpit_text_string</c>, quoted from the string blob at <c>0x453D:0x000</c>
-/// (<c>image@0x353D0</c>).  An earlier reading identified two of these arms
-/// ("GUNS DAMAGED" / "MISSILES DAMAGED"); the other 22 are decoded here for the first time.
+/// (<c>image@0x353D0</c>).
 /// </para>
 /// </remarks>
 public enum PlayerDamageEffect
@@ -124,7 +123,7 @@ public enum PlayerDamageEffect
     /// A silent effect: no cockpit message at all.  It saturates the percent meter
     /// <c>g_engagement_pct_meter_c [0xF1DA]</c> to 99 and sets <c>[0xF1DB]</c> and <c>[0xF1DC]</c> to
     /// 1 (<c>image@0x0FB18</c>).  <b>(open)</b> which system this represents — the arm writes only
-    /// those three bytes and no project source names them together.
+    /// those three bytes and nothing else names them together.
     /// </summary>
     SilentSystemDamage = 0x12,
 
@@ -144,7 +143,7 @@ public enum PlayerDamageEffect
     FlareDispensersDamaged = 0x15,
 
     /// <summary>
-    /// The pilot is hit: "YOU'VE BEEN HIT" or, when <c>g_damage_effect_hit_count_22_alias (ex-g_kill_confirmed_flag) [0xF1F6]</c> is not 1,
+    /// The pilot is hit: "YOU'VE BEEN HIT" or, when <c>g_damage_effect_hit_count_22_alias [0xF1F6]</c> is not 1,
     /// "YOU'VE BEEN SERIOUSLY INJURED!".  Either way it writes a blackout/recovery deadline into
     /// <c>[0xBD06]</c> — <c>(rand(5) + 10) × 60</c> frames ahead for the light case, a flat 90 for
     /// the serious one (<c>image@0x0FB57..0x0FB9C</c>).

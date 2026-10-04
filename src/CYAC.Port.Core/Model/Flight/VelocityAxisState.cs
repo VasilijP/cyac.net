@@ -28,25 +28,22 @@ public enum VelocityBlock
 /// are i32; the caps are i16 magnitudes the kernel widens to <c>×256</c> bounds.
 /// </para>
 /// <para>
-/// Source of truth:  and KNOWN_FIELDS["s_aircraft_master"]</c> <c>+0x00/+0x08/+0x0C/+0x0E</c> (block
-/// 0) with the <c>vel_s10_*</c> / <c>vel_s20_*</c> analogues at <c>+0x18..+0x1E</c> /
+/// Original fields: <c>s_aircraft_master</c> <c>+0x00/+0x08/+0x0C/+0x0E</c> (block 0) with the <c>vel_s10_*</c> / <c>vel_s20_*</c> analogues at <c>+0x18..+0x1E</c> /
 /// <c>+0x28..+0x2E</c>. The <see cref="OriginalFieldAttribute"/> offsets below name block 0, the one
-/// the scanner spells out; <see cref="Block"/> records which instance a given object is.
+/// the original field map spells out; <see cref="Block"/> records which instance a given object is.
 /// </para>
 /// <para>
 /// <b>This is deliberately NOT <see cref="ControlAxisState"/>.</b>  The two share the field template
 /// but not the semantics: <c>joystick_to_control_deflect</c> is never called with a velocity block
 /// base, and <c>vel_integrate_and_cap @0x2AFB4</c> (driven once per block per frame by
 /// <c>aoa_physics_tick @0x2B092</c>) reads <c>+0x0C</c>/<c>+0x0E</c> as ± velocity caps rather than
-/// as control-deflection bounds.  §5b: "They share the field positions but assign velocity-domain
-/// semantics."
+/// as control-deflection bounds.
 /// </para>
 /// <para>
 /// <b>The cap widening is not a rounding detail.</b>  <c>vel_integrate_and_cap</c> converts the i16
 /// cap to a signed <c>i32 × 256</c> bound (CDQ + byte-rotate idiom <c>image@0x2AFC2</c>), clamps the
 /// incoming delta to <c>[−CapNegative×256, +CapPositive×256]</c>, then <c>ADD/ADC</c>s it into
-/// <see cref="Value"/>.  Ghidra omits the whole cap phase; the bytes at <c>image@0x2AFBF</c> /
-/// <c>image@0x2AFD7</c> are authoritative.
+/// <see cref="Value"/> (<c>image@0x2AFBF</c> / <c>image@0x2AFD7</c>).
 /// </para>
 /// </remarks>
 [OriginalStruct("s_aircraft_master")]
@@ -89,7 +86,7 @@ public sealed class VelocityAxisState
     /// <c>+0x08</c> — the integrator template's HI bound, i16 (block 0 = <c>vel_fwd_bound_hi_i16</c>).
     /// </summary>
     /// <remarks>
-    /// RENAMED + SPLIT R1 — <c>+0x08</c> and <c>+0x0A</c> are TWO i16 bounds, widened ×256 SEPARATELY by
+    /// <c>+0x08</c> and <c>+0x0A</c> are TWO i16 bounds, widened ×256 SEPARATELY by
     /// <c>ctrl_axis_bound_check_and_step</c> @<c>image@0x2B843</c>/<c>image@0x2B85C</c>; every shipped
     /// <c>.fmd</c> authors <c>+0x0A</c> = −32, which as one i32 would read −2,096,123 for the MiG-15.
     /// The <c>mov ax,[si+8] / dx,[si+0xa]</c> pair @<c>image@0x2B006</c>/<c>0x2B00B</c> loads the two
@@ -103,7 +100,7 @@ public sealed class VelocityAxisState
     /// </summary>
     /// <remarks>
     /// Also the Phase-A <c>IDIV</c> divisor in <c>vel_roll_aoa_correction_accum @0x2ACFF</c> — unguarded,
-    /// but unreachable on shipped data (<c>|+0x08| ≥ 32</c>).  K3 §4.1.
+    /// but unreachable on shipped data (<c>|+0x08| ≥ 32</c>).
     /// </remarks>
     [OriginalField("+0x0A", "vel_fwd_bound_lo_i16")]
     public short BoundLow { get; set; }

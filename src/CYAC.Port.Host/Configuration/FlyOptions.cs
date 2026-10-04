@@ -484,16 +484,13 @@ public sealed class FlyOptions : CommonOptions
         Bind(Key.M, FlyControls.MapCentre);
         Bind(Key.N, FlyControls.MapFit);
 
-        // The RENDER SCRUTINY keys (port additions; FlyControls.DebugScreenshot and friends).  F12
-        // and P both photograph, because a Mac keyboard's F12 is a media key until the system
-        // setting says otherwise; K, L and I were free letters.  Each letter is also named in
-        // ControlInputSource.TypeAheadControl, so the menu's type-ahead still sees it.
+        // The screenshot keys (a port addition).  F12 and P both photograph, because a Mac keyboard's
+        // F12 is a media key until the system setting says otherwise; P is also named in
+        // ControlInputSource.TypeAheadControl, so the menu's type-ahead still sees it.  The other
+        // render-scrutiny actions (wireframe, back-face cull, face colours, mask view) have no default
+        // key: bind one in the Controls dialog, or use their command-line switches.
         Bind(Key.F12, FlyControls.DebugScreenshot);
         Bind(Key.P, FlyControls.DebugScreenshot);
-        Bind(Key.K, FlyControls.DebugCull);
-        Bind(Key.L, FlyControls.DebugWireframe);
-        Bind(Key.I, FlyControls.DebugFaceColors);
-        Bind(Key.S, FlyControls.DebugMaskView);
 
         // The MAP WINDOW's own zoom, and the original's own keys: `.` in, `,` out (image@0x012B2
         // / image@0x012C7, the ladder arms at cooked keys 46 and 44).  Both were unbound in the

@@ -26,7 +26,7 @@ public readonly record struct RandomStreamSnapshot(
 
 /// <summary>
 /// Every stream's state at one instant — what a replay checkpoint carries so a divergence can be
-/// localised to a step range instead of "it ended differently" (item 7).
+/// localised to a step range instead of "it ended differently".
 /// </summary>
 /// <param name="SimMode">Whether the <c>Sim.*</c> streams were split or sharing one word.</param>
 /// <param name="Streams">One snapshot per stream, in <see cref="RandomStreamCatalog.All"/> order.</param>
@@ -75,8 +75,8 @@ public sealed record RandomStreamsConfig
     public SimStreamMode SimMode { get; init; } = SimStreamMode.Split;
 
     /// <summary>
-    /// The binary's single 16-bit mission seed, when this session has one — the value the emulator
-    /// forces with <c>--det SEED</c> and stamps in the CYEV v7 header.  Required by
+    /// The binary's single 16-bit mission seed, when this session has one — the value a <c>det_v1</c>
+    /// recording forces and stamps in its CYEV v7 header.  Required by
     /// <see cref="SimStreamMode.Compat"/>; recorded but not used for derivation under
     /// <see cref="SimStreamMode.Split"/>.
     /// </summary>
@@ -98,9 +98,9 @@ public sealed record RandomStreamsConfig
 /// </summary>
 /// <remarks>
 /// <para>
-/// Answers D2 (human DIRECTION: "divide consumers … use a separate source for each — easier to
-/// isolate each part, reproduce bugs, turn parts ON/OFF without influencing replay accuracy for the
-/// rest").  The five <c>Sim.*</c> streams are INT-only and keep the shipped LFSR16 (amendment A2);
+/// One source per consumer group, so each part can be isolated, a bug reproduced, and a part turned
+/// on or off without influencing replay accuracy for the rest.  The five <c>Sim.*</c> streams are
+/// INT-only and keep the shipped LFSR16;
 /// the five <c>Fx.*</c>/<c>Audio.*</c> streams are FLOAT-only xoshiro256**.
 /// </para>
 /// <para>
@@ -111,22 +111,20 @@ public sealed record RandomStreamsConfig
 /// absorbing state.
 /// </para>
 /// <para>
-/// <b>How the five Sim words relate to the binary's single word — stated honestly.</b> They cannot
+/// <b>How the five Sim words relate to the binary's single word.</b> They cannot
 /// be identical by construction: the binary has ONE Sim word and the port has five.  Under
 /// <see cref="SimStreamMode.Split"/> each of the five is a different derivative of the same master
-/// seed, so a port session and a twin session share a seed but not a bit sequence — the port's
-/// determinism is its own ("the port is not trying to reproduce the 1991 trajectory; it is trying to
-/// reproduce its own, exactly, forever").  Emulator-vs-port verification of <i>decisions</i>
+/// seed, so a port session and a session of the patched original share a seed but not a bit sequence — the port's
+/// determinism is its own: it reproduces its own trajectory exactly, not the 1991 one.  Emulator-vs-port verification of <i>decisions</i>
 /// therefore requires <see cref="SimStreamMode.Compat"/>, where all five <c>Sim.*</c> streams share
-/// ONE word seeded exactly as the twin's is.  Compat is a verification instrument, not the shipping
+/// ONE word seeded exactly as the patched original's is.  Compat is a verification instrument, not the shipping
 /// mode.
 /// </para>
 /// <para>
 /// <b>The detail-level law.</b> Nothing in this namespace takes, reads or names a presentation
 /// setting — no graphics detail level, no LOD, no resolution.  That is what makes "same inputs ⇒
-/// same mission across every presentation setting" a port-only property the emulator twin cannot
-/// have (amendment, V3: the detail level still gates seven NON-RNG sim sites in the binary).  A test
-/// asserts the law over this namespace's whole API surface and source.
+/// same mission across every presentation setting" a port-only property the original cannot
+/// have (the detail level still gates seven NON-RNG sim sites in the binary).
 /// </para>
 /// </remarks>
 public sealed class RandomStreams
@@ -181,7 +179,7 @@ public sealed class RandomStreams
             {
                 throw new ArgumentException(
                     $"{RandomStreamCatalog.Name(id)} is a decision-side stream and must stay Seeded "
-                        + "(contract §2.4 proposal D2-b); only Fx.*/Audio.* may run Free.",
+                        + "only Fx.*/Audio.* may run Free.",
                     nameof(config));
             }
         }
@@ -198,7 +196,7 @@ public sealed class RandomStreams
     /// Creates a set from the binary's single 16-bit mission seed — the value a <c>det_v1</c>
     /// recording carries in its CYEV v7 header.
     /// </summary>
-    /// <param name="simSeedWord">The 16-bit seed the twin was forced with.</param>
+    /// <param name="simSeedWord">The 16-bit seed the patched original was forced with.</param>
     /// <param name="mode">Split (default) or Compat (verification).</param>
     public static RandomStreams FromBinarySeed(
         ushort simSeedWord, SimStreamMode mode = SimStreamMode.Split) =>
@@ -305,7 +303,7 @@ public sealed class RandomStreams
         {
             throw new ArgumentException(
                 $"checkpoint was taken in {state.SimMode} mode, this set runs {Config.SimMode}; "
-                    + "a Sim stream-mode change is a kernel-era bump (contract §4.4).",
+                    + "a Sim stream-mode change is a kernel-era bump.",
                 nameof(state));
         }
 

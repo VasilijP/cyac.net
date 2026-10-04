@@ -5,9 +5,9 @@ namespace CYAC.Port.Core.Sim;
 /// <c>g_scene_tick_shift [0xF104]</c>, written by <c>set_tick_shift @image@0x0C233</c>.
 /// </summary>
 /// <remarks>
-/// INT-only (F8).  The names are the strings the original posts when the setting changes:
+/// INT-only.  The names are the strings the original posts when the setting changes:
 /// "TIME COMPRESSION OFF" / "TIME COMPRESSION ON" / "MEGA TIME COMPRESSION ON"
-/// (<c>image@0x34F10 / 0x34F25 / 0x34F39</c>;
+/// (<c>image@0x34F10 / 0x34F25 / 0x34F39</c>).
 /// </remarks>
 public enum TimeCompression
 {
@@ -23,20 +23,19 @@ public enum TimeCompression
 
 /// <summary>
 /// How <see cref="TimeCompression"/> is applied — the port's deliberate divergence from the
-/// original, kept selectable so the emulator twin can be modelled exactly.
+/// original, kept selectable so the original's behaviour can be modelled exactly.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The shipped game (and the <c>det_v1</c> patched twin, P1: <c>dt = STEP_TICKS &lt;&lt;
+/// The shipped game (and the <c>det_v1</c> patched original: <c>dt = STEP_TICKS &lt;&lt;
 /// [0xF104]</c>) multiplies <b>dt</b> by the compression shift, at <c>image@0x0C13E</c>.  Every
 /// integrator then takes a bigger Q8 step, and each step's <c>&gt;&gt; 8</c> truncates differently —
 /// so a 4× session is not a 1× session run four times as fast, it is a different trajectory.
 /// </para>
 /// <para>
-/// The port's default multiplies the <b>step count</b> instead (proposal D1-c, human DIRECTION §9.1:
-/// "time compression = more sim steps per presented frame, never a larger dt"), so every step is
-/// identical and a 4× replay reproduces a 1× replay's per-step state. **This is a FIX-class quirk**
-/// — recorded, not hidden.
+/// The port's default multiplies the <b>step count</b> instead — more sim steps per presented frame,
+/// never a larger dt — so every step is identical and a 4× replay reproduces a 1× replay's per-step
+/// state.  This is a deliberate fix of a quirk of the original.
 /// </para>
 /// </remarks>
 public enum TimeCompressionMode
@@ -48,7 +47,7 @@ public enum TimeCompressionMode
     StepMultiplier = 0,
 
     /// <summary>
-    /// The twin's behaviour: one step per presented frame, <c>Dt = StepTicks &lt;&lt; shift</c>.
+    /// The original's behaviour: one step per presented frame, <c>Dt = StepTicks &lt;&lt; shift</c>.
     /// Model the patched binary with this; never verify port gameplay with it.
     /// </summary>
     DtScale = 1,
@@ -56,7 +55,7 @@ public enum TimeCompressionMode
 
 /// <summary>
 /// A <see cref="TickClock"/>'s complete state — everything a replay checkpoint has to carry to
-/// resume the clock exactly (item 7).
+/// resume the clock exactly.
 /// </summary>
 /// <param name="Step">The step ordinal: how many steps have been run since the clock was reset —
 /// frames AND UI-phase steps (see <see cref="StepKind"/>).</param>
@@ -81,7 +80,7 @@ public readonly record struct TickClockState(
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only (F8).
+/// INT-only.
 /// </para>
 /// <code>
 ///   accum += dt_scaled                                      image@0x0C154 / 0x0C158  (32-bit ADD/ADC)
@@ -94,7 +93,7 @@ public readonly record struct TickClockState(
 /// original derived it by differencing a ~256.1 Hz PIT counter and clamping the result into <c>[1, 128]</c>
 /// — a 128× spread that makes the trajectory host-speed-dependent by construction.  The port runs a fixed
 /// <see cref="StepTicks"/>-tick step, which is "a machine exactly at the shipped ~51 fps cap" — the rate the
-/// game was tuned at — made exact (amendment A1: <c>STEP_TICKS = 5</c>, ratified).  Every non-dt-scaled
+/// game was tuned at — made exact (<c>STEP_TICKS = 5</c>).  Every non-dt-scaled
 /// per-frame constant in the game (AI script delays, angular-velocity step clamps, the <c>[0xC390]</c>
 /// 4-frame grace, damage timers) therefore keeps its shipped meaning, which is the reason the step is five
 /// ticks and not one.
@@ -104,15 +103,15 @@ public readonly record struct TickClockState(
 /// <see cref="StepPresenter"/>, which converts elapsed seconds into a step count and hands it in.
 /// </para>
 /// <para>
-/// <b>Known divergences from the twin</b> (both FIX-class):
+/// <b>Known divergences from the original</b> (both deliberate fixes):
 /// <list type="number">
 ///   <item><see cref="TimeCompressionMode.StepMultiplier"/> — see that enum.</item>
 ///   <item>The original's first frame of a scene runs with <c>[0xF11C] = 1</c>
-///   (<c>scene_frame_timer_reset @image@0x0C0F8</c>;
+///   (<c>scene_frame_timer_reset @image@0x0C0F8</c>).
 ///   The port has no 1-tick step: step 0 of a scene is a
-///   full <see cref="StepTicks"/>-tick step like every other.  A clean-room clock's accumulator can
-///   therefore never equal the twin's <c>[0xF0D2]</c> exactly, and the cross-check test asserts the
-///   port's own predicted progression rather than the emulator's memory.</item>
+///   full <see cref="StepTicks"/>-tick step like every other.  The port's accumulator can therefore
+///   never equal the original's <c>[0xF0D2]</c> exactly; it follows its own predicted progression
+///   (<see cref="PredictAccumulator"/>).</item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -122,17 +121,16 @@ public sealed class TickClock
     /// The simulation step, in original PIT ticks: <b>5</b>.
     /// </summary>
     /// <remarks>
-    /// Ratified (amendment A1).  Five ticks of the ~256.1 Hz PIT is ~51.2 Hz, which is exactly the
+    /// Five ticks of the ~256.1 Hz PIT is ~51.2 Hz, which is exactly the
     /// shipped frame cap: <c>frame_rate_tick_barrier @image@0x2D296</c> spins until <c>g_tick16
-    /// [0x43B6] &gt;= 5</c>.  The emulator's det era uses the same constant
-    /// (<c>DetPolicy.StepTicks</c>, CYEV v7 header field <c>stepTicks</c>), so a recording and a
-    /// port replay open steps the same way.
+    /// [0x43B6] &gt;= 5</c>.  A <c>det_v1</c> recording uses the same constant
+    /// (CYEV v7 header field <c>stepTicks</c>), so a recording and a port replay open steps the same way.
     /// </remarks>
     public const int StepTicks = 5;
 
     /// <summary>
     /// The PIT reload the game programs: <c>0x1233</c> = 4659 (<c>image@0x2D02C..0x2D037</c>,
-    /// <c>pit_install_256hz @image@0x2D002</c>;
+    /// <c>pit_install_256hz @image@0x2D002</c>).
     /// </summary>
     public const int PitReload = 0x1233;
 
@@ -146,7 +144,7 @@ public sealed class TickClock
     public const double TicksPerSecond = PitInputHz / PitReload;
 
     /// <summary>
-    /// The most steps one host frame may run: <b>128</b> — proposal D1-d, the original's
+    /// The most steps one host frame may run: <b>128</b> — the original's
     /// <c>clamp(dt, 1, 128)</c> (<c>image@0x0C140..0x0C150</c>) re-expressed in steps. Enforced
     /// by <see cref="StepPresenter"/>.
     /// </summary>
@@ -184,7 +182,7 @@ public sealed class TickClock
     public int CompressionShift => (int)_compression;
 
     /// <summary>How many steps have run since the last <see cref="Reset"/> — the step ordinal a replay
-    /// stamps its input with (proposal D3-a). this counts BOTH kinds (<see cref="StepKind"/>), because
+    /// stamps its input with.  This counts BOTH kinds (<see cref="StepKind"/>), because
     /// input is indexed by step and a UI phase takes input.</summary>
     public ulong Step { get; private set; }
 
@@ -219,12 +217,12 @@ public sealed class TickClock
 
     /// <summary>
     /// The step's dt in accumulator units — the original's <c>g_scene_frame_dt_scaled [0xF11C]</c>,
-    /// which every integrator multiplies by in Q8 (<c>muldiv16_signed_shr8 @image@0x11980</c>;
+    /// which every integrator multiplies by in Q8 (<c>muldiv16_signed_shr8 @image@0x11980</c>).
     /// </summary>
     /// <remarks>
     /// Under <see cref="TimeCompressionMode.StepMultiplier"/> this is the constant
     /// <see cref="StepTicks"/>; under <see cref="TimeCompressionMode.DtScale"/> it is
-    /// <c>StepTicks &lt;&lt; shift</c>, which is what <c>det_v1</c>'s P1 patch writes.
+    /// <c>StepTicks &lt;&lt; shift</c>, which is what the <c>det_v1</c> patch writes.
     /// </remarks>
     public int Dt => Mode == TimeCompressionMode.DtScale ? StepTicks << CompressionShift : StepTicks;
 
@@ -240,11 +238,11 @@ public sealed class TickClock
     /// <see cref="StepKind.Frame"/> step.
     /// </summary>
     /// <param name="kind">
-    /// V4. <see cref="StepKind.Frame"/> (the default) advances the simulation.
+    /// <see cref="StepKind.Frame"/> (the default) advances the simulation.
     /// <see cref="StepKind.Idle"/> is a UI phase: the step exists — so its stamped input is
     /// delivered and the ordinal stays continuous — but the accumulator does not move, which is
     /// what the original does in a frame-less phase (it never calls
-    /// <c>scene_frame_timer_advance @image@0x0C120</c> there; V4b §2).
+    /// <c>scene_frame_timer_advance @image@0x0C120</c> there).
     /// </param>
     public void AdvanceStep(StepKind kind = StepKind.Frame)
     {
@@ -295,7 +293,7 @@ public sealed class TickClock
         {
             throw new ArgumentException(
                 $"checkpoint was taken under {state.Mode}, this clock runs {Mode}; "
-                    + "a compression-mode change is a kernel-era bump (contract §4.4).",
+                    + "a compression-mode change is a kernel-era bump.",
                 nameof(state));
         }
 
@@ -315,10 +313,10 @@ public sealed class TickClock
 
     /// <summary>
     /// What <see cref="FrameTimeAccumulator"/> holds after <paramref name="steps"/> steps of a clock
-    /// that started at zero and never changed compression — the prediction the cross-check test
-    /// asserts against a recording's step count.
+    /// that started at zero and never changed compression — the prediction a recording's step count
+    /// is checked against.
     /// </summary>
-    /// <param name="steps">How many FRAME steps ran (UI-phase steps do not accumulate — V4).</param>
+    /// <param name="steps">How many FRAME steps ran (UI-phase steps do not accumulate).</param>
     /// <param name="dt">The per-step dt; <see cref="StepTicks"/> under the port's law.</param>
     public static uint PredictAccumulator(ulong steps, int dt = StepTicks) =>
         unchecked((uint)(steps * (ulong)dt));

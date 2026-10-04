@@ -4,8 +4,8 @@ namespace CYAC.Port.Core.Sim.Combat.Vm;
 
 /// <summary>A VM seam this build does not implement — never a silent default.</summary>
 /// <remarks>
-/// The K5/C2/C3a/C3b convention: a verification catches this and counts the call as
-/// UNCERTIFIABLE rather than reporting a pass.
+/// The convention: a verification catches this and counts the call as unverifiable rather than
+/// reporting a pass.
 /// </remarks>
 public sealed class EngagementVmSeamException : InvalidOperationException
 {
@@ -37,7 +37,7 @@ public sealed class EngagementVmSeamException : InvalidOperationException
 /// </summary>
 /// <remarks>
 /// Every one of these is <b>cold</b> on the recorded dynamic call graph except
-/// <see cref="PrintString"/>, which an earlier pass proved LIVE on the newer recordings.
+/// <see cref="PrintString"/>, which is LIVE on the newer recordings.
 /// Each is unit-tested from an authored synthetic program and carries a census counter so the day a
 /// recording reaches one, the verification says so.
 /// </remarks>
@@ -51,7 +51,7 @@ public interface IVmScriptEffects
     void KillActor(ushort actorRecordRef);
 
     /// <summary>
-    /// Opcode <c>0xD6 SPAWN_ACTOR</c> — <c>subsystem4x19_row_attach (ex-projectile_spawn) @image@0x0B467</c>
+    /// Opcode <c>0xD6 SPAWN_ACTOR</c> — <c>subsystem4x19_row_attach @image@0x0B467</c>
     /// (<c>lcall 0x108e,0xab87</c> @<c>image@0x05503</c>).
     /// </summary>
     /// <param name="request">The eight pushed words, named.</param>
@@ -101,7 +101,7 @@ public interface IVmScriptEffects
 }
 
 /// <summary>
-/// The non-opcode helpers the interpreter's OUTER arms call, which belong to other builders.
+/// The non-opcode helpers the interpreter's OUTER arms call, which belong to other subsystems.
 /// </summary>
 public interface IVmSupport
 {
@@ -113,8 +113,8 @@ public interface IVmSupport
     /// <param name="arena">The pool arena.</param>
     /// <param name="objectRef">The object's pool near offset.</param>
     /// <returns>
-    /// The original's <c>AL</c>: 1 when the object is INSIDE the world extents.  The name in the C4 brief
-    /// ("out of bounds") is inverted — <c>image@0x0B8ED</c> returns 1 on the all-tests-pass path.  The
+    /// The original's <c>AL</c>: 1 when the object is INSIDE the world extents —
+    /// <c>image@0x0B8ED</c> returns 1 on the all-tests-pass path.  The
     /// interpreter's <c>jne</c> @<c>image@0x059F8</c> therefore skips the waypoint re-engage for an
     /// IN-BOUNDS target.
     /// </returns>
@@ -248,7 +248,7 @@ public sealed class VmSupport : IVmSupport
     /// <c>radar_bearing_range_farptr_unpack @image@0x15A62</c> is a pure ADAPTER: it unpacks a raw
     /// i32 XYZ block (<c>[bp+0xA]</c> — the interpreter passes <c>DS:0xED42</c>, the fire position)
     /// and an OBJECT BASE (<c>[bp+6]</c>, whose <c>+0x06</c> the adapter adds itself) into the six
-    /// words <c>bearing_range_abs_pos_compute @image@0x1864E</c> takes, which C1/C3a already ported
+    /// words <c>bearing_range_abs_pos_compute @image@0x1864E</c> takes, which is ported
     /// as <see cref="CombatGeometry.BearingAndElevation"/>.
     /// The two out-pointers are <c>BX</c> = heading and <c>AX</c> = elevation.
     /// </remarks>
@@ -299,17 +299,17 @@ public sealed class UnavailableVmSupport : IVmSupport
 }
 
 /// <summary>
-/// Everything one interpreter entry operates on: C3a's geometry context (the register file, the
+/// Everything one interpreter entry operates on: the geometry context (the register file, the
 /// arena, the constant tables, the geometry seams) plus the script heap, the RNG, the prototypes,
 /// the two VM seams and the outbound events.
 /// </summary>
 /// <remarks>
-/// NESTS <see cref="EngagementGeometryContext"/> rather than deriving — the same choice an earlier pass made,
-/// for the same reason: one register file, one arena, one census across the whole cluster.
+/// NESTS <see cref="EngagementGeometryContext"/> rather than deriving, like the other combat
+/// contexts: one register file, one arena, one census across the whole cluster.
 /// </remarks>
 public sealed class EngagementVmContext
 {
-    /// <summary>C3a's context — the shared register file, arena, static data and geometry seams.</summary>
+    /// <summary>The geometry context — the shared register file, arena, static data and geometry seams.</summary>
     public required EngagementGeometryContext Geometry { get; init; }
 
     /// <summary>The far heap the program buffers live in.</summary>
@@ -324,7 +324,7 @@ public sealed class EngagementVmContext
     /// <summary>The opcode-driven effect calls.</summary>
     public IVmScriptEffects Effects { get; init; } = UnavailableVmScriptEffects.Instance;
 
-    /// <summary>The non-opcode helpers other builders own.</summary>
+    /// <summary>The non-opcode helpers other subsystems own.</summary>
     public IVmSupport Support { get; init; } = VmSupport.Instance;
 
     /// <summary>The outbound notifications <c>target_departure_cleanup</c> raises.</summary>
@@ -342,7 +342,7 @@ public sealed class EngagementVmContext
     /// <summary>The constant DGROUP regions.</summary>
     public ICombatStaticData StaticData => Geometry.StaticData;
 
-    /// <summary>C3a's named view of the register file.</summary>
+    /// <summary>The geometry context's named view of the register file.</summary>
     public EngagementAngleView View => Geometry.View;
 }
 

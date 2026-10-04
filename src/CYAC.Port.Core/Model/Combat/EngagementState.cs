@@ -18,8 +18,8 @@ namespace CYAC.Port.Core.Model.Combat;
 /// <c>[0xED54]</c>, the kernel works on the scratch, and
 /// <c>engagement_state_restore @image@0x02316</c> copies it back.  Every global named
 /// <c>g_engagement_*</c> in <c>[0xED54..0xED8A]</c> is therefore a FIELD of this record seen through
-/// the scratch — see <see cref="EngagementStateCodec"/> for the offset table with its access-site
-/// census.
+/// the scratch — see <see cref="EngagementStateCodec"/> for the offset table with its access
+/// sites.
 /// </para>
 /// <para>
 /// <b>Three allocation sizes, decided by the prototype.</b>  <c>spawn_dispatch_object</c> builds the
@@ -39,7 +39,7 @@ namespace CYAC.Port.Core.Model.Combat;
 /// <see cref="StateBytes"/> = 55.</description></item>
 /// </list>
 /// <para>
-/// The three sizes are visible in the arena as record strides: measured on step 58,500, the 89-entry
+/// The three sizes are visible in the arena as record strides: in a reference arena snapshot, the 89-entry
 /// chain from the player object shows stride <c>0x18</c> after the 77 objects with no block,
 /// <c>0x1D</c> = 0x18+5 after the 3 stub objects and <c>0x52</c> = 0x18+0x3A after the 5 full ones.
 /// </para>
@@ -113,9 +113,8 @@ public sealed class EngagementState
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Not the object's <see cref="World.ClassRecord"/> pointer</b> — settled from the bytes,
-    /// closing an open item NEGATIVE.  Measured on the 11
-    /// block-carrying arena entries of <c>v11_b2_clear_det.c1pool.ctr</c> step 58,500: the object's
+    /// <b>Not the object's <see cref="World.ClassRecord"/> pointer.</b>  On the 11 block-carrying
+    /// entries of a reference arena snapshot, the object's
     /// <c>+0x00</c> descriptor takes the values <c>0x5334 / 0x6BBE / 0x7E3E / 0x8FFC / 0xA552</c> (the
     /// class registry at DGROUP <c>0x4FC0..0xA552</c>) while this word takes <c>0x1812 / 0x1B48 /
     /// 0x1BFC / 0x24E8 / 0xEF22</c> — a different DGROUP region, 0/11 equal.
@@ -151,7 +150,7 @@ public sealed class EngagementState
     /// <c>target_departure_cleanup</c> (<c>mov bx,es:[bx+2]</c> @<c>image@0x0738D</c>);
     /// <c>engagement_slot_fire_handler</c> pushes it @<c>image@0x0BF8A</c>.  Measured: on all 11
     /// block-carrying entries of the reference arena it equals the entry's own offset, i.e.
-    /// <c>block_offset − 0x18</c> — a free validity check the port's codec asserts. The scanner
+    /// <c>block_offset − 0x18</c> — a free validity check the port's codec asserts.  The global's
     /// name is the SCRATCH reading — <c>[0xED56]</c> is indeed "the slot the scratch belongs
     /// to"; in the record it is simply the owner.
     /// </remarks>
@@ -204,9 +203,8 @@ public sealed class EngagementState
     /// always walked in the arena, never through the scratch copy.
     /// </para>
     /// <para>
-    /// No <see cref="OriginalFieldAttribute"/>: the scanner files this offset under
-    /// <c>s_engagement_list_node</c>, a SEPARATE struct — which the C1 census shows is the same
-    /// record.  The attribute goes on once the parent merges the two.
+    /// No <see cref="OriginalFieldAttribute"/>: the original field map files this offset under
+    /// <c>s_engagement_list_node</c>, a separate struct name for the same record.
     /// </para>
     /// </remarks>
     public ushort NextNode { get => Word(0x07); set => SetWord(0x07, value); }
@@ -230,9 +228,9 @@ public sealed class EngagementState
     /// random draw (<c>image@0x0700B..0x07029</c>).
     /// </para>
     /// <para>
-    /// Now <c>g_engagement_frame_deadline_u16</c>, RENAMED R1 *(the scratch name reads it as a delta; it is an
-    /// ABSOLUTE frame deadline — the loop compares it against the master frame counter directly. Measured on the
-    /// reference trace: counter 82, node deadlines 82 and 83.)*
+    /// <c>g_engagement_frame_deadline_u16</c> is an ABSOLUTE frame deadline, not a delta — the loop
+    /// compares it against the master frame counter directly (on a reference trace: counter 82, node
+    /// deadlines 82 and 83).
     /// </para>
     /// </remarks>
     public ushort FrameDeadline { get => Word(0x0B); set => SetWord(0x0B, value); }
@@ -241,11 +239,11 @@ public sealed class EngagementState
     /// <c>+0x0D</c> — the engagement's PHASE / subtype byte.
     /// </summary>
     /// <remarks>
-    /// One field, two scanner names: <c>s_engagement_state.slot_phase_u8</c> (the VM's own reading —
+    /// One field, two original names: <c>s_engagement_state.slot_phase_u8</c> (the VM's own reading —
     /// <c>engagement_script_interpreter</c> writes it 19× through <c>[0xED61]</c>) and
     /// <c>s_engagement_list_node.subtype_u8</c> (the expiry loop's reading —
     /// <c>cmp byte ptr es:[bx+0xd],0x0a</c> @<c>image@0x0732F</c> selects the dependent-node arm).
-    /// Measured over 1,501 frames of <c>v11_b2_clear_det</c>: the list carries phases
+    /// Over 1,501 frames of a reference recording the list carries phases
     /// <c>2 / 6 / 0x0B / 0x0C</c>, and <c>0x0A</c> never appears — see
     /// <c>EngagementExpiryLoop</c>'s tripwire.
     /// </remarks>
@@ -348,9 +346,8 @@ public sealed class EngagementState
     /// <remarks>
     /// <c>engagement_list_node_init</c> seeds it to <c>0xFFFF</c> (<c>image@0x0707A</c>) and
     /// <c>engagement_state_snapshot</c>'s compact arm forces it back to <c>0xFFFF</c>
-    /// (<c>image@0x022B2</c>).  C0 §4.5 measured the interpreter reading PAST the 50-byte program
-    /// block this indexes (max non-sentinel value 70) — a shipped out-of-bounds read C4 decides on;
-    /// this type only stores the word.
+    /// (<c>image@0x022B2</c>).  The interpreter can read PAST the 50-byte program block this indexes
+    /// (max non-sentinel value seen: 70) — a shipped out-of-bounds read; this type only stores the word.
     /// </remarks>
     [OriginalField("+0x22", "script_pc_i16")]
     public short ScriptPc { get => (short)Word(0x22); set => SetWord(0x22, (ushort)value); }
@@ -368,7 +365,7 @@ public sealed class EngagementState
     /// <remarks>
     /// <para>
     /// Byte-proven as one 32-bit quantity by the carry-chained pairs in
-    /// <c>engagement_speed_step_toward (ex-engagement_arc_accum_step_toward)</c>: <c>sub word ptr [0xed79],ax / sbb word ptr
+    /// <c>engagement_speed_step_toward</c>: <c>sub word ptr [0xed79],ax / sbb word ptr
     /// [0xed7b],dx</c> (<c>image@0x04A90</c>/<c>0x04A94</c>),
     /// <c>add [0xed79],ax / adc [0xed7b],dx</c> (<c>image@0x04B3E</c>/<c>0x04B42</c>), and the
     /// matching <c>cmp ax,[0xed79] / cmp dx,[0xed7b]</c> pair — 30 sites in total on the two
@@ -377,9 +374,8 @@ public sealed class EngagementState
     /// <para>
     /// <see cref="SpeedFps"/> is the <c>&gt;&gt;8</c> view the code reads through the MIDDLE word
     /// <c>[0xED7A]</c> (20 read sites, never written) — the classic 8086 shortcut for the integer
-    /// part of a Q8 value.  The flight kernel writes this field of the PLAYER's block every frame:
-    /// C0's per-stage census records the player pool object's <c>+0x3D..+0x3F</c> moving across
-    /// CS2→CS3, and <c>+0x3D = 0x18 + 0x25</c>.
+    /// part of a Q8 value.  The flight kernel writes this field of the PLAYER's block every frame: the
+    /// player pool object's <c>+0x3D..+0x3F</c> (<c>+0x3D = 0x18 + 0x25</c>) change in the flight stage.
     /// </para>
     /// </remarks>
     public int SpeedQ8
@@ -423,7 +419,7 @@ public sealed class EngagementState
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The scanner carries two conflicting names for the same offset —
+    /// The original field map carries two conflicting names for the same offset —
     /// <c>s_engagement_state.hit_flag_u16</c> and <c>s_engagement_list_node.owner</c> — and the
     /// bytes say BOTH readings occur:
     /// </para>
@@ -442,7 +438,7 @@ public sealed class EngagementState
     /// </list>
     /// <para>
     /// 47 direct sites, 40 of them word-wide, so the WIDTH is settled (u16) even though the meaning
-    /// is not.  The port keeps one field and one name; see the report's §4 scanner proposal.
+    /// is not.  The port keeps one field and one name.
     /// </para>
     /// </remarks>
     [OriginalField("+0x2D", "hit_flag_u16")]
@@ -490,7 +486,7 @@ public sealed class EngagementState
     /// The five sites that touch <c>[0xED8A]</c> are all word-wide (they store <c>0xFFFF</c>, or a
     /// computed frame number) — but the record is 55 bytes, i.e. <c>+0x00..+0x36</c>, so
     /// snapshot/restore carry only this LOW byte per engagement while the HIGH byte lives in DGROUP
-    /// only.  Reported as a measured asymmetry, not modelled as a word here.
+    /// only.  Not modelled as a word here.
     /// </remarks>
     public byte SpawnFrameThresholdLow { get => _bytes[0x36]; set => _bytes[0x36] = value; }
 

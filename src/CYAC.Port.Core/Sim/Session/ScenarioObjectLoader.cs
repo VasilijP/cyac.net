@@ -168,8 +168,7 @@ public sealed class ScenarioObjectLoader : IScenarioLoader
     /// <param name="vm">
     /// The bytecode VM — <c>engagement_slot_fsm_advance @image@0x04F64</c>.  The parser calls it with <c>AL =
     /// 0</c> on every engage-capable object it spawns (<c>image@0x0A24F</c>), which is the MISSION-LOAD VM
-    /// DOOR: C0's door×mode histogram counted it firing ZERO times inside a gameplay window precisely because
-    /// it only ever fires at load.  Without it every bandit stays in phase 0 (the idle countdown) for the
+    /// DOOR: it fires only at load, never inside a gameplay frame.  Without it every bandit stays in phase 0 (the idle countdown) for the
     /// whole sortie.
     /// </param>
     /// <param name="scratchRef">
@@ -232,7 +231,7 @@ public sealed class ScenarioObjectLoader : IScenarioLoader
                 // slots and slot_record_get_pos @image@0x08E0D resolves it LIVE, first slot with a
                 // spawned object winning (spawn_slot_pos_check_and_copy @image@0x08DA9). TOP.S's
                 // slot 0 "B-29 Group" is one, and it is the slot the cockpit's bearing pointer
-                // defaults to — dropping it left the needle dead.
+                // defaults to — without it the needle is dead.
                 if (authored.Kind == MissionObjectKind.NavWaypoint
                     && authored.Placement.Kind == MissionPlacementKind.TrackActors)
                 {
@@ -317,7 +316,7 @@ public sealed class ScenarioObjectLoader : IScenarioLoader
         if (entry.Flag == 0 && entry.Value == AircraftClassEntry.PlayerSentinel)
         {
             // image@0x0A08A — the class-0 PLAYER record.  Its four values live OUTSIDE the combat
-            // register file and H2's FlightSpawn.FromMission already reads them off the same
+            // register file and FlightSpawn.FromMission already reads them off the same
             // document, so the combat loader does not duplicate the branch; the player's own world
             // object is inserted by scenario_load_dispatch's PHASE 2 (image@0x093F7), which
             // CombatColdStart runs after this load.

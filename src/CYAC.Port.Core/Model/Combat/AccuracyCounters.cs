@@ -10,8 +10,7 @@ namespace CYAC.Port.Core.Model.Combat;
 /// INT-only: mission bookkeeping, read once at the end of a sortie.
 /// </para>
 /// <para>
-/// These were renamed out of the "weapon range / range
-/// accumulator" misnomers they had carried since P63/P122.  Each is incremented by the firing
+/// Each is incremented by the firing
 /// weapon class's <c>+0x2C ammo_per_shot</c>, so the counters are in <b>rounds</b>, not bursts:
 /// </para>
 /// <list type="bullet">

@@ -124,8 +124,8 @@ public sealed class PoolArenaEntry
 }
 
 /// <summary>
-/// Reads the pool arena's raw bytes — the region a combat trace carries when it is produced with
-/// <c>--combat-trace-pool N</c>.
+/// Reads the pool arena's raw bytes — the region a combat trace carries when it includes the
+/// pool.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -138,7 +138,7 @@ public sealed class PoolArenaEntry
 /// <para>
 /// <b>The walk starts at the PLAYER.</b> <c>g_alt_object_farptr [0x00C0]</c> is the head of the
 /// sibling chain the combat code actually uses; the descriptor's own <c>+0x00</c> head has a zero
-/// <c>+0x04</c> link and walks nowhere (independently reproduced here).
+/// <c>+0x04</c> link and walks nowhere.
 /// </para>
 /// <para>
 /// <b>Round trip is the proof</b>: <see cref="Walk"/> followed by
@@ -212,7 +212,7 @@ public static class PoolArenaCodec
 
         // A block's arena size is not stored anywhere: it is the STRIDE to the next record in
         // ADDRESS order.  Sort a copy by offset, and mark a block a 5-byte stub when the gap to the
-        // next record is exactly base + 5 (measured: 3 of 11 on v11_b2_clear_det step 58,500).
+        // next record is exactly base + 5.
         PoolArenaEntry[] byAddress = entries.OrderBy(e => e.Offset).ToArray();
         for (int i = 0; i < byAddress.Length - 1; i++)
         {

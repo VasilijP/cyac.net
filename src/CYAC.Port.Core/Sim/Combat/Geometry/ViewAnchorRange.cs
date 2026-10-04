@@ -29,12 +29,9 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// 244C1  … retf 4                                ; AX = the range
 /// </code>
 /// <para>
-/// <b>Why this is ported now and was a seam before.</b> The six anchor words
-/// <c>[0xD88E..0xD899]</c> were in NO combat-trace window, so a port seeded from a stage record did
-/// not have them and C7 declared the routine a NAMED seam with a conservative <c>0xFFFF</c> answer,
-/// attributing the spans that read it.  Trace format v1.6 added the stage window
-/// <c>view_anchor_and_zoom [0xD88E]+22</c> (ask V1), so the inputs are on record and the routine is
-/// arithmetic the port owns.
+/// <b>Inputs.</b> The six anchor words <c>[0xD88E..0xD899]</c> are carried by the stage window
+/// <c>view_anchor_and_zoom [0xD88E]+22</c> (trace format v1.6), so the inputs are on record and the
+/// routine is arithmetic the port owns.
 /// </para>
 /// <para>
 /// Its only combat reader is <c>weapon_fire_spawn_record_fill</c>'s PATH-A gate,

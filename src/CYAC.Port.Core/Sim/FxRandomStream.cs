@@ -6,16 +6,16 @@ namespace CYAC.Port.Core.Sim;
 /// </summary>
 /// <remarks>
 /// <para>
-/// FLOAT-only.  Existence of this class is what closes the T8 finding by construction: in the
+/// FLOAT-only.  This class removes, by construction, a coupling of the original: in the
 /// shipped game the explosion-puff triangle orientations at <c>effect_particle_draw
 /// @image@0x03D81</c> come out of the SAME word the AI VM and hit determination use, so the
 /// graphics-detail setting changes combat outcomes.  Here they come out of <c>Fx.Particles</c>, and
 /// disabling effects, changing LOD, or replaying without sound moves nothing on the <c>Sim.*</c>
-/// side (human DIRECTION §9.2, "replay without sound").
+/// side.
 /// </para>
 /// <para>
-/// The generator is wider than the original's on purpose (D2: "higher bit width welcome") — these
-/// streams never have to agree with the twin bit for bit, only with themselves.
+/// The generator is wider than the original's on purpose — these streams never have to agree with
+/// the original bit for bit, only with themselves.
 /// </para>
 /// </remarks>
 public sealed class FxRandomStream

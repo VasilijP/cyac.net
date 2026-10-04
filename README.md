@@ -10,6 +10,11 @@
 > download, put the originals into its `game/` folder and start `cyac-fly.exe`. Nothing has to be
 > installed — the .NET runtime is inside the zip. Linux and macOS have no download yet; build from
 > source (below).
+>
+> **Which original:** the **DOS release, version 1.0** is required. In addition, and optionally, the
+> files of the 1993 **Macintosh edition** can be supplied as well: the port takes its high-resolution
+> cockpit bitmaps from them. DOS version 1.1 (the later CD and compilation releases) can be read but
+> is not sufficient to run the game at the moment.
 
 This is an unofficial, fan-made project. It is not affiliated with, endorsed by or connected to
 Electronic Arts or the estate of Chuck Yeager. All trademarks belong to their owners and are used only
@@ -24,7 +29,9 @@ window, `--width`/`--height` to change the size.
 ## What you need
 
 The DOS release, version 1.0. The port identifies the files by content, not by name, and refuses any
-other set:
+other set. (DOS version 1.1 is read and converted when told to, but the game cannot start on it yet;
+the Macintosh edition is never required — when its files are present beside the DOS ones, the
+start-up check picks up the high-resolution cockpit art from them.)
 
 | File | Size (bytes) | SHA-256 |
 |:--|--:|:--|

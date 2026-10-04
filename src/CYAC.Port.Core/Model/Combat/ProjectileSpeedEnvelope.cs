@@ -42,16 +42,14 @@ public readonly record struct ProjectileSpeedStep(int SpeedQ8, MotorState Motor)
 /// the 32-bit speed adds wrap, the frame comparisons are <b>unsigned</b> 16-bit.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes at <c>image@0x027C7..0x02889</c> and the spawn-time
-/// initialisation at <c>image@0x024C1..0x0250E</c>, as narrated.  the banner, not the body, is what
-/// this transliterates.
+/// Transliterated from <c>image@0x027C7..0x02889</c> and the spawn-time initialisation at
+/// <c>image@0x024C1..0x0250E</c>.
 /// </para>
 /// <para>
 /// <b>SHIPPED QUIRK, not modelled away:</b> <see cref="IsBoosting"/> compares two <c>u16</c> frame
 /// numbers with an unsigned <c>jb</c> (<c>image@0x027D8</c>), and the boost deadline is formed by a
 /// wrapping 16-bit add (<c>image@0x024FE</c>).  A boost window that straddles the frame counter's
-/// wrap therefore ends immediately.  Reproduced deliberately; if it ever matters it belongs in the
-/// quirk registry, not in a "fix" here.
+/// wrap therefore ends immediately.  Reproduced deliberately.
 /// </para>
 /// </remarks>
 public static class ProjectileSpeedEnvelope
@@ -109,8 +107,7 @@ public static class ProjectileSpeedEnvelope
     /// <remarks>
     /// <c>image@0x027D5</c>: <c>cmp word [si+0x12],ax; jb 0x2833</c> — the coast arm is taken only
     /// when the deadline is strictly <i>below</i> the counter, so the boost arm still runs on the
-    /// deadline frame itself.  (An earlier narrative says "while frame &lt; record[+0x12]"; the
-    /// bytes say <c>&lt;=</c>, and bytes win — reported.)
+    /// deadline frame itself (<c>&lt;=</c>, not <c>&lt;</c>).
     /// </remarks>
     public static bool IsBoosting(ushort boostEndFrame, ushort frameCounter) => boostEndFrame >= frameCounter;
 

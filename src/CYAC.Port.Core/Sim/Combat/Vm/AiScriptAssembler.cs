@@ -18,10 +18,8 @@ public readonly record struct AiScriptAssembly(byte[] Program, string? Refusal)
 /// </summary>
 /// <remarks>
 /// <para>
-/// H4 §5 A1 left the bandits on the engine's own generated behaviour because the port had a DECODER
-/// (<see cref="AiScriptDecoder"/>) and no inverse.  <c>CYAC.Formats</c> has one
-/// (<c>EaLib/AiScriptSynthesizer.cs</c>, whose round-trip is proved against all 268 shipped
-/// scripts) but <c>Port.Core</c> may not reference it, so the encoding is re-derived here from the
+/// It is the inverse of <see cref="AiScriptDecoder"/>.  <c>CYAC.Formats</c> has its own
+/// (<c>EaLib/AiScriptSynthesizer.cs</c>, round-tripped against all 268 shipped scripts) but <c>Port.Core</c> may not reference it, so the encoding is re-derived here from the
 /// same source it is: the VM's own operand widths (<see cref="AiScriptDecoder.OperandBytes"/>) and
 /// the patcher's alphabet (<c>ai_script_named_place_patch @image@0x094EF</c>).
 /// </para>

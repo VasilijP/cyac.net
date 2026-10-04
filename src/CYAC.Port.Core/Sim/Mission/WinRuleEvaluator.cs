@@ -13,15 +13,13 @@ namespace CYAC.Port.Core.Sim.Mission;
 /// <remarks>
 /// <para>
 /// <b>Where the semantics come from.</b>  Every operation here is the meaning of one fixed x86
-/// encoding, and the authority for that meaning is the SYNTHESISER's rulebook
-/// §2), which is proven by reconstruction: re-emitting these models reproduces the shipped modules
-/// byte for byte for 42 template missions and the 4 covered bespoke ones
-/// So "what does op <c>inc</c> mean" is not a reading of
+/// encoding, proven by reconstruction: re-emitting these models reproduces the shipped modules byte
+/// for byte for 42 template missions and the 4 covered bespoke ones.  So "what does op <c>inc</c> mean" is not a reading of
 /// prose — it is <c>2E FE 06 cw</c>, <c>inc byte cs:[counter]</c>, and nothing else.
 /// </para>
 /// <para>
 /// <b>The ABI.</b> The five exports and their arguments are pinned by the four <c>les bx,[0xFB8]</c>
-/// dispatch sites plus the briefing path (header, "THE 5-SLOT ABI"; The three the COMBAT frame calls are
+/// dispatch sites plus the briefing path.  The three the COMBAT frame calls are
 /// <see cref="IMissionModule"/> and reach this type through the verified
 /// <see cref="MissionModuleDispatch"/>; <see cref="GetBriefingText"/> (slot 0, from
 /// <c>s_asset_briefing_text_extract @image@0x0966B</c>) and <see cref="GetDebriefText"/> (slot 4, from
@@ -43,7 +41,7 @@ namespace CYAC.Port.Core.Sim.Mission;
 /// only — bit 0 of <c>+0x3C</c> on the pool objects the actor-slot table names.  Nothing else.
 /// </para>
 /// </remarks>
-public sealed class WinRuleEvaluator : IMissionModule
+public sealed class WinRuleEvaluator : IScoredMissionModule
 {
     private readonly WinRuleModelDto _model;
     private readonly byte[] _counters;
@@ -67,7 +65,7 @@ public sealed class WinRuleEvaluator : IMissionModule
     public const ushort SyntheticModuleSegment = 0xC1AC;
 
     /// <summary>The module block offset the export table ends at — data starts here.</summary>
-    /// <remarks><c>+0x00..0x09</c> is the five-entry u16 export table (rulebook, LAYOUT item 1).</remarks>
+    /// <remarks><c>+0x00..0x09</c> is the five-entry u16 export table.</remarks>
     public const int DataRegionOffset = 0x0A;
 
     /// <summary>Builds an evaluator for one mission's rules.</summary>
@@ -240,8 +238,7 @@ public sealed class WinRuleEvaluator : IMissionModule
     /// <c>pre</c> (ACE's timed actor activation) → the HEAD → <c>extra</c>, and the head for a
     /// <c>template</c> mission is exactly
     /// <c>call helper; jae NOWIN; mov bx,[bp+0x12]; mov byte ss:[bx],1</c> — the helper's CARRY
-    /// flag is the predicate and the win flag is written through the pointer the hook pushed
-    /// (rulebook, "fn3 KINDS").  Kind <c>never</c> (FREE.S) has no head at all.
+    /// flag is the predicate and the win flag is written through the pointer the hook pushed.  Kind <c>never</c> (FREE.S) has no head at all.
     /// </para>
     /// <para>
     /// The return is <c>DX:AX</c>: the template tail sets both to 0
@@ -467,8 +464,7 @@ public sealed class WinRuleEvaluator : IMissionModule
     /// predicate is the CONJUNCTION of "the branch was not taken".  <c>clc_first</c>: the test's
     /// branch jumps ON TRUE to a <c>stc; ret</c> tail, so the predicate is the DISJUNCTION of "the
     /// branch was taken".  Both spellings exist for identical rules (ARGUMENT.S vs MIGCAP2.S, both
-    /// <c>c ≥ 2</c>), which is why the polarity is recorded per mission rather than normalised
-    /// (rulebook, "HELPER").
+    /// <c>c ≥ 2</c>), which is why the polarity is recorded per mission rather than normalised.
     /// </remarks>
     private bool EvaluateHelper(int index, in Frame caller)
     {
@@ -478,8 +474,8 @@ public sealed class WinRuleEvaluator : IMissionModule
             throw Malformed($"helper index {index} is outside the declared {helpers.Count}");
         }
 
-        // A helper is a NEAR function with no frame of its own (`_synth_helper` emits tests + a
-        // stc/clc tail and nothing else), so a `[bp+6]` inside it would read the CALLER's argument.
+        // A helper is a NEAR function with no frame of its own (tests + a stc/clc tail and nothing
+        // else), so a `[bp+6]` inside it would read the CALLER's argument.
         // No shipped helper does — every one tests counters — but the evaluator passes the caller's
         // frame rather than zeros, so the day one does, it reads what the bytes would.
         WinRuleHelperDto helper = helpers[index];
@@ -604,17 +600,16 @@ public sealed class WinRuleEvaluator : IMissionModule
     }
 
     /// <summary>
-    /// Walks the module's DATA REGION exactly as the synthesiser lays it out, so a byte variable's
+    /// Walks the module's DATA REGION in the module's own layout, so a byte variable's
     /// ordinal and a radio text's offset are the module's own.
     /// </summary>
     /// <remarks>
-    /// synth</c>: the cursor starts at <see cref="DataRegionOffset"/> after the export table and
+    /// The cursor starts at <see cref="DataRegionOffset"/> after the export table and
     /// walks <c>data_layout</c> in SOURCE-DECLARATION order — a <c>save</c> item takes two zero
     /// bytes, a <c>byte</c> item one, an <c>rtext</c> item its latin-1 length.  <c>data_layout</c>
     /// is null for a template mission, whose layout is the default <c>[save] + [byte] ×
     /// n_counters</c> and whose save slot is therefore always <c>+0x0A</c>; RAMROD's is at
-    /// <c>+0x55</c> and STRAFE's at <c>+0x7A</c> because their source declares the texts first
-    /// (findings §3, "Ordered data layout").
+    /// <c>+0x55</c> and STRAFE's at <c>+0x7A</c> because their source declares the texts first.
     /// </remarks>
     private void BuildDataLayout()
     {

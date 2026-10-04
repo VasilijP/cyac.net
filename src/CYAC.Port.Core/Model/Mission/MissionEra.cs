@@ -14,10 +14,9 @@ namespace CYAC.Port.Core.Model.Mission;
 /// (<c>cmp byte es:[bx+1], al</c> @<c>image@0x24B51</c>).
 /// </para>
 /// <para>
-/// <see cref="Custom"/> exists only in the selector, never in a scenario record: the scanner types
-/// <c>[0x2A0E]</c> as "u8; 0..3 era index (WW2/Korea/Vietnam/Custom)" (KNOWN_GLOBALS[0x2A0E]</c>, round
-/// 21d).  The 50 shipped records use only 0..2 — 17 / 16 / 17 of them, in three contiguous runs (pinned
-/// by <c>MissionCatalogTests</c>).
+/// <see cref="Custom"/> exists only in the selector, never in a scenario record: <c>[0x2A0E]</c> is a
+/// u8 era index 0..3 (WW2/Korea/Vietnam/Custom).  The 50 shipped records use only 0..2 — 17 / 16 / 17
+/// of them, in three contiguous runs.
 /// </para>
 /// <para>INT-only: the era selects content, so it is part of the reproducible spine.</para>
 /// </remarks>

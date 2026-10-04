@@ -42,19 +42,16 @@ public enum MasterBlock
     /// <summary><c>+0x50</c> — the roll axis, normal path (<see cref="Aircraft.RollAliveAxis"/>).</summary>
     RollAlive = 0x50,
 
-    /// <summary><c>+0x60</c> — the ROLL attitude block (<see cref="Aircraft.AttitudeRoll"/>); ex-"the X position
-    /// block".</summary>
+    /// <summary><c>+0x60</c> — the ROLL attitude block (<see cref="Aircraft.AttitudeRoll"/>).</summary>
     AttitudeRoll = 0x60,
 
-    /// <summary><c>+0x70</c> — the PITCH attitude block (<see cref="Aircraft.AttitudePitch"/>); ex-"the Y position
-    /// block".</summary>
+    /// <summary><c>+0x70</c> — the PITCH attitude block (<see cref="Aircraft.AttitudePitch"/>).</summary>
     AttitudePitch = 0x70,
 
     /// <summary>
-    /// <c>+0x80</c> — the HEADING attitude block (<see cref="Aircraft.AttitudeHeading"/>); ex-"the Z position block".
-    /// Added by K4: <c>aircraft_physics_apply_velocity</c> integrates and wraps it exactly like the other two
-    /// (<c>image@0x2BE71</c> and <c>image@0x2BE3E</c>), but no control helper had ever been pointed at it, so the
-    /// enum did not carry it.  Its WORKING slot (<c>+0x84</c>) still has no port field and no observed writer, so
+    /// <c>+0x80</c> — the HEADING attitude block (<see cref="Aircraft.AttitudeHeading"/>).
+    /// <c>aircraft_physics_apply_velocity</c> integrates and wraps it exactly like the other two
+    /// (<c>image@0x2BE71</c> and <c>image@0x2BE3E</c>); no control helper is pointed at it.  Its WORKING slot (<c>+0x84</c>) still has no port field and no observed writer, so
     /// <see cref="MasterBlocks.Working"/> throws for it by design.
     /// </summary>
     AttitudeHeading = 0x80,
@@ -68,7 +65,7 @@ public enum MasterBlock
 /// (<c>s_ctrl_state_block</c>) on any <see cref="MasterBlock"/> of an <see cref="Aircraft"/>.
 /// </summary>
 /// <remarks>
-/// Slot layout, from KNOWN_FIELDS["s_ctrl_state_block"]</c>: <c>+0x00</c> current <c>i32</c>,
+/// Slot layout of <c>s_ctrl_state_block</c>: <c>+0x00</c> current <c>i32</c>,
 /// <c>+0x04</c> working <c>i32</c>, <c>+0x08</c> hi bound, <c>+0x0A</c> lo bound,
 /// <c>+0x0C</c> base dir, <c>+0x0E</c> dir step.
 /// </remarks>

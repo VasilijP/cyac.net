@@ -9,8 +9,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <para>
 /// The catalog is loaded from
 /// <c>&lt;data&gt;/scenarios.json</c>, which <c>cyac-transform</c> writes and proves byte-exact
-/// against <c>2a.lib::scenario.bin</c> on every <c>--verify</c>.  Went with it: re-emitting the asset
-/// is the tool's job.
+/// against <c>2a.lib::scenario.bin</c> on every <c>--verify</c>.
 /// </para>
 /// <para>
 /// <b>The record count is not a constant in the engine.</b>  <c>scenario_filter_by_era

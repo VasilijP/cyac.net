@@ -20,7 +20,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// builds the flight master from the spawn the load published.
 /// </para>
 /// <para>
-/// The <c>at_site</c> DRAW is a parameter, not a computation — H2 §E2: the original draws it with
+/// The <c>at_site</c> DRAW is a parameter, not a computation: the original draws it with
 /// <c>prng_rand_bounded</c> at load time (<c>image@0x09FD0</c>) and the port cannot reproduce a
 /// PRNG state from thousands of steps earlier, so a host chooses.
 /// </para>
@@ -66,13 +66,9 @@ public static class MissionColdStart
     /// <returns>The session, ready to step.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Why this exists</b>.  A Test Flight used to open a FLIGHT-ONLY session — no combat half at
-    /// all, so <c>MissionSession.Trigger</c> had nowhere to go and the guns were dead, the ammunition
-    /// counter was blank and no round was ever drawn.  That was invisible while <c>fly --mission N</c>
-    /// was the only way in; the hangar's <c>Fly</c> made it the first thing a player meets.
-    /// </para>
-    /// <para>
-    /// The original has no such split: <c>FREE.S</c> is a <c>.S</c> container like the other fifty
+    /// A Test Flight gets the combat half too: without it <c>MissionSession.Trigger</c> has nowhere to
+    /// go, the guns are dead, the ammunition counter is blank and no round is ever drawn.  The original
+    /// has no such split: <c>FREE.S</c> is a <c>.S</c> container like the other fifty
     /// and Test Flight reaches <c>flight_session_start</c> through the same scenario load, so the
     /// weapon chain (<c>weapon_fire_event_scheduler @image@0x03514</c> and the whole ladder) is
     /// armed exactly as it is in a mission.  This factory is <see cref="Open"/> with the catalogue
@@ -110,7 +106,7 @@ public static class MissionColdStart
     /// The word the <c>Sim</c> streams start on.  The original MIXES its seed from the BIOS tick,
     /// <c>prng_rand16</c> and <c>[0xF10C]</c> into <c>[0xF290]</c> (<c>image@0x27E7F..0x27EA0</c>); the
     /// port does not reproduce that, because the tick is not a contract and gives the seed to the host —
-    /// the same ruling <see cref="Open"/> already carries.
+    /// as for <see cref="Open"/>.
     /// </param>
     /// <param name="clock">The host's tick clock, or null for a fresh one.</param>
     /// <returns>The session, ready to step.</returns>
@@ -125,9 +121,9 @@ public static class MissionColdStart
     /// </para>
     /// <para>
     /// There is no <c>difficulty</c> parameter: the original FORCES <c>g_difficulty_level [0xF10E]</c> to
-    /// 1 (<c>mov byte [0xF10E],1</c> @<c>image@0x27EAF</c>) and the front-end concept's ruling is "for now
-    /// we just reproduce".  A host that later wants the Diff button here needs a way to pass a difficulty
-    /// through <see cref="CustomMissionBuild"/> and skip that write;
+    /// 1 (<c>mov byte [0xF10E],1</c> @<c>image@0x27EAF</c>), and the port reproduces that.  A host that
+    /// wants a difficulty here needs a way to pass one through <see cref="CustomMissionBuild"/> and skip
+    /// that write.
     /// </para>
     /// <para>
     /// The <c>at_site</c> draw keeps <see cref="TestFlight"/>'s default (0): <c>FREE.S</c>'s anchors are
@@ -272,8 +268,6 @@ public static class MissionColdStart
             // combat object from those words.  Re-point the flight half at the same words, in the
             // order active_aircraft_load_and_state_reset @image@0x224CA does it: the object's pose,
             // then the altitude gate (image@0x224F8), then the [0xEE52] speed seed (image@0x22525).
-            // (A `FlightColdStartRequest.PlayerSpawnOverride` would be the cleaner seam; it is
-            // outside this file's scope.)
             pose = RepointPlayerSpawn(
                 flight, CombatColdStart.PlayerSpawnFromRegisterFile(combat.Registers));
         }
@@ -326,7 +320,7 @@ public static class MissionColdStart
 
 /// <summary>The flight kernel's world seam for a running mission.</summary>
 /// <remarks>
-/// The same shape as the host's Test-Flight world (H2 §E4): the theater's own type-2 / type-6 sites
+/// The same shape as the host's Test-Flight world: the theater's own type-2 / type-6 sites
 /// ARE the landing-zone table <c>crash_secondary_check @image@0x09255</c> scans, and a false answer
 /// is not neutral — it makes every ground contact fatal.
 /// </remarks>
@@ -370,7 +364,7 @@ public sealed class MissionWorld : IKernelWorld
 }
 
 /// <summary>
-/// The flight kernel's own <c>prng_rand8</c> seam.  An earlier pass measured that the one site (the state-3
+/// The flight kernel's own <c>prng_rand8</c> seam.  Its one site (the state-3
 /// pull-up arm) never fires on shipped data; a draw here would perturb nothing the combat side
 /// depends on, because the combat LFSR is a different word.
 /// </summary>

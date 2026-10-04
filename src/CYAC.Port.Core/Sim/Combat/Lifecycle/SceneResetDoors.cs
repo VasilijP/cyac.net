@@ -8,8 +8,8 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// </summary>
 /// <remarks>
 /// Neither is verifiable from the combat traces — the first runs at flight start and on a kill
-/// (never inside a C5 window), the second only at mission load, and a trace is defined for ONE leg
-/// of gameplay.  They are ported from the bytes with unit tests and named seams so C7's per-frame
+/// (never inside a reference window), the second only at mission load, and a trace is defined for ONE leg
+/// of gameplay.  They are ported from the bytes with unit tests and named seams so the per-frame
 /// driver and the mission loader have them; their arms carry the same tripwire discipline as
 /// everything else in this subsystem.
 /// </remarks>
@@ -23,7 +23,7 @@ public static class SceneResetDoors
 
     /// <summary>
     /// <c>g_text_string_mode [0xF0BA]</c>, which is <c>s_aircraft_master +0x122</c> (the master
-    /// struct starts at <c>0xEF98</c>) — K8's FLIGHT-END channel, cleared at
+    /// struct starts at <c>0xEF98</c>) — the flight kernel's FLIGHT-END channel, cleared at
     /// <c>image@0x2265A</c> in the same six instructions that raise the ack.
     /// </summary>
     public const int FlightEndChannel = 0xF0BA;
@@ -55,8 +55,7 @@ public static class SceneResetDoors
     /// The IDEMPOTENCE is the point: <c>cmp byte ptr [0xc316],0 / jne</c> (<c>image@0x22647</c>) returns
     /// immediately once the gate has been raised, and only <c>active_aircraft_load_and_state_reset
     /// @image@0x224CA</c> lowers it again.  The expiry loop's post-drain kill arm calls this with <c>AL =
-    /// 3</c>, so on a kill in mid-flight the whole body runs exactly once and then stops answering (K10
-    /// §2.5).
+    /// 3</c>, so on a kill in mid-flight the whole body runs exactly once and then stops answering.
     /// </remarks>
     public static bool SetupOrCameraReset(
         CombatRegisters registers, byte mode, ISceneLifecycleEvents events)
@@ -97,7 +96,7 @@ public static class SceneResetDoors
     /// <param name="loader">The scenario loader, which BUILDS the list inside the guard window.</param>
     /// <remarks>
     /// <para>
-    /// This is where C1's <c>[0x0F0B] == 0</c> push-front rule comes from, and the bracket is exact:
+    /// This is where the <c>[0x0F0B] == 0</c> push-front rule comes from, and the bracket is exact:
     /// the guard is cleared at <c>image@0x0C4B9</c>, the scenario-load core runs at
     /// <c>image@0x0C4BC</c> (<c>lcall 0x108e:0x8a25</c> = <c>image@0x09305</c>) with every
     /// <c>engagement_list_node_sorted_insert</c> degraded to a PUSH FRONT, the guard is raised at
@@ -158,7 +157,7 @@ public interface ISceneLifecycleEvents
 
     /// <summary>
     /// <c>sfx_play_tone16_random @image@0x29AF2</c> (<c>image@0x2267D</c>) — a generic combat SFX
-    /// tone, not a scene-audio init (P370's correction).
+    /// tone, not a scene-audio init.
     /// </summary>
     void PlaySceneTone();
 

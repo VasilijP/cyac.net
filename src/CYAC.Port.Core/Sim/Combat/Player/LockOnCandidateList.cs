@@ -14,7 +14,7 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// <c>image@0x02FD5..0x02FED</c>, <c>image@0x0307F..0x03091</c>, <c>image@0x030ED..0x030F3</c>).
 /// </para>
 /// <para>
-/// MEASURED (<c>session_20260829_173046_det.ctr</c>, 1,501 frames): the head is <c>0xE446</c> on
+/// In a reference recording (1,501 frames) the head is <c>0xE446</c> on
 /// every frame and the nodes the probes name span DGROUP <c>0xE2FC..0xE446</c> at a stride of 22
 /// bytes — a region NO combat-trace window carries.  That, and not any property of the three
 /// routines, is why they are seams: they are pure, but the state they are pure over
@@ -134,7 +134,7 @@ public static class LockOnCandidateList
     /// </param>
     /// <param name="clip">The screen clip rectangle <c>[0xE628..0xE62F]</c>.</param>
     /// <param name="gridQuery">
-    /// <c>world_grid_frustum_query_and_select @image@0x28540</c> (P20) as the door at
+    /// <c>world_grid_frustum_query_and_select @image@0x28540</c> as the door at
     /// <c>image@0x031B4</c> calls it: the answer is the caller's whole verdict, and a NON-ZERO answer
     /// REJECTS (<c>or ax,ax / jne</c> @<c>image@0x031B9</c>).
     /// </param>

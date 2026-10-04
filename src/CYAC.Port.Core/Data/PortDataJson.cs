@@ -9,7 +9,7 @@ namespace CYAC.Port.Core.Data;
 // trimming-friendly and every document's shape is visible in one place.
 //
 // It lives in CYAC.Port.Core, not in the tool, because the RUNTIME reads these documents
-// (transform-plan L2) and must not depend on cyac-transform.  The tool writes them through the
+// and must not depend on cyac-transform.  The tool writes them through the
 // same context, so a shape change cannot make the two halves disagree.
 
 [JsonSourceGenerationOptions(
@@ -51,7 +51,11 @@ namespace CYAC.Port.Core.Data;
 [JsonSerializable(typeof(AdvisorTableDto))]
 [JsonSerializable(typeof(CreateMissionTableDto))]
 [JsonSerializable(typeof(EffectLookTableDto))]
+[JsonSerializable(typeof(CockpitRadioTablesDto))]
 [JsonSerializable(typeof(WorldTableDto))]
+[JsonSerializable(typeof(MacCockpitDocumentDto))]
+[JsonSerializable(typeof(MacCanopyDocumentDto))]
+[JsonSerializable(typeof(MacColorTableDocumentDto))]
 public sealed partial class PortDataJsonContext : JsonSerializerContext
 {
     // The tree is read by people.  The default encoder escapes every non-ASCII character and both

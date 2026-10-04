@@ -70,8 +70,8 @@ public readonly record struct CookedKey(int Word, byte Scancode, bool Shift, boo
 /// <c>0x66..0x6F</c> is remapped back into <c>0x47..0x53</c> by the 10-byte table <c>[0x06B3]</c>
 /// (<c>image@0x2049A..0x204A3</c>) and so lands in the scancode-space branch, and the table's
 /// <c>0x60..0x65</c> entries are <c>ESC / Enter / 0 / '/' / 0 / 0</c>.  A prefix byte is counted
-/// (<see cref="ExtendedPrefixesSeen"/>) rather than silently dropped.  The nine <c>det</c>
-/// recordings this port verifies against contain <b>no</b> <c>E0</c> or <c>E1</c> byte at all.
+/// (<see cref="ExtendedPrefixesSeen"/>) rather than silently dropped.  The reference <c>det</c>
+/// recordings contain <b>no</b> <c>E0</c> or <c>E1</c> byte at all.
 /// </para>
 /// </remarks>
 public sealed class CockpitKeyTranslator
@@ -162,9 +162,8 @@ public sealed class CockpitKeyTranslator
     /// <summary>Slices the table out of an unpacked layer-1 program image.</summary>
     /// <param name="image">The image (or the tree's copy).</param>
     /// <remarks>
-    /// TEST-ONLY: the running port builds the translator from <c>FromDataTree</c>, and
-    /// this overload exists so <c>CockpitKeyTranslatorTests</c> can prove the document and the shipped
-    /// image agree.
+    /// TEST-ONLY: the running port builds the translator from <c>FromDataTree</c>; this overload
+    /// lets a test check that the document and the shipped image agree.
     /// </remarks>
     public static CockpitKeyTranslator FromProgramImage(ReadOnlySpan<byte> image) =>
         new(image.Slice(TableImageOffset, TableBytes));

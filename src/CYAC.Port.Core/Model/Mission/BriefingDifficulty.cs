@@ -10,12 +10,11 @@ namespace CYAC.Port.Core.Model.Mission;
 /// Distinct from a mission's authored <b>rating</b> (<see cref="MissionEntry.DifficultyRating"/>,
 /// scenario record <c>+0x05</c>, 1..3): this is the global setting, that is per-mission content. The
 /// level is read by <c>weapon_fire_combat_loop</c> @<c>image@0x0F79C</c> to pick a hit-probability
-/// row (table at <c>[0x45EA]</c>) — KNOWN_GLOBALS[0xF10E]</c>, P56.
+/// row (table at <c>[0x45EA]</c>).
 /// </para>
 /// <para>
-/// Naming note: the scanner calls the slot <c>briefing_difficulty_idx</c> because the briefing screen
-/// owns the widget; the cfg rename puts it immediately after the mission-unlock memcpy in the
-/// writer.  It is the difficulty LEVEL.
+/// The global is named <c>briefing_difficulty_idx</c> because the briefing screen owns the widget;
+/// the cfg writer stores it immediately after the mission-unlock memcpy.  It is the difficulty LEVEL.
 /// </para>
 /// </remarks>
 public enum BriefingDifficulty

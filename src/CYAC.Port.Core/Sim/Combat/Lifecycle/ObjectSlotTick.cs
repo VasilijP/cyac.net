@@ -18,7 +18,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// (<c>rep movsw cx=0x0C</c> ×3 both ways, <c>image@0x2C968..0x2C94B</c>).
 /// </para>
 /// <para>
-/// <b>What the three ext objects are</b> (<c>object_pool_init_3_slots @image@0x2C2B6</c>, H7 §0.2):
+/// <b>What the three ext objects are</b> (<c>object_pool_init_3_slots @image@0x2C2B6</c>):
 /// <c>ext_ptr_a [+0x04]</c> is an <c>eject1</c> — <b>the PILOT</b>, and the only one whose class is
 /// swapped as the machine advances (<c>eject1 → eject2 → eject3 → eject4</c>, i.e. the parachute
 /// opening); <c>ext_ptr_b [+0x06]</c> is a second <c>eject1</c> — <b>the SEAT</b>, switched on only
@@ -41,8 +41,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 ///   swapping the pilot's class: <c>eject2</c> <c>[0x5578]</c>, <c>eject3</c> <c>[0x55C8]</c>,
 ///   <c>eject4</c> <c>[0x5618]</c>.  Entering 4 also rewrites the pilot's Y integrator to
 ///   <b>target −800, rate +800</b> (<c>image@0x2C83F</c>) — the CHUTE: he stops falling at 4,800
-///   units a second and drifts down at 800.  Those are the "±800 terminal
-///   velocities".</description></item>
+///   units a second and drifts down at 800.</description></item>
 /// </list>
 /// <para>
 /// <b>The ground.</b>  Every frame the pilot's Y is compared against <c>−classRecord[+0x38]</c>

@@ -20,12 +20,7 @@ public readonly record struct CustomMissionOption(int StringIndex, int Value);
 /// <remarks>
 /// <para>
 /// Every table below names its DGROUP offset and its <c>image@</c> (<c>DS:x = image@0x3BD60 + x</c>),
-/// and <c>CustomMissionVocabularyTests</c> re-reads each one out of the unpacked L1 image and asserts
-/// these constants equal the bytes — so the "knowledge, not data" rule 
-/// holds without a copy of the shipped bytes living in the port.
-/// </para>
-/// <para>
-/// Source of truth: the original's bytes, read against.
+/// so each constant can be checked against the original's bytes.
 /// </para>
 /// </remarks>
 public static class CustomMissionVocabulary
@@ -79,9 +74,6 @@ public static class CustomMissionVocabulary
     /// <c>exe/tables/create_mission.json</c> (section <c>altitudeFeet</c>) by following those
     /// instructions, and the builder takes them from <see cref="CustomMissionAltitudes"/>
     /// (<c>DataTree.CustomMissionAltitudes</c>).
-    /// </para>
-    /// <para>
-    /// Moved into the tree in P4-R2,: a whole table of authored values is data.
     /// </para>
     /// </remarks>
     public const int AltitudeFeetDgroupOffset = 0x4C4A;
@@ -173,10 +165,6 @@ public static class CustomMissionVocabulary
     /// Rows 0 and 1 are echelons (a lateral spread with a vertical stagger) and row 2 is a box.  Which
     /// row a clause gets is the <c>prng_rand8</c> alliance roll
     /// (<c>spawn_slot_idx_by_alliance_roll @image@0x2837C</c>).
-    /// </para>
-    /// <para>
-    /// Moved into the tree in P4-G2,: a table of shipped values in runtime source is data, not
-    /// knowledge.
     /// </para>
     /// </remarks>
     public const int FormationOffsetsDgroupOffset = 0x4CA6;

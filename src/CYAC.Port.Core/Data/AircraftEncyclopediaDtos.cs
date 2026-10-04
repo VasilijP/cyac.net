@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Data;
 //   pi.json                     the aircraft encyclopedia (14 pages) and the 15 matchup hints
 //   exe/tables/planes_atlas.json  which sheet row each aircraft's side view is
 //
-// Law L2: CYAC.Port.Core opens the transformed documents, never a .lib or the executable.  These are
+// CYAC.Port.Core opens the transformed documents, never a .lib or the executable.  These are
 // READER shapes and deliberately not cyac-transform's own PiDto: that one carries the round-trip's
 // bookkeeping — every string's body offset, the residue spans, the pointer table — which is exactly
 // what the runtime must not depend on.  What the game needs is the fourteen pages with their text

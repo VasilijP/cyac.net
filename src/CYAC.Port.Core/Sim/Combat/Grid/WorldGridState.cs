@@ -13,7 +13,7 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// (see <see cref="WorldObjectGroundPlaneIntersect"/>, which reads <c>[0xF160..0xF176]</c> the query staged).
 /// </para>
 /// <para>
-/// Backed by C1's <see cref="CombatRegisters"/>, the kernel's DGROUP surface, so the same object
+/// Backed by <see cref="CombatRegisters"/>, the kernel's DGROUP surface, so the same object
 /// carries this block and every other combat global.  A trace stage record covers all of it:
 /// <c>g_world_grid_vec1_scratch [0x2F96]+73</c> and <c>world_grid_and_mission_state [0xF136]+74</c>.
 /// </para>
@@ -79,14 +79,14 @@ public readonly record struct WorldGridState(CombatRegisters Registers)
         set => Registers.SetWord(0xF138, value);
     }
 
-    /// <summary><c>g_world_grid_build_segment (ex-g_world_grid_alloc_ptr_lo) [0xF13A]</c> — the arena being built.</summary>
+    /// <summary><c>g_world_grid_build_segment [0xF13A]</c> — the arena being built.</summary>
     public ushort BuildSegment
     {
         get => Registers.Word(0xF13A);
         set => Registers.SetWord(0xF13A, value);
     }
 
-    /// <summary><c>g_world_grid_build_cursor (ex-g_world_grid_alloc_ptr_hi) [0xF13C]</c> — the build's bump cursor.</summary>
+    /// <summary><c>g_world_grid_build_cursor [0xF13C]</c> — the build's bump cursor.</summary>
     public ushort BuildCursor
     {
         get => Registers.Word(0xF13C);
@@ -184,7 +184,7 @@ public readonly record struct WorldGridState(CombatRegisters Registers)
     /// <summary><c>[0x2FDD]</c> — the "projection reached" byte the clip zeroes and later re-reads.</summary>
     public const int ClipReachFlagDgroupOffset = 0x2FDD;
 
-    /// <summary><c>[0x2FDE..0x2FED]</c> — <c>world_object_ground_plane_intersect (ex-world_object_range_project)</c>'s eight scratch words.</summary>
+    /// <summary><c>[0x2FDE..0x2FED]</c> — <c>world_object_ground_plane_intersect</c>'s eight scratch words.</summary>
     public const int RangeScratchDgroupOffset = 0x2FDE;
 
     /// <summary><c>[0x2FF2]</c>/<c>[0x2FF4]</c> — the candidate's near offset and pool segment.</summary>
@@ -204,7 +204,7 @@ public readonly record struct WorldGridState(CombatRegisters Registers)
     /// <summary><c>g_active_target_count [0xEE02]</c>.</summary>
     public ushort ActiveTargetCount => Registers.Word(0xEE02);
 
-    /// <summary><c>g_active_target_table [0xEDE6]</c> — the first VALID entry (P681: <c>[0xEDE4]</c>
+    /// <summary><c>g_active_target_table [0xEDE6]</c> — the first VALID entry (<c>[0xEDE4]</c>
     /// is never read; the scan stops at <c>cmp si,0xEDE6 / jae</c> <c>image@0x2878B</c>).</summary>
     public const int ActiveTargetTableDgroupOffset = 0xEDE6;
 

@@ -65,7 +65,7 @@ public sealed record MarkingLayer(MarkingShape Shape, SurfaceColor Color, double
 /// The noise is a hash of the picture-space position: deterministic, thread-free.
 /// </para>
 /// <para>
-/// <b>Bare metal</b> (§3.2 <c>Skin</c>): where a chip cuts a layer, the exposed colour is
+/// <b>Bare metal</b>: where a chip cuts a layer, the exposed colour is
 /// <see cref="BareMetal"/> when the picture names one, else whatever lies beneath.
 /// </para>
 /// </remarks>

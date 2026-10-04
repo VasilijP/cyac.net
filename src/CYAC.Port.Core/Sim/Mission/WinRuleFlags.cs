@@ -7,13 +7,13 @@ namespace CYAC.Port.Core.Sim.Mission;
 /// <remarks>
 /// <para>
 /// The IR keeps every test's LITERAL jump-away condition code because the corpus spells the same
-/// semantic rule two ways — <c>cmp 2; jl</c> in BLOOD.S and <c>cmp 2; jb</c> in FISH.S ("BODY IR").
+/// semantic rule two ways — <c>cmp 2; jl</c> in BLOOD.S and <c>cmp 2; jb</c> in FISH.S.
 /// A port that normalised them to "&gt;= 2" would be right for every shipped threshold and wrong
 /// the moment a counter or an argument goes past 0x7F, so the evaluator computes the real flags and
 /// asks the real condition.
 /// </para>
 /// <para>
-/// The encodings the tests come from are fixed (same §2, "INSTRUCTION SELECTION"):
+/// The encodings the tests come from are fixed:
 /// <c>cmp word [bp+6],imm</c> = <c>83 7E 06 ib</c> (the imm8 is SIGN-EXTENDED to 16 bits),
 /// <c>cmp byte [bp+6],imm</c> = <c>80 7E 06 ib</c>, <c>cmp byte cs:[c],imm</c> =
 /// <c>2E 80 3E cw ib</c> and <c>cmp word [bp+0xA],imm</c> = <c>83 7E 0A ib</c>.
@@ -71,7 +71,7 @@ public readonly record struct WinRuleFlags(bool Carry, bool Zero, bool Sign, boo
                 + "model"),
     };
 
-    /// <summary>The condition codes the evaluator models —'s table.</summary>
+    /// <summary>The condition codes the evaluator models.</summary>
     public static IReadOnlyList<string> KnownConditionCodes { get; } =
         ["jb", "jae", "je", "jne", "jbe", "ja", "jl", "jge", "jle", "jg"];
 }

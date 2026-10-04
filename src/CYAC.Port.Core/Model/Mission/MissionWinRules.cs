@@ -9,7 +9,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <remarks>
 /// <para>
 /// The original ships these rules as native x86.  The port lifts them into an IR that the
-/// project's synthesizer re-emits BYTE-EXACT for 42 template modules plus the 4 covered bespoke ones
+/// transform's synthesizer re-emits BYTE-EXACT for 42 template modules plus the 4 covered bespoke ones
 /// (ACE / PIRATE / RAMROD / STRAFE).  Byte-exact re-emission is what makes the IR trustworthy: it is
 /// not a paraphrase of the code, it reproduces it — and each mission document records whether that
 /// held for its own module (<see cref="IrReproducesTheModule"/>).
@@ -18,12 +18,12 @@ namespace CYAC.Port.Core.Model.Mission;
 /// The IR is carried by
 /// <c>&lt;data&gt;/missions/&lt;name&gt;.json</c> under <c>module.winRules.model</c>, so the runtime
 /// reads it from the tree and a modder can see and edit it.  A host installs the set once with
-/// <see cref="Load"/>, the way it installs the trig and class-record tables.  Since the transform
-/// reads each model out of the mission's own module bytes rather than from a decoded copy.
+/// <see cref="Load"/>, the way it installs the trig and class-record tables.  The transform reads
+/// each model out of the mission's own module bytes.
 /// </para>
 /// <para>
-/// <c>Sim/Mission/WinRuleEvaluator</c> INTERPRETS this view and the verified
-/// <c>MissionModuleDispatch</c> calls it on a live sortie.  The caution held: the evaluator computes
+/// <c>Sim/Mission/WinRuleEvaluator</c> INTERPRETS this view and
+/// <c>MissionModuleDispatch</c> calls it on a live sortie.  The evaluator computes
 /// real 8086 <c>cmp</c> flags and asks each test's own recorded condition code, and an op it cannot
 /// cite a meaning for throws at LOAD.  This type still only READS — it is the document, and the
 /// evaluator is the machine.

@@ -7,15 +7,13 @@ using CYAC.Port.Core.Sim.Combat.Vm;
 namespace CYAC.Port.Core.Sim.Session;
 
 /// <summary>
-/// THE EFFECTS that nothing draws yet: the five per-frame effect ticks of
-/// <c>mission_state_machine</c>'s CS1 → CS2 span (<c>image@0x00CCC..0x00CE0</c>), and every combat
-/// out-call that feeds them.
+/// The five per-frame effect ticks of <c>mission_state_machine</c>'s CS1 → CS2 span
+/// (<c>image@0x00CCC..0x00CE0</c>), and every combat out-call that feeds them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Counting these calls and throwing the rest away is why firing at a bandit produces nothing
-/// visible.  Three of the five ticks are ported here from the bytes and the fourth and fifth are
-/// named with what they cost (see <see cref="Census"/>' remarks).
+/// Every call is also counted in <see cref="Census"/>; its remarks name what is counted rather
+/// than run.
 /// </para>
 /// <para>
 /// The chain that makes smoke appear is worth stating once: the combat kernel's damage path calls
@@ -42,14 +40,14 @@ public sealed class SessionEffects
     /// <param name="lifecycle">
     /// The lifecycle context <c>per_object_tick @image@0x2C66F</c> needs (it reads the destruction
     /// slots out of the register file and the class records out of the constant DGROUP surface).
-    /// Null leaves the fourth effect tick counted, as an earlier pass left it.
+    /// Null leaves the fourth effect tick counted only.
     /// </param>
     /// <param name="random">
     /// The PRNG a crater's random heading is drawn from (<c>image@0x2DBFB</c>, detail ≥ 2).
     /// </param>
     /// <param name="countermeasures">
     /// The five chaff/flare cloud slots the despawn arm walks.  Null leaves the whole
-    /// countermeasure tick counted, as an earlier pass left it.
+    /// countermeasure tick counted only.
     /// </param>
     public SessionEffects(
         CombatRegisters registers,
@@ -82,7 +80,7 @@ public sealed class SessionEffects
     /// Where the sounds go.  Null leaves every site counted, as the kernel leaves them.
     /// </summary>
     /// <remarks>
-    /// The eight <c>Census.Sounds++</c> sites below now each carry the trampoline the original calls
+    /// The eight <c>Census.Sounds++</c> sites below each carry the trampoline the original calls
     /// and its fixed tone id; <see cref="IAudioEvents"/> carries the citations.  Setting this cannot
     /// change a single simulation decision — every call is one-way and nothing reads a result.
     /// </remarks>
@@ -100,9 +98,8 @@ public sealed class SessionEffects
         Census.Frames++;
         Census.DeferredEffectsFired += DeferredEffectPool.PerFrameTick(_registers, _arena);
 
-        // per_object_tick @image@0x2C66F.  The producer was there all along (engagement phase 6,
-        // EnemySpawnAngleInit), and what was missing was the pool's own objects and this tick.
-        // Both landed; the counter now counts the frames it ran with no live slot.
+        // per_object_tick @image@0x2C66F.  Its slots are produced by engagement phase 6
+        // (EnemySpawnAngleInit); without a lifecycle context the frame is counted as skipped.
         if (_lifecycle is not null)
         {
             int live = ObjectSlotTick.PerFrameTick(_lifecycle, this);
@@ -116,10 +113,9 @@ public sealed class SessionEffects
 
         Census.PuffsEmitted += EffectEmitterTable.PerFrameAdvance(_registers, _arena);
 
-        // H16 seam 2 — countermeasure drift @image@0x0AD24.  Its DESPAWN arm is now ported
+        // Countermeasure drift @image@0x0AD24.  Its DESPAWN arm is ported
         // (CountermeasurePool.Expire, image@0x0AD4C..0x0AD76) so the five slots recycle; the
-        // ballistics half (random attitude, gravity, friction, integration) is still only counted,
-        // which is what this counter has always named.
+        // ballistics half (random attitude, gravity, friction, integration) is only counted.
         if (_countermeasures is not null)
         {
             Census.CountermeasureCloudsExpired +=
@@ -183,13 +179,11 @@ public sealed class SessionEffects
     /// </summary>
     /// <remarks>
     /// The same shape as <see cref="SmokeTrail.PresentedPosition"/>: an optional presentation-side
-    /// delegate, null by default, that the kernel itself never reads.  Before it existed the five
-    /// <c>AdvisorMessage</c> sites (a kill, <c>image@0x0BFCA</c>; the abort deadline,
+    /// delegate, null by default, that the kernel itself never reads.  It is told the code of each of
+    /// the five <c>AdvisorMessage</c> sites (a kill, <c>image@0x0BFCA</c>; the abort deadline,
     /// <c>image@0x0FE37</c>; a shot with no lock, <c>image@0x034AD</c>; a bandit or an inbound
-    /// missile, <c>image@0x0825A</c>) only incremented a counter, so the port could show Chuck's
-    /// window but never had a message to put in it.  Nothing downstream of this call can write
-    /// simulation state, and the recorded replays are unaffected — the whole advisory path in the
-    /// original is text.
+    /// missile, <c>image@0x0825A</c>).  Nothing downstream of this call can write simulation state,
+    /// and recorded replays are unaffected — the whole advisory path in the original is text.
     /// </remarks>
     public Action<byte>? AdvisorObserver { get; set; }
 
@@ -200,11 +194,25 @@ public sealed class SessionEffects
         AdvisorObserver?.Invoke(selector);
     }
 
-    /// <inheritdoc/>
-    public void AdvisoryText(ushort attackerId, ushort victimRef) => Census.Advisories++;
+    /// <summary>
+    /// The cockpit radio (<see cref="CockpitRadio"/>), attached by the host; when null, the three text
+    /// emitters and the script's PRINT_STRING are only counted.
+    /// </summary>
+    public CockpitRadio? Radio { get; set; }
 
     /// <inheritdoc/>
-    public void RadioKillCall(ushort victimRef) => Census.RadioCalls++;
+    public void AdvisoryText(ushort attackerId, ushort victimRef)
+    {
+        Census.Advisories++;
+        Radio?.HitCall(attackerId, victimRef);
+    }
+
+    /// <inheritdoc/>
+    public void RadioKillCall(ushort victimRef)
+    {
+        Census.RadioCalls++;
+        Radio?.KillCall(victimRef);
+    }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -229,7 +237,7 @@ public sealed class SessionEffects
         }
     }
 
-    // --------------------------------------------------------------- IEngagementNodeEvents (C3b)
+    // --------------------------------------------------------------- IEngagementNodeEvents
 
     /// <inheritdoc/>
     public void AllocateSmokeSlot(CombatPosition position, ushort kind)
@@ -249,7 +257,11 @@ public sealed class SessionEffects
     }
 
     /// <inheritdoc/>
-    public void ShowInterceptBriefing(ushort targetRef, ushort ownerSlot) => Census.Briefings++;
+    public void ShowInterceptBriefing(ushort targetRef, ushort ownerSlot)
+    {
+        Census.Briefings++;
+        Radio?.Sighting(ownerSlot, targetRef);   // the node's own object reports its target (image@0x08046..0x08052)
+    }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -257,8 +269,8 @@ public sealed class SessionEffects
     /// forwards to <c>sfx_weapon_type_tone_dispatch @image@0x29A79</c> only when the firing
     /// engagement is the player's SELECTED object (<c>cmp bx,[0xBE]</c> @<c>image@0x29AA8</c>) and
     /// view-flag bit 2 is set (<c>test byte [0xf12a],4</c> @<c>image@0x29AAE</c>).  The port applies
-    /// the selected-object gate, which is state it has; the view-flag bit is the host's and is
-    /// <c>(open)</c> here.  The forwarded routine then splits on the weapon record's own <c>+0x24
+    /// the selected-object gate, which is state it has; the view-flag bit is the host's and is not
+    /// applied here.  The forwarded routine then splits on the weapon record's own <c>+0x24
     /// &amp; 0x10</c> and passes its <c>+0x2B</c> byte as the gun volume.
     /// </remarks>
     public void PlayWeaponFireSound(ushort weaponClassRef, ushort ownerSlot)
@@ -271,9 +283,8 @@ public sealed class SessionEffects
 
         // The weapon CLASS record is const DGROUP (the 20-record table at 0x1158), not
         // register-file state: it is read through the static-data surface, and only through the
-        // register file when a window happens to mirror it.  An earlier pass read the registers alone, which
-        // was invisible because the selected-object gate returned before the read; with every
-        // shooter reaching this point, a descriptor outside the windows threw.
+        // register file when a window happens to mirror it; a descriptor outside the windows
+        // must not throw, since every shooter reaches this point.
         byte flags = WeaponClassByte(weaponClassRef + 0x24);
         byte level = WeaponClassByte(weaponClassRef + 0x2B);
         bool airToGround = (flags & 0x10) != 0;
@@ -322,8 +333,7 @@ public sealed class SessionEffects
         // …and the deferred effect's two selector bytes are 1 and 1 (`mov al,1 / push ax / push ax`
         // @image@0x08BC5), not 0 and 1: +0x0C = 1 puts the explosion on the BITMAP / burst fork of
         // deferred_effect_render (image@0x03E30) and +0x0D = 1 makes the record hand over to a
-        // KIND-3 emitter when it fires — the SMOKE COLUMN over the wreck. H5a's reading dropped the
-        // fork byte, so a crash site drew the small disc and no smoke followed.
+        // KIND-3 emitter when it fires — the SMOKE COLUMN over the wreck.
         ScheduleDeferredEffect(position, 0, kind: 1, outcome: 1);
         Census.Sounds++;                                                 // image@0x08BE9
         // `mov al,1` @image@0x08BE7 then lcall 0x3981:0x393 = sfx_object_impact_dispatch.
@@ -373,7 +383,7 @@ public sealed class SessionEffects
         Audio?.ObjectImpact(position, loud: false);
     }
 
-    // -------------------------------------------------------------------- IVmScriptEffects (C4)
+    // -------------------------------------------------------------------- IVmScriptEffects
 
     /// <inheritdoc/>
     /// <remarks><c>0xD5 KILL_ACTOR</c> → <c>slot_4x19_clear_for_owner @image@0x0B582</c>.</remarks>
@@ -413,10 +423,9 @@ public sealed class SessionEffects
     /// <remarks>
     /// <c>0xDE FIRE_WEAPON</c>'s deferred-effect call.  The two position pairs are unambiguous — the
     /// actor record's own <c>+0x06/+0x08</c> X and <c>+0x0E/+0x10</c> Z — and the effect fires at the
-    /// pool's own Y floor.  <b>(open)</b>: which of the nine pushed words is the type byte and which
-    /// the parameter is NOT re-derived here, so the port passes the constant <c>One</c> as the
-    /// parameter and a non-zero type (so an emitter really follows the flash).  A P-probe on
-    /// <c>image@0x05546</c> would settle it.
+    /// pool's own Y floor.  Which of the nine pushed words (<c>image@0x05546</c>) is the type byte
+    /// and which the parameter is not established, so the port passes the constant <c>One</c> as the
+    /// parameter and a non-zero type (so an emitter really follows the flash).
     /// </remarks>
     public void ScheduleDeferredEffect(in VmDeferredEffectRequest request)
     {
@@ -483,6 +492,7 @@ public sealed class SessionEffects
     public void PrintString(string text)
     {
         Census.Messages++;
+        Radio?.Post(text);                        // image@0x055E4 — the script's line goes straight to the slot
         if (_messages.Count < 64)
         {
             _messages.Add(text);
@@ -515,24 +525,20 @@ public sealed class SessionEffects
 /// <summary>What the effect subsystems did, and what is still missing.</summary>
 /// <remarks>
 /// <para>
-/// <b>The two ticks that are still counted, not run</b>, and exactly what each costs:
+/// <b>The ticks that can be counted rather than run</b>, and what each costs:
 /// </para>
 /// <list type="bullet">
 ///   <item><description>
 ///     <c>per_object_tick @image@0x2C66F</c> (<see cref="ObjectSlotTicksSkipped"/>) — the 3-slot
 ///     <c>object_slot_table [0xBB4C]</c> destruction/debris pool with its five-state machine and its
-///     three <c>vec3</c> integrators.  Cost: after a kill the wreck's debris and the ejection seat do
-///     not move.  Nothing PRODUCES a slot in the port yet either
-///     (<c>object_pool_init_3_slots @image@0x2C2B6</c> is not run), so the tick would be a no-op
-///     today — which is why it is the honest thing to name rather than half-port.
+///     three <c>vec3</c> integrators.  It runs whenever a lifecycle context is supplied; without one,
+///     after a kill the wreck's debris and the ejection seat do not move.
 ///   </description></item>
 ///   <item><description>
 ///     <c>countermeasure_cloud_per_frame_drift @image@0x0AD24</c>
 ///     (<see cref="CountermeasureDriftsSkipped"/>) — the 5-slot chaff/flare cloud pool's ballistics.
-///     Cost: a dispensed decoy has no drifting cloud object, so it cannot be seen and cannot itself
-///     be seduced onto; the DECOY short-circuit that makes the tactic work is ported and unaffected.
-///     Its spawner <c>countermeasure_cloud_spawn @image@0x0ABC3</c> is not ported either, so again
-///     the tick would have nothing to walk.
+///     Only its despawn arm runs, so a dispensed cloud does not drift; the DECOY short-circuit that
+///     makes the tactic work is ported and unaffected.
 ///   </description></item>
 /// </list>
 /// </remarks>
@@ -571,7 +577,7 @@ public sealed class EffectCensus
     /// <summary>Hits the player took.</summary>
     public long PlayerHits { get; internal set; }
 
-    /// <summary>Sounds the port has no audio path for yet.</summary>
+    /// <summary>Sound calls made (played only when <see cref="SessionEffects.Audio"/> is attached).</summary>
     public long Sounds { get; internal set; }
 
     /// <summary>Advisory / radio calls.</summary>
@@ -609,8 +615,8 @@ public sealed class EffectCensus
 
     /// <summary>Frames on which the countermeasure-cloud BALLISTICS were counted, not run.</summary>
     /// <remarks>
-    /// H16 narrowed what this names: the tick's DESPAWN arm is ported now
-    /// (<see cref="Combat.Effects.CountermeasurePool.Expire"/>), so what is still skipped is the
+    /// The tick's DESPAWN arm is ported
+    /// (<see cref="Combat.Effects.CountermeasurePool.Expire"/>); what is skipped is the
     /// random attitude, the gravity, the friction and the position integration.
     /// </remarks>
     public long CountermeasureDriftsSkipped { get; internal set; }

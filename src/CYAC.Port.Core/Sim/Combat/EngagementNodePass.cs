@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// <remarks>
 /// <para>
 /// INT-only.  It has EXACTLY ONE door image-wide — the <c>call 0x416c</c> at <c>image@0x073E5</c>
-/// inside <c>engagement_expiry_loop</c> — takes no arguments and discards its return value, so C1's
+/// inside <c>engagement_expiry_loop</c> — takes no arguments and discards its return value, so the
 /// <see cref="IEngagementNodePass"/> seam is the whole ABI.
 /// </para>
 /// <para>
@@ -21,16 +21,15 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// the phase), so the switch sits in a loop.
 /// </para>
 /// <para>
-/// Two "rare" arms are RÉGIME arms, live on some recordings and dead on others (the B5
-/// mandate): the prologue ELSE arm <c>image@0x041AC</c> and the epilogue SKIP-ACQ arm
+/// Two "rare" arms are RÉGIME arms, live on some recordings and dead on others: the
+/// prologue ELSE arm <c>image@0x041AC</c> and the epilogue SKIP-ACQ arm
 /// <c>image@0x047DC</c>.  Both are modelled and both are counted.
 /// </para>
 /// <para>
 /// Source of truth: the original's bytes <c>image@0x0416C..0x048B7</c> — a recursive-descent walk
 /// seeded with the entry and the 14 decoded switch targets reaches 604 instructions covering 1,825
 /// of 1,868 bytes (the 43 others are 15 <c>0x90</c> pads and the 28-byte jump table at
-/// <c>image@0x04752</c>), which reproduces the same census exactly (the
-/// is knowledge only).
+/// <c>image@0x04752</c>).  No original bytes are embedded.
 /// </para>
 /// </remarks>
 /// <param name="context">The node context this pass runs in.</param>
@@ -45,7 +44,7 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
     /// arc-accumulator altitude cap" (§F1).
     /// </para>
     /// <para>
-    /// It is CONSTANT: an exhaustive scan of the L1 image for every direct-addressed write form
+    /// It is CONSTANT: an exhaustive scan of the unpacked image for every direct-addressed write form
     /// (<c>A2</c>/<c>A3</c>/<c>C6 06</c>/<c>C7 06</c>/<c>88 /r</c>/<c>89 /r</c>) into
     /// <c>[0x0F0E..0x0F1B]</c> found ZERO sites, so it is read through
     /// <see cref="ICombatStaticData"/> like the rest of the constant DGROUP.
@@ -61,7 +60,7 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The seam's three arguments are C1's; the original reads all of them out of DGROUP, so they
+    /// The seam's three arguments are the port's; the original reads all of them out of DGROUP, so they
     /// are checked for consistency and otherwise unused.  <paramref name="nodeRef"/> in particular
     /// is the node the loop popped and is NOT an argument of <c>image@0x0416C</c>.
     /// </remarks>
@@ -105,8 +104,7 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
         registers.SetByte(0x0F0C, 0);                                   // image@0x04179
 
         // image@0x0417C: [0xEDAE] is a per-node DT — the frame time since this
-        // engagement's LAST pass, whose only writer is this function's own §F5 stamp (C3a
-        // §4.1 #9).
+        // engagement's LAST pass, whose only writer is this function's own §F5 stamp.
         registers.SetWord(
             0xEDAE,
             unchecked((ushort)(registers.Word(0xF0D2) - registers.Word(0xED5D))));
@@ -439,10 +437,13 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
         EngagementAngleView view = _context.View;
 
         short scale = EngagementAngleSteppers.BankSinScale(view);       // image@0x04404
+        NodeDtCarry carry = _context.Geometry.DtCarry;
         EngagementAngleSteppers.ElevationStepToward(                    // image@0x0440C
-            view, unchecked((short)_context.Registers.Word(0xED92)), scale);
+            view, unchecked((short)_context.Registers.Word(0xED92)), scale,
+            carry.For(view, NodeDtChannel.EvasiveElevation));
         EngagementAngleSteppers.BankStepToward(                         // image@0x04415
-            view, 0, unchecked((short)_context.Registers.Word(0xED90)));
+            view, 0, unchecked((short)_context.Registers.Word(0xED90)),
+            carry.For(view, NodeDtChannel.EvasiveBank));
         EngagementSpeed.StepTowardHeading(_context.Geometry);            // image@0x04418
         EngagementSpeed.AccumulateFirePosition(_context.Geometry);       // image@0x0441B
         RangeLatchAndSchedule(0x07D0);                                  // image@0x0441E
@@ -468,7 +469,8 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
             {
                 _context.Census.Case8Nudge++;
                 short scale = unchecked((short)(EngagementAngleSteppers.BankSinScale(view) >> 2));
-                EngagementAngleSteppers.ElevationStepToward(view, 0x50, scale);   // image@0x04539
+                EngagementAngleSteppers.ElevationStepToward(                // image@0x04539
+                    view, 0x50, scale, _context.Geometry.DtCarry.For(view, NodeDtChannel.NudgeElevation));
             }
         }
 
@@ -536,19 +538,27 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
         }
 
         // ── the shared flight block image@0x045D6 ──────────────────────────────────────────────
+        NodeDtCarry carry = _context.Geometry.DtCarry;
         EngagementAngleSteppers.ElevationStepToward(                    // image@0x045E0
-            view, frame.Signed(6), unchecked((short)(EngagementAngleSteppers.BankSinScale(view) >> 1)));
+            view, frame.Signed(6), unchecked((short)(EngagementAngleSteppers.BankSinScale(view) >> 1)),
+            carry.For(view, NodeDtChannel.LoiterShadowElevation));
         SwapWords(registers, 0xED50, 0xED89);                           // image@0x045E3
         EngagementAngleSteppers.ElevationStepToward(                    // image@0x04600
-            view, frame.Signed(0x2E), EngagementAngleSteppers.BankSinScale(view));
+            view, frame.Signed(0x2E), EngagementAngleSteppers.BankSinScale(view),
+            carry.For(view, NodeDtChannel.LoiterElevation));
 
-        short baseStep = EngagementAngleSteppers.BankScaleBaseStep(view);   // image@0x04603
-        registers.SetWord(                                              // image@0x0460D / image@0x04610
-            0xED4E,
-            unchecked((ushort)AngleStep.Toward(
-                unchecked((short)registers.Word(0xED4E)), 0, baseStep)));
+        NodeDtCarrySlot headingCarry = carry.For(view, NodeDtChannel.LoiterHeading);
+        short baseStep = EngagementAngleSteppers.BankScaleBaseStep(view, headingCarry);   // image@0x04603
+        short heading = AngleStep.Toward(unchecked((short)registers.Word(0xED4E)), 0, baseStep);
+        registers.SetWord(0xED4E, unchecked((ushort)heading));          // image@0x0460D / image@0x04610
+        if (heading == 0)
+        {
+            headingCarry.Settle();
+        }
+
         EngagementAngleSteppers.BankStepToward(                         // image@0x04619
-            view, 0, unchecked((short)registers.Word(0xED90)));
+            view, 0, unchecked((short)registers.Word(0xED90)),
+            carry.For(view, NodeDtChannel.LoiterBank));
         EngagementSpeed.AccumulateFirePosition(_context.Geometry);       // image@0x0461C
         SwapWords(registers, 0xED50, 0xED89);                           // image@0x0461F
 
@@ -614,6 +624,7 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
         {
             registers.SetWord(0xED42, registers.Word(0xED81));          // image@0x046EA
             registers.SetWord(0xED44, registers.Word(0xED83));
+            _context.Geometry.DtCarry.For(_context.View, NodeDtChannel.LoiterWalk).Settle();
         }
     }
 
@@ -874,8 +885,8 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
 
             // The play-profile sleep cap (EngagementNodeContext.SleepCapSeconds): the node comes back
             // sooner than the arm asked, so the aircraft is moved in ≤ cap-second steps instead of
-            // the original's 2–4 s ones.  [0xEDAC] itself is left as the arm wrote it.  -1 is the
-            // original's law.
+            // the original's 2–4 s ones.  [0xEDAC] itself is left as the arm wrote it.  -1 keeps the
+            // original's schedule.
             int cap = _context.SleepCapSeconds;
             if (cap >= 0 && sleep > cap)
             {
@@ -986,9 +997,11 @@ public sealed class EngagementNodePass(EngagementNodeContext context) : IEngagem
         SetFirePosition(registers, dgroupOffset, unchecked(current + delta));
     }
 
-    /// <summary>Case 9's <c>0x32 · dt</c> step, promoted to Q8.8 (<c>image@0x04676</c>).</summary>
+    /// <summary>Case 9's <c>0x32 · dt</c> step, promoted to Q8.8 (<c>image@0x04676</c>); the fraction is
+    /// kept under <see cref="NodeDtCarry"/> (at dt 5 the plain product is 0 and the walk would never move).</summary>
     private int Step32() =>
         unchecked(
-            (int)Fixed.MulDiv16SignedShr8(0x32, unchecked((short)_context.Registers.Word(0xEDAE)))
+            (int)_context.Geometry.DtCarry.For(_context.View, NodeDtChannel.LoiterWalk)
+                .MulDiv16SignedShr8(0x32, unchecked((short)_context.Registers.Word(0xEDAE)))
             << 8);
 }

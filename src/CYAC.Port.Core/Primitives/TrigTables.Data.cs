@@ -39,7 +39,7 @@ public static partial class TrigTables
     /// <c>sin(i·pi/1440)·16383</c> to within (-0.967, +0.717) of a unit, but NO exact generator of
     /// the form <c>round|floor|ceil(S·sin(i·pi/1440))</c> exists for ANY scale <c>S</c> (proved by
     /// interval intersection, re-proved by
-    /// <c>TrigTablesTests.NoScaleReproducesTheSineTableUnderAnyRoundingRule</c>).  Law L1 therefore
+    /// a test that tries every rounding rule).  The no-original-data rule therefore
     /// forbids embedding it here and requires loading it from <see cref="SineQuarterDataPath"/>,
     /// which <c>cyac-transform</c> extracts from the image.
     /// </para>

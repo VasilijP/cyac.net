@@ -85,20 +85,17 @@ public readonly record struct CrashCheckResult(
 /// on the ground below <c>airspeed_threshold_for_control</c>, blending it linearly to zero between ¾
 /// of that threshold and the threshold itself.  The shipped factors are <b>0 for all four jets and 15
 /// for the P-51</b> — 15 × 8 = 120 BAM = 15° of nose-up, which is a Mustang's parked attitude, and
-/// the blend is the tail coming up on the take-off roll.  report-only.
+/// the blend is the tail coming up on the take-off roll.
 /// </para>
 /// <para>
-/// <b>Both stages are near-inert on every recording the project has</b>: 86,286 of 86,287 frames take
-/// the first guard of each.  The ONE frame that does not (060418, the last flight frame) takes the
-/// crash kill, and the port reproduces it byte for byte — so the guard polarity and the kill arm are
-/// verified against the genuine machine and the rest is unit-tested from the bytes.  A recording
-/// with a survivable landing and a ground roll would exercise the impact body, the wind-drift arm and
-/// both tilt arms; that is a separate change.
+/// <b>Both stages are near-inert on the reference recordings</b>: 86,286 of 86,287 frames take the
+/// first guard of each.  The ONE frame that does not (060418, the last flight frame) takes the crash
+/// kill, and the port reproduces it byte for byte.  The impact body, the wind-drift arm and both
+/// tilt arms need a survivable landing and a ground roll to run; they are unit-tested from the bytes.
 /// </para>
 /// <para>
 /// Source of truth: the bytes at <c>image@0x2C07C..0x2C182</c>, <c>image@0x2C184..0x2C22B</c> and
-/// <c>image@0x2C25C..0x2C2B5</c>.  There is NO
-/// reference implementation for any of the three.
+/// <c>image@0x2C25C..0x2C2B5</c>.
 /// </para>
 /// </remarks>
 public static class DamageCheckStage
@@ -125,16 +122,15 @@ public static class DamageCheckStage
     /// <para>
     /// Six tests, each of which rejects on a STRICT overshoot (<c>jg</c>), read in this order.  The
     /// first is the polarity that matters: <b><c>status_flags</c> bit 2 CLEAR rejects</b>
-    /// (<c>test byte [si+0x124],4 ; je → return 1</c> @<c>image@0x2C25F</c>) — with the K3/parent
-    /// correction that bit 2 SET means ON/NEAR GROUND, "not configured for ground contact" is
-    /// exactly what makes a touchdown a crash.
+    /// (<c>test byte [si+0x124],4 ; je → return 1</c> @<c>image@0x2C25F</c>) — bit 2 SET means ON/NEAR
+    /// GROUND, so "not configured for ground contact" is exactly what makes a touchdown a crash.
     /// </para>
     /// <para>
     /// The two attitude tests read the accumulators' UNALIGNED MIDDLE WORDS
     /// (<see cref="Aircraft.AttitudeRollMidWord"/>, <see cref="Aircraft.AttitudePitchMidWord"/>), which are the
     /// attitudes in WHOLE DEGREES — and their thresholds are signed bytes shipped as 10 and 25. A landing is rejected
-    /// beyond 10° of bank or 25° of pitch.  That unit agreement is independent evidence for the "these accumulators
-    /// are attitude, not position" finding.
+    /// beyond 10° of bank or 25° of pitch.  That unit agreement confirms the accumulators
+    /// are attitude, not position.
     /// </para>
     /// </remarks>
     public static bool CrashConditionsReject(Aircraft aircraft, short verticalSpeedMidWord)
@@ -274,8 +270,8 @@ public static class DamageCheckStage
     /// <param name="aircraft">The aircraft.</param>
     /// <param name="player">The player world object — its PITCH word is the only thing this writes.</param>
     /// <param name="controlThresholdFps">
-    /// <c>airspeed_threshold_for_control @image@0x2A76D</c> for this aircraft (K1's
-    /// <c>FlightEnvelopeQueries.AirspeedThresholdForControl</c>).  It is a per-aircraft CONSTANT — the
+    /// <c>airspeed_threshold_for_control @image@0x2A76D</c> for this aircraft
+    /// (<c>FlightEnvelopeQueries.AirspeedThresholdForControl</c>).  It is a per-aircraft CONSTANT — the
     /// lookup key is the literal 1 — so a driver may hoist it out of the frame loop.
     /// </param>
     public static GroundTiltOutcome ApplyGroundTilt(
@@ -338,7 +334,7 @@ public static class DamageCheckStage
     /// <param name="value">The word.</param>
     /// <remarks>
     /// It wraps at <see cref="short.MinValue"/> (<c>|−32768| = −32768</c>), so the compare that
-    /// follows it can be satisfied by a value the mathematical absolute value would reject.  Kept.
+    /// follows it can be satisfied by a value the mathematical absolute value would reject.  The port keeps the wrap.
     /// </remarks>
     public static short Abs16(short value) => value < 0 ? unchecked((short)-value) : value;
 }

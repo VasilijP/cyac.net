@@ -13,9 +13,9 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// decrement up to and including its own test.
 /// </para>
 /// <para>
-/// A correction to, which counted only <c>dec ax</c> and so mis-attributed the eleven <c>sub
-/// ax,imm</c> steps: it reported the chaff arm at key <c>0x18</c> and printed duplicate keys.  The
-/// chain has 79 arms and its keys run <c>0x01..0x5101</c>;
+/// The eleven <c>sub ax,imm</c> steps matter: counting only <c>dec ax</c> would put the chaff arm
+/// at key <c>0x18</c> and produce duplicate keys.  The chain has 79 arms and its keys run
+/// <c>0x01..0x5101</c>.
 /// </para>
 /// <para>
 /// A key that matches NO arm falls out of the chain at <c>image@0x0105F</c>, where
@@ -69,9 +69,9 @@ public static class CombatKeyLadder
     public readonly record struct Arm(int CookedKey, int Handler, bool InFlightGated);
 
     /// <summary>The 79 arms, in chain order.</summary>
-    public static ReadOnlySpan<Arm> LadderArms => ladderArms;
+    public static ReadOnlySpan<Arm> Arms => _arms;
 
-    private static readonly Arm[] ladderArms =
+    private static readonly Arm[] _arms =
     [
         new(0x0001, 0x012A7, true),
         new(0x0002, 0x011C8, false),
@@ -159,7 +159,7 @@ public static class CombatKeyLadder
     /// <returns>The arm, or <see langword="null"/>.</returns>
     public static Arm? ArmFor(int cookedKey)
     {
-        foreach (Arm arm in ladderArms)
+        foreach (Arm arm in _arms)
         {
             if (arm.CookedKey == cookedKey)
             {

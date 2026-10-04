@@ -8,7 +8,7 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// lock-on hook) reads and writes, each cited to the instruction that proves it.
 /// </summary>
 /// <remarks>
-/// Same rule as C1's <see cref="CombatRegisters"/> and C5's <c>LifecycleOffsets</c>: the offsets live
+/// Same rule as <see cref="CombatRegisters"/> and <c>LifecycleOffsets</c>: the offsets live
 /// in ONE file, the game logic addresses them through named constants only.
 /// </remarks>
 public static class PlayerCombatOffsets
@@ -114,9 +114,8 @@ public static class PlayerCombatOffsets
 
     /// <summary>
     /// <c>[0xC31C]</c> — the DERIVED IN-FLIGHT KEY GATE (<c>= ([0xEE58]==0 &amp;&amp;
-    /// [0xC32F]==0 &amp;&amp; [0xC316]&lt;2)</c>, K10 §4), and the scheduler's FIRE gate at
-    /// <c>image@0x0355D</c>.  Its scanner name <c>g_video_init_done_flag</c> is a struck
-    /// misnomer.
+    /// [0xC32F]==0 &amp;&amp; [0xC316]&lt;2)</c>), and the scheduler's FIRE gate at
+    /// <c>image@0x0355D</c>.
     /// </summary>
     public const int InFlightKeyGate = 0xC31C;
 
@@ -132,7 +131,7 @@ public static class PlayerCombatOffsets
     /// <summary><c>g_cheat_unlimited_ammo [0xE46C]</c>.</summary>
     public const int CheatUnlimitedAmmo = 0xE46C;
 
-    /// <summary><c>g_view_mode_bit0_flag [0xE46F]</c> (ex-<c>g_weapon_fire_active_flag</c>, renamed after C9 §4.2) —
+    /// <summary><c>g_view_mode_bit0_flag [0xE46F]</c> —
     /// "the selected weapon is loaded".</summary>
     public const int WeaponLoaded = 0xE46F;
 
@@ -199,10 +198,10 @@ public static class PlayerCombatOffsets
     /// <summary><c>g_active_target_count [0xEE02]</c> — its length.</summary>
     public const int ActiveTargetCount = 0xEE02;
 
-    /// <summary><c>g_object_destroyed_flag [0xEE58]</c> — the flag behind K10's shipped key-gate bug.</summary>
+    /// <summary><c>g_object_destroyed_flag [0xEE58]</c> — the flag behind a shipped key-gate bug.</summary>
     public const int ObjectDestroyedFlag = 0xEE58;
 
-    /// <summary><c>g_player_engagement_block_farptr_off (ex-g_player_object_farptr_off) [0xEF1E]</c> — the player's ENGAGEMENT-BLOCK far pointer (C1: a misnomer).</summary>
+    /// <summary><c>g_player_engagement_block_farptr_off [0xEF1E]</c> — the player's ENGAGEMENT-BLOCK far pointer.</summary>
     public const int PlayerEngagementBlock = 0xEF1E;
 
     /// <summary><c>g_weapon_slot_body_offset_table [0xEF3C]</c> — <c>i8[4][3]</c>, stride 3 (z, x, y).</summary>
@@ -216,7 +215,7 @@ public static class PlayerCombatOffsets
     /// what gates the engine meter&#8217;s climb arm: the engine wears while it is making power.
     /// </summary>
     /// <remarks>
-    /// Renamed, byte-verified.  It is not a flag: the HUD prints
+    /// It is not a flag: the HUD prints
     /// it as <c>"THR: %3d%%"</c> (<c>image@0x0C728</c>), the fuel burn scales its rate by it out of
     /// 100 (<c>mov dx,[bx+0x9d] / mov bx,0x64</c>, <c>image@0x2A63C</c>) and the engine note takes
     /// it as the throttle argument (<c>image@0x29E3D</c>).  The port publishes it flight → combat in
@@ -265,7 +264,7 @@ public static class PlayerCombatOffsets
     /// @<c>image@0x03938</c>).
     /// </summary>
     /// <remarks>
-    /// Its name calls this a rendering level, and the Sim law forbids naming a presentation setting
+    /// Its name calls this a rendering level, and the Sim rule forbids naming a presentation setting
     /// in this assembly — rightly, because here it is NOT one: the byte decides whether a NON-player
     /// launcher's shot leaves the muzzle (PATH A, a rotated body-frame offset) or the aircraft's own
     /// origin (PATH B), which is a POSITION the kernel then integrates. It is a mission-load INPUT to
@@ -289,12 +288,12 @@ public static class PlayerCombatOffsets
     /// <c>g_freecam_screen_x [0xF17A]</c> — the free-camera pick's reference point, screen X.
     /// </summary>
     /// <remarks>
-    /// SWAPPED by C10, from the same evidence as <see cref="TargetScreenX"/>:
+    /// From the same evidence as <see cref="TargetScreenX"/>:
     /// <c>target_select_by_freecam_proximity</c> subtracts <c>[0xF17C]</c> from the word the
     /// projector wrote through its OUT-Y pointer <c>[bp-0x0A]</c> and <c>[0xF17A]</c> from the
     /// OUT-X word <c>[bp-8]</c> (<c>image@0x032A3..0x032BD</c>; the call two instructions earlier
-    /// pushes <c>&amp;[bp-8]</c> as P26's <c>arg1</c> = out-X and <c>&amp;[bp-0x0A]</c> as
-    /// <c>arg0</c> = out-Y, <c>image@0x03298..0x032A0</c>).  Only the NAMES move.
+    /// pushes <c>&amp;[bp-8]</c> as the projector's <c>arg1</c> = out-X and <c>&amp;[bp-0x0A]</c> as
+    /// <c>arg0</c> = out-Y, <c>image@0x03298..0x032A0</c>).
     /// </remarks>
     public const int FreeCameraScreenX = 0xF17A;
 
@@ -304,17 +303,15 @@ public static class PlayerCombatOffsets
     /// <summary><c>[0xF17E]</c> — the roulette's arm-23 "pilot hit" latch (<c>image@0x0FBAB</c>).</summary>
     public const int PilotHitFlag = 0xF17E;
 
-    /// <summary><c>g_target_screen_x [0xF1B2]</c> / <c>g_target_screen_y [0xF1B4]</c> (scanner names SWAPPED after C9
-    /// §4.1; the trace WIRE window keeps the old name <c>g_target_screen_y</c>) — the lock-on reticle.</summary>
+    /// <summary><c>g_target_screen_x [0xF1B2]</c> / <c>g_target_screen_y [0xF1B4]</c> (the trace WIRE window keeps
+    /// the old name <c>g_target_screen_y</c>) — the lock-on reticle.</summary>
     /// <remarks>
-    /// SWAPPED by C10 — the two constants carried the <c>g_target_screen_y</c> misnomer C9 §4.1 disproved and
-    /// corrected on.  The lock-on's tail pushes <c>0xF1B2</c> as the projector's <c>[bp+6]</c> and <c>0xF1B4</c> as
+    /// The lock-on's tail pushes <c>0xF1B2</c> as the projector's <c>[bp+6]</c> and <c>0xF1B4</c> as
     /// its <c>[bp+4]</c> (<c>image@0x030AF</c>/<c>0x030B3</c>), and the trampoline's slots are <c>[bp+6]=*out_y</c>,
     /// <c>[bp+8]=*out_x</c>, so out_x lands in <c>[0xF1B2]</c> and out_y in <c>[0xF1B4]</c>.  Independently:
     /// <c>engagement_object_frustum_qualify</c> clips the word written through the same slot as <c>[0xF1B2]</c>
-    /// against <c>g_gfx_clip_x_min [0xE628]</c>/<c>[0xE62A]</c> (<c>image@0x03151..0x0315E</c>).  Only the NAMES
-    /// move; every store and compare keeps its address.  The trace's WIRE window is still called
-    /// <c>g_target_screen_y</c> — an on-disk identifier consumers key on,.
+    /// against <c>g_gfx_clip_x_min [0xE628]</c>/<c>[0xE62A]</c> (<c>image@0x03151..0x0315E</c>).  The trace's WIRE
+    /// window is still called <c>g_target_screen_y</c> — an on-disk identifier consumers key on.
     /// </remarks>
     public const int TargetScreenX = 0xF1B2;
 
@@ -325,8 +322,7 @@ public static class PlayerCombatOffsets
     public const int PlayerDamageAccum = 0xF1CC;
 
     /// <summary>
-    /// <c>g_fuel_leak_rate_lo [0xF1CE]</c> (ex-<c>g_combat_score_lo</c>, which was a MISNOMER;
-    /// RENAMED R1) — the 32-bit FUEL-LEAK RATE arm 1 raises and <c>engagement_per_frame_tick</c>
+    /// <c>g_fuel_leak_rate_lo [0xF1CE]</c> — the 32-bit FUEL-LEAK RATE arm 1 raises and <c>engagement_per_frame_tick</c>
     /// drains (<c>image@0x0F921</c>, <c>image@0x0FC9F</c>).
     /// </summary>
     public const int FuelLeakRate = 0xF1CE;
@@ -370,7 +366,7 @@ public static class PlayerCombatOffsets
     /// <summary><c>[0xF1E7]</c> — the blackout-enable flag (<c>image@0x0FEC9</c>).</summary>
     public const int BlackoutEnabled = 0xF1E7;
 
-    /// <summary><c>g_damage_effect_hit_count_22_alias (ex-g_kill_confirmed_flag) [0xF1F6]</c> — arm 22 branches on it.</summary>
+    /// <summary><c>g_damage_effect_hit_count_22_alias [0xF1F6]</c> — arm 22 branches on it.</summary>
     public const int DamageEffectHitCount22 = 0xF1F6;
 
     /// <summary><c>[0xF1F7]</c> — the sustain tail's first gate (<c>image@0x0FF87</c>).</summary>
@@ -384,14 +380,14 @@ public static class PlayerCombatOffsets
 }
 
 /// <summary>
-/// The K9 <c>Sim/Flight/AircraftDamage</c> channel, as a SEAM.
+/// The flight kernel's <c>Sim/Flight/AircraftDamage</c> channel, as a SEAM.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The rule: <c>Sim/Flight/AircraftDamage</c> already reproduces every MASTER write the
 /// roulette and the sustain tick make (its own doc comment names the 7 + 4 absolute call sites and
 /// the 4 + 4 register-argument ones inside <c>weapon_fire_combat_loop @image@0x0F748</c> and
-/// <c>engagement_per_frame_tick @image@0x0FC51</c>).  C6 therefore CONSUMES it through this
+/// <c>engagement_per_frame_tick @image@0x0FC51</c>).  The player side therefore CONSUMES it through this
 /// interface and never re-ports it — the combat kernel owns the DGROUP half of those arms, the
 /// flight kernel owns the master half, and the seam is where they meet.
 /// </para>
@@ -459,20 +455,20 @@ public sealed class CountingAircraftDamageChannel : IAircraftDamageChannel
 }
 
 /// <summary>
-/// The eight words <c>subsystem4x19_row_attach (ex-projectile_spawn) @image@0x0B467</c> receives, named in PUSH order (the callee
+/// The eight words <c>subsystem4x19_row_attach @image@0x0B467</c> receives, named in PUSH order (the callee
 /// reads them in reverse).
 /// </summary>
 /// <param name="Selector">
 /// <c>AL</c> at the first push: 4 from the slot allocator (<c>image@0x02567</c>), 1 from roulette
 /// arm 2 (<c>image@0x0F8BE</c>), 2 from arms 3 and 1 (<c>image@0x0F8F4</c>, <c>image@0x0F929</c>).
 /// </param>
-/// <param name="Flags">The second push — 0 at every C6 site.</param>
+/// <param name="Flags">The second push — 0 at every player-side site.</param>
 /// <param name="Lifetime">The third — <c>0xFFFF</c> from the allocator, <c>0x14</c> from the roulette.</param>
 /// <param name="Reserved">The fourth — 2 from the allocator, 0 from the roulette.</param>
 /// <param name="Kind">The fifth — 1 from the allocator, 2 from the roulette.</param>
 /// <param name="ObjectRef">The sixth — the shot's pool object, or the player's.</param>
-/// <param name="ExtraA">The seventh — 0 at every C6 site.</param>
-/// <param name="ExtraB">The eighth — 0 at every C6 site.</param>
+/// <param name="ExtraA">The seventh — 0 at every player-side site.</param>
+/// <param name="ExtraB">The eighth — 0 at every player-side site.</param>
 public readonly record struct TrailSpawnRequest(
     ushort Selector,
     ushort Flags,
@@ -523,12 +519,12 @@ public interface IPlayerCombatEvents
     /// </summary>
     /// <param name="objectRef">The RENDER-LIST NODE's DGROUP near offset.</param>
     /// <returns>
-    /// The projected pair, in the machine's own out-pointer order: <c>Y</c> is the word written
-    /// through <c>[bp+6]</c> (the FIRST out-pointer, the one the lock-on's tail sends to
-    /// <c>[0xF1B2]</c>) and <c>X</c> the word written through <c>[bp+4]</c> (<c>[0xF1B4]</c>).
+    /// The projected pair, in the machine's own out-pointer order: <c>ScreenX</c> is the word
+    /// written through <c>[bp+6]</c> (the FIRST out-pointer, the one the lock-on's tail sends to
+    /// <c>[0xF1B2]</c>) and <c>ScreenY</c> the word written through <c>[bp+4]</c> (<c>[0xF1B4]</c>).
     /// </returns>
     /// <remarks>
-    /// Two corrections to the record, both byte-derived:
+    /// Two points, both byte-derived:
     /// <list type="number">
     ///   <item><description>
     ///     The argument is a RENDER-LIST NODE, not a pool object: <c>engagement_object_frustum_qualify</c>
@@ -540,9 +536,7 @@ public interface IPlayerCombatEvents
     ///     extension.
     ///   </description></item>
     ///   <item><description>
-    ///     The pair is <c>(screen X, screen Y)</c> in that order.  The tuple's components were RENAMED
-    ///     to <c>(ScreenX, ScreenY)</c> by C10 — the order and every comparison are
-    ///     unchanged, only the inherited misnomer is gone.  Chain: the projector pushes
+    ///     The pair is <c>(screen X, screen Y)</c> in that order.  Chain: the projector pushes
     ///     <c>(&amp;vec, [bp+6], [bp+4])</c> @<c>image@0x03714..0x0371B</c> into
     ///     <c>gfx_perspective_project_trampoline</c> whose slots are
     ///     <c>([bp+6]=*out_y, [bp+8]=*out_x, [bp+0xA]=slot)</c>, which forwards to
@@ -550,9 +544,8 @@ public interface IPlayerCombatEvents
     ///     Independent confirmation: <c>engagement_object_frustum_qualify</c> compares the word from
     ///     <c>[bp+6]</c> against <c>g_gfx_clip_x_min [0xE628]</c>/<c>[0xE62A]</c> and the word from
     ///     <c>[bp+4]</c> against <c>[0xE62C]</c>/<c>[0xE62E]</c> (<c>image@0x03151..0x0316D</c>).
-    ///     The port's ordering is unchanged and remains behaviourally correct — the selectors compare
-    ///     this member's <c>Y</c> FIRST, which is the machine's primary key (screen X) — only the
-    ///     NAMES are inherited from the <c>g_target_screen_y [0xF1B2]</c> misnomer.
+    ///     The selectors compare the first component first, which is the machine's primary key
+    ///     (screen X).
     ///   </description></item>
     /// </list>
     /// </remarks>
@@ -601,14 +594,13 @@ public interface IPlayerCombatEvents
     /// <para>
     /// Its ONE combat reader is the lock-on's RE-ADOPT arm (<c>test byte es:[bx+2],8 / jne</c>
     /// @<c>image@0x03070</c>), which runs from inside that same render call — AFTER the flag has been
-    /// refreshed.  A port seeded at CS8 holds the PREVIOUS frame's value, which is what made
-    /// <c>session_20260830_130115_det</c> step 63,168 a declared residual for C9 (the object
-    /// <c>0x4CAE</c> read <c>0x6F01</c> at CS8 and <c>0x6F09</c> at CS9 — it had gained a node).  With
-    /// the render-slot block on the stage record (trace format v1.6 ask G1) the port can answer the
-    /// question instead of declaring it.
+    /// refreshed.  A port seeded at CS8 holds the PREVIOUS frame's value (an object can read
+    /// <c>0x6F01</c> at CS8 and <c>0x6F09</c> at CS9 because it gained a node).  With the
+    /// render-slot block on the stage record (trace format v1.6) the port can answer the question
+    /// itself.
     /// </para>
     /// <para>
-    /// MEASURED over the six C6 pool windows: <b>130,856 of 130,856</b> node objects carry bit 3 at CS9,
+    /// Over the six reference pool windows <b>130,856 of 130,856</b> node objects carry bit 3 at CS9,
     /// and 129,127 of them already carried it at CS8 — so the flag is exactly "this object was drawn this
     /// frame".  The port does NOT write the arena byte: the same render pass also moves bit 7 on 75,429
     /// of those objects and bit 6 on 21, and the port has no way to know those, so it answers the
@@ -661,11 +653,10 @@ public interface IPlayerCombatEvents
     ushort ScorerLineOfSightQuery(CombatPosition fromPosition, ushort toPositionRef, ushort shooter);
 
     // `angle_3d_orientation_combine @image@0x1C122`, the fourth case of
-    // `target_angle_wrap_and_combine @image@0x07E96`, WAS a seam here. *(REMOVED by C8 — the
-    // routine and its `angle_mat3_pair_build @image@0x1BFA4` helper are ported at `Sim/Geometry/`,
-    // so `TargetSelectionCluster.WeaponAimAngles` computes all four cases itself and there is
-    // nothing left to ask an outside actor for.  The driver's 1,097-byte attribution went with it;
-    // `PlayerCombatCensus.GuidanceMatrixCases` still counts how often the case fires.
+    // `target_angle_wrap_and_combine @image@0x07E96`, is not a seam: it and its
+    // `angle_mat3_pair_build @image@0x1BFA4` helper are ported at `Sim/Geometry/`, so
+    // `TargetSelectionCluster.WeaponAimAngles` computes all four cases itself;
+    // `PlayerCombatCensus.GuidanceMatrixCases` counts how often the case fires.
 
     /// <summary>
     /// <c>shot_trajectory_proximity_accum @image@0x08510</c> — the proximity-fuze accumulator the
@@ -710,7 +701,7 @@ public interface IPlayerCombatEvents
 
     /// <summary>
     /// <c>show_cockpit_text_string @image@0x0CC5B</c> — one cockpit message, given as the far
-    /// pointer's OFFSET half (the segment is always <c>0x453D</c> at every C6 site).
+    /// pointer's OFFSET half (the segment is always <c>0x453D</c> at every player-side site).
     /// </summary>
     /// <param name="stringOffset">The pushed offset.</param>
     void ShowCockpitText(ushort stringOffset);
@@ -759,7 +750,7 @@ public interface IPlayerCombatEvents
     void AdvanceBlinkTimer(short threshold);
 
     /// <summary>
-    /// <c>scene_setup_or_camera_reset @image@0x22643</c> — C5's door, reached from the sustain tick
+    /// <c>scene_setup_or_camera_reset @image@0x22643</c> — the lifecycle's door, reached from the sustain tick
     /// with <c>AL</c> = 0, 1 or 2 (<c>image@0x0FE24</c>, <c>image@0x0FEEA</c>, <c>image@0x0FE4C</c>).
     /// </summary>
     /// <param name="mode">The original's <c>AL</c>.</param>
@@ -772,7 +763,7 @@ public interface IPlayerCombatEvents
 
     /// <summary>
     /// <c>engagement_slot_fsm_advance @image@0x04F64</c> with <c>AL = 7</c> — the slot allocator's
-    /// tail (<c>image@0x0261B</c>), which an earlier pass measured as door <c>0x0261B</c> ×2.
+    /// tail (<c>image@0x0261B</c>).
     /// </summary>
     /// <param name="blockRef">The original's <c>BX</c> — the target's engagement block.</param>
     void VmAdvanceMode7(ushort blockRef);
@@ -913,7 +904,7 @@ public class CountingPlayerCombatEvents : IPlayerCombatEvents
     public void CombatEventNotify(byte code) => CombatEvents.Add(code);
 
     /// <inheritdoc/>
-    public void ScheduleWeaponTimer(short frames) => WeaponTimers.Add(frames);
+    public virtual void ScheduleWeaponTimer(short frames) => WeaponTimers.Add(frames);
 
     /// <inheritdoc/>
     public void EnqueueDamageIndicator() => DamageIndicators++;
@@ -931,7 +922,7 @@ public class CountingPlayerCombatEvents : IPlayerCombatEvents
     public void SceneReset(byte mode) => SceneResets.Add(mode);
 
     /// <inheritdoc/>
-    public void ArmDestroyedFlagDeadline() => DestroyedFlagArms++;
+    public virtual void ArmDestroyedFlagDeadline() => DestroyedFlagArms++;
 
     /// <inheritdoc/>
     public void VmAdvanceMode7(ushort blockRef) => VmMode7.Add(blockRef);
@@ -955,7 +946,7 @@ public sealed class PlayerCombatContext
     /// <summary>The Sim LFSR — every draw advances <c>[0x07A8]</c> inside <see cref="Registers"/>.</summary>
     public required ICombatRandom Random { get; init; }
 
-    /// <summary>The K9 flight-kernel damage channel.</summary>
+    /// <summary>The flight-kernel damage channel.</summary>
     public required IAircraftDamageChannel Damage { get; init; }
 
     /// <summary>The out-of-subsystem callees.</summary>
@@ -980,7 +971,7 @@ public sealed class PlayerCombatCensus
     /// <summary>Windows that reached <c>weapon_fire_check_and_spawn</c>.</summary>
     public int SchedulerFires { get; internal set; }
 
-    /// <summary>Windows the <c>[0xC31C]</c> in-flight key gate suppressed (K10's shipped-bug path).</summary>
+    /// <summary>Windows the <c>[0xC31C]</c> in-flight key gate suppressed (the shipped key-gate bug's path).</summary>
     public int SchedulerKeyGateBlocked { get; internal set; }
 
     /// <summary>Windows the air-to-ground once-per-window gate suppressed.</summary>

@@ -11,13 +11,12 @@ namespace CYAC.Port.Core.Sim.Combat.Effects;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Batch 7 H16 seam 2 (H14 O8 / H15 queue).  Until this landed,
-/// <c>PortedPlayerCombatEvents.SpawnCountermeasureCloud</c> returned 0 for everyone, so
-/// <c>Countermeasures.Deploy</c> took its pool-full arm (<c>image@0x0AF9F</c>): no cloud, no stock
-/// decrement, no decoy window — the cockpit's counters sat at 15/15 for ever.
+/// <c>PortedPlayerCombatEvents.SpawnCountermeasureCloud</c> lights its cloud through this pool.  When
+/// no slot is free it returns 0 and <c>Countermeasures.Deploy</c> takes its pool-full arm
+/// (<c>image@0x0AF9F</c>): no cloud, no stock decrement, no decoy window.
 /// </para>
 /// <para>
-/// The slot layout is KNOWN_FIELDS["s_countermeasure_slot"]</c>, byte-proven from this spawner's own
+/// The slot layout is <c>s_countermeasure_slot</c>, taken from this spawner's own
 /// stores: <c>+0x00</c> type tag (1 chaff, 2 flare), <c>+0x02</c> the pool object's near pointer,
 /// <c>+0x04</c> <c>vel_x_i32</c>, <c>+0x08</c> <c>vel_alt_i32</c>, <c>+0x0C</c> <c>vel_y_i32</c>,
 /// <c>+0x10</c> the raw spawn frame time, <c>+0x14</c> spawn + <c>0x500</c> (the despawn deadline)
@@ -271,7 +270,7 @@ public static class CountermeasurePool
 /// </summary>
 /// <remarks>
 /// <para>
-/// WHY IT IS NOT IN THE REGISTER FILE (a real defect found by running it): the declared combat-register
+/// WHY IT IS NOT IN THE REGISTER FILE: the declared combat-register
 /// window <c>countermeasure_table</c> is <c>0xB7BE</c> + <b>114</b> bytes, i.e. <c>0xB7BE..0xB82F</c> —
 /// but the table is FIVE slots of <c>0x1C</c> descending from <c>0xB82E</c> (<c>mov si,0xb82e</c>
 /// @<c>image@0x0AB89</c>, <c>sub si,0x1c</c> @<c>image@0x0AB9E</c>, <c>cmp si,0xb7be / jae</c>
@@ -281,9 +280,9 @@ public static class CountermeasurePool
 /// </para>
 /// <para>
 /// The window's LENGTH is wire format — <c>CombatRegistersCodec.LayoutMatchesDeclaration</c> checks it
-/// against the header of every recorded <c>.ctr</c> trace, so widening it would invalidate the recorded
-/// verification corpus.  The honest move is to keep the bytes here, addressed by their real DGROUP
-/// offsets, and report the 26-byte shortfall.  Nothing verified reads them: the window is declared
+/// against the header of every recorded <c>.ctr</c> trace, so widening it would invalidate the
+/// existing recordings.  The bytes are kept here instead, addressed by their real DGROUP offsets
+/// (the window is 26 bytes short).  Nothing verified reads them: the window is declared
 /// with <c>0 fn(s)</c> and no ported kernel body touches the table.
 /// </para>
 /// </remarks>

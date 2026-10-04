@@ -31,15 +31,14 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// </description></item>
 /// <item><description>
 /// <c>[0xC31C]!= 0</c> (<c>cmp byte ptr [0xc31c],0 / je 0x357a</c> @<c>image@0x0355D</c>) — the
-/// DERIVED IN-FLIGHT KEY GATE.  K10 §4 proved it is recomputed every frame as
+/// DERIVED IN-FLIGHT KEY GATE.  It is recomputed every frame as
 /// <c>[0xC31C] = ([0xEE58]==0 &amp;&amp; [0xC32F]==0 &amp;&amp; [0xC316]&lt;2)</c>
 /// (<c>image@0x00DE2..0x00DFE</c>), and that <c>[0xEE58] g_object_destroyed_flag</c> is SET-ONLY
 /// during a sortie (five writers write 1; only mission setup writes 0).  <b>So this is not only
-/// a key gate: the very same latch disables the player's WEAPONS.</b>  An earlier pass measured
-/// <c>[0xEE58] == 0</c> on all 99,066 recorded records, so the path is real but
-/// never reached by any recording — see <c>Sim/Flight/CockpitKeys</c> for the key half and
-/// <see cref="PlayerCombatCensus.SchedulerKeyGateBlocked"/> for the tripwire that fires when a
-/// recording finally reaches it.
+/// a key gate: the very same latch disables the player's WEAPONS.</b>  <c>[0xEE58]</c> is 0 on all
+/// 99,066 reference records, so the path is real but never reached by any recording — see
+/// <c>Sim/Flight/CockpitKeys</c> for the key half and
+/// <see cref="PlayerCombatCensus.SchedulerKeyGateBlocked"/> for the counter.
 /// </description></item>
 /// <item><description>
 /// the AIR-TO-GROUND once-per-window gate: only when the selected class has
@@ -66,12 +65,11 @@ public static class WeaponFireScheduler
 
     /// <summary>
     /// The class flag that marks a GUIDED weapon (a missile) — <c>test byte ptr [bx+0x24],0x10</c>, the
-    /// same bit as <see cref="Model.Combat.WeaponClassFlags.Guided"/> and&#8217;s <c>s_weapon_class_record
+    /// same bit as <see cref="Model.Combat.WeaponClassFlags.Guided"/> and <c>s_weapon_class_record
     /// +0x24</c> bit 4 "missile".
     /// </summary>
     /// <remarks>
-    /// Renamed for one name across the three sites.  "Air-to-ground" is
-    /// refuted by the shipped table: the two F-4 records that carry the bit are the AIM-7 and the AIM-9,
+    /// It is not an "air-to-ground" flag: in the shipped table the two F-4 records that carry the bit are the AIM-7 and the AIM-9,
     /// both air-to-<em>air</em> missiles, and its readers are launch-sound (tone <c>0x17</c>,
     /// <c>image@0x29A7C</c>), lock/sight-line (<c>image@0x0349A</c>) and message selection
     /// (<c>image@0x0FA30</c>) — none of them ground-specific.
@@ -97,10 +95,10 @@ public static class WeaponFireScheduler
     /// the gate is set — calls <see cref="Step"/>.
     /// </para>
     /// <para>
-    /// <b>K10's formula, byte-confirmed here.</b> <c>image@0x00DE2..0x00E02</c> is exactly
+    /// <b>The gate formula.</b> <c>image@0x00DE2..0x00E02</c> is exactly
     /// <c>[0xC31C] = ([0xEE58] == 0 &amp;&amp; [0xC32F] == 0 &amp;&amp; [0xC316] &lt; 2)? 1: 0</c>
     /// (the last compare is <c>jae</c>, i.e. UNSIGNED), and <c>image@0x00E08</c> then gates the
-    /// scheduler on it.  So the latch an earlier pass found gating the in-flight KEYS gates the TRIGGER through
+    /// scheduler on it.  So the latch that gates the in-flight KEYS gates the TRIGGER through
     /// the same byte, in the same frame, three instructions later — one shipped bug, two symptoms.
     /// </para>
     /// </remarks>
@@ -200,7 +198,7 @@ public static class WeaponFireScheduler
 
             if (registers.Byte(PlayerCombatOffsets.InFlightKeyGate) == 0)
             {
-                // image@0x0355D — the K10 key gate also gates the trigger.
+                // image@0x0355D — the in-flight key gate also gates the trigger.
                 context.Census.SchedulerKeyGateBlocked++;
             }
             else
@@ -233,7 +231,7 @@ public static class WeaponFireScheduler
     }
 
     /// <summary>
-    /// <c>weapon_fire_check_and_spawn @image@0x03432</c> — P9 in the trace.  One PLAYER shot:
+    /// <c>weapon_fire_check_and_spawn @image@0x03432</c> — one PLAYER shot:
     /// the ammo gates, the muzzle position, the air-to-ground sight line, the slot allocation, the
     /// ammo decrement and the fire tone.
     /// </summary>
@@ -272,7 +270,7 @@ public static class WeaponFireScheduler
         }
 
         // image@0x0346E..0x0348B — fill the twelve-byte muzzle-position block.
-        //   AL = g_weapon_fire_toggle (sign-extended by CBW; Capstone prints CBW as `cwde`),
+        //   AL = g_weapon_fire_toggle (sign-extended by CBW),
         //   AX = &g_weapon_slot_body_offset_table[slot * 3],
         //   BX = the player object, DX = the weapon class.
         sbyte fireToggle = unchecked((sbyte)registers.Byte(PlayerCombatOffsets.WeaponFireToggle));
@@ -301,7 +299,7 @@ public static class WeaponFireScheduler
         }
 
         // image@0x034B2..0x034D7 — the six pushed words, in push order. [0xEF1E] is the PLAYER'S
-        // ENGAGEMENT BLOCK (a scanner misnomer), and its +0x25/+0x27 pair is the i32 launcher SPEED
+        // ENGAGEMENT BLOCK, and its +0x25/+0x27 pair is the i32 launcher SPEED
         // the allocator maxes against the class's own.
         ushort blockRef = registers.Word(PlayerCombatOffsets.PlayerEngagementBlock);
         EngagementBlockView block = new EngagementBlockView(context.Arena, blockRef);
@@ -349,7 +347,7 @@ public static class WeaponFireScheduler
     /// <remarks>
     /// The bytes are <c>or ax,ax / jne 0x33f5</c> (<c>image@0x033EC</c>), i.e. a FOUND slot makes
     /// the routine return 0.  The gate means "do not release at something that is already wreckage"
-    /// — C5's <c>ObjectSlotPool</c> owns the three <c>s_object_slot</c> records the lookup walks.
+    /// — <c>ObjectSlotPool</c> owns the three <c>s_object_slot</c> records the lookup walks.
     /// </remarks>
     public static bool SightLineCheck(PlayerCombatContext context)
     {
@@ -371,7 +369,7 @@ public static class WeaponFireScheduler
         }
 
         // image@0x033D5..0x033E0 — |player altitude| must be inside the release envelope.  The `99`
-        // is CWD (Capstone prints it as `cdq`), so this is a 16-bit abs.
+        // opcode is CWD, so this is a 16-bit abs.
         short altitude = unchecked((short)registers.Word(PlayerCombatOffsets.PlayerAltitudeWord));
         int absolute = altitude < 0 ? -altitude : altitude;
         if (absolute > SightLineAltitudeLimit)
@@ -380,7 +378,7 @@ public static class WeaponFireScheduler
         }
 
         // image@0x033E2..0x033EE — a target already in the destruction pool blocks the release.
-        // C5's ObjectSlotPool owns slot_find_by_ext_ptr_a @image@0x2C380; it walks a window this
+        // ObjectSlotPool owns slot_find_by_ext_ptr_a @image@0x2C380; it walks a window this
         // context already carries, so it is CALLED, not seamed.
         return Lifecycle.ObjectSlotPool.FindByExtPointerA(registers, target) == 0;
     }

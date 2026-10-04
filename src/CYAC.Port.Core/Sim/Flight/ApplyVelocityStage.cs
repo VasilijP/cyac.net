@@ -52,8 +52,8 @@ public readonly record struct ApplyVelocityResult(
 /// [0xF1C0]</c> and (on the wind arm) <c>g_wind_drift_accumulator [0x3606]</c>.
 /// </para>
 /// <para>
-/// <b>Master <c>+0x60</c>/<c>+0x70</c>/<c>+0x80</c> are ROLL / PITCH / HEADING, not X / Y / Z.</b> and
-/// B4's <see cref="Aircraft.AttitudeRoll"/> name them positions; the bytes say attitude, in 1/256 degree:
+/// <b>Master <c>+0x60</c>/<c>+0x70</c>/<c>+0x80</c> are ROLL / PITCH / HEADING, not X / Y / Z.</b>  The port's
+/// <see cref="Aircraft.AttitudeRoll"/> family names them positions; the bytes say attitude, in 1/256 degree:
 /// </para>
 /// <list type="bullet">
 ///   <item>phase 8 writes <c>(+0x60 + 0x10) &gt;&gt; 5</c>, <c>(+0x70 + 0x10) &gt;&gt; 5</c> and
@@ -65,11 +65,10 @@ public readonly record struct ApplyVelocityResult(
 ///   <item>phase 5's <c>+= 0xB400</c> on <c>+0x60</c> and <c>+0x80</c> is exactly 180° in those
 ///     units, and it happens together with negating <c>+0x70</c>: an inversion, not a translation;</item>
 ///   <item>the world POSITION is integrated in phase 9b, into the world object
-///     (<c>image@0x2BFED..0x2C019</c>) — K0 finding F1.</item>
+///     (<c>image@0x2BFED..0x2C019</c>).</item>
 /// </list>
 /// <para>
-/// Renaming <see cref="Aircraft.AttitudeRoll"/> is outside this file's scope, so the stage
-/// reads them through the three named helpers below and the finding is reported.
+/// The stage reads them through the three named helpers below.
 /// </para>
 /// <para>
 /// Source of truth: the bytes at <c>image@0x2BD26..0x2C07B</c>.
@@ -113,7 +112,7 @@ public static class ApplyVelocityStage
     /// <summary>Runs the stage.</summary>
     /// <param name="aircraft">The aircraft (the master struct).</param>
     /// <param name="player">
-    /// The player's world object — master <c>+0x11A</c> (K0 finding F1).  Phases 8, 9b, 10 and 12
+    /// The player's world object — master <c>+0x11A</c>.  Phases 8, 9b, 10 and 12
     /// write it.
     /// </param>
     /// <param name="inputs">
@@ -123,8 +122,7 @@ public static class ApplyVelocityStage
     /// </param>
     /// <param name="dt">
     /// <c>g_scene_frame_dt_scaled [0xF11C]</c>.  Take it from the frame, never a constant: it is 1
-    /// on the first flight frame and 5 normally, and time compression makes it 10 or 20
-    /// (K0 finding F2).
+    /// on the first flight frame and 5 normally, and time compression makes it 10 or 20.
     /// </param>
     public static ApplyVelocityResult Run(
         Aircraft aircraft,
@@ -219,8 +217,8 @@ public static class ApplyVelocityStage
             AttitudeAngle(PitchAccumulator(aircraft)),
             HeadingAngle(aircraft));
 
-        // ── PHASE 9b — integrate the world position (image@0x2BFE4..0x2C01C) ───────────────────── Y
-        // is SUBTRACTED where X and Z are added (`sub`/`sbb` @image@0x2C003), which is what makes the
+        // ── PHASE 9b — integrate the world position (image@0x2BFE4..0x2C01C) ───────────────────────
+        // Y is SUBTRACTED where X and Z are added (`sub`/`sbb` @image@0x2C003), which is what makes the
         // object's Y grow downward relative to the projection's sign convention.
         player.X = unchecked(player.X + VelocityScaleByDt(projection.WorldX, dt));
         player.Y = unchecked(player.Y - VelocityScaleByDt(projection.WorldY, dt));
@@ -298,8 +296,8 @@ public static class ApplyVelocityStage
         {
             // The compare is on the MAGNITUDE's low word, not the delta's: the sign-absorb wrote the
             // negated value back into DX:AX (image@0x2BA54..0x2BA5C) and `cmp ax,0x8000` reads AX as
-            // it stands then.  Testing the original delta here makes every negative rate smaller
-            // than 0x8000 take the slow fork — measured as 28,030 mismatches before the fix.
+            // it stands then.  Testing the original delta here would send every negative rate smaller
+            // than 0x8000 down the slow fork.
             slow = unchecked((ushort)magnitude) >= 0x8000;
         }
 

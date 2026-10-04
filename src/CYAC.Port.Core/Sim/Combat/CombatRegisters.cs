@@ -127,12 +127,12 @@ public sealed class CombatRegisters
     /// Turns on WRITE TRACKING — the exact analogue of <see cref="PoolArena.TrackWrites"/>, and for
     /// the same reason: a verification has to separate the bytes the ported piece wrote from the
     /// bytes an oracle-fed seam's callee wrote, and the register file is shared between them.
-    /// (C2 addition; off by default and costing nothing when off.)
+    /// Off by default and costing nothing when off.
     /// </summary>
     public void TrackWrites() => _written ??= new bool[_bytes.Length];
 
     /// <summary>
-    /// Clears the write set without turning tracking off — C7's addition, so the assembled driver's
+    /// Clears the write set without turning tracking off, so the assembled driver's
     /// verification can separate the write set of ONE stage (CS<i>k</i> → CS<i>k</i>+1) from the
     /// frame's.  A no-op when tracking is off.
     /// </summary>
@@ -195,7 +195,7 @@ public sealed class CombatRegisters
 
     /// <summary>
     /// Suspends write tracking until the returned handle is disposed, then restores the write set —
-    /// so a seam's installed bytes do not join the port's own write set.  (C2 addition.)
+    /// so a seam's installed bytes do not join the port's own write set.
     /// </summary>
     /// <returns>A handle that restores the write set.</returns>
     public IDisposable SuspendWriteTracking() => new WriteTrackingScope(this);
@@ -252,7 +252,7 @@ public sealed class CombatRegisters
     /// <param name="value">The value.</param>
     public void SetByte(int dgroupOffset, byte value) => Span(dgroupOffset, 1)[0] = value;
 
-    // ---- the named registers the C1 deliverables touch -----------------------------------------
+    // ---- the named registers the expiry loop touches ------------------------------------------
 
     /// <summary>
     /// <c>g_prng_state_lo [0x07A8]</c> — the Sim LFSR16 word.  Every combat draw advances it, and a
@@ -296,7 +296,7 @@ public sealed class CombatRegisters
     public byte KillFiredFlag { get => Byte(0xEDE5); set => SetByte(0xEDE5, value); }
 
     /// <summary>
-    /// <c>g_engagement_node_pass_enabled (ex-g_scene_byte_flag_EDE1) [0xEDE1]</c> — when it is 0 the expiry loop SKIPS the per-node FSM
+    /// <c>g_engagement_node_pass_enabled [0xEDE1]</c> — when it is 0 the expiry loop SKIPS the per-node FSM
     /// (<c>cmp byte ptr [0xede1],0 / je</c> @<c>image@0x073DE</c>) but still restores and re-inserts.
     /// </summary>
     public byte NodePassEnabled { get => Byte(0xEDE1); set => SetByte(0xEDE1, value); }
@@ -306,10 +306,10 @@ public sealed class CombatRegisters
     /// </summary>
     public ushort SpawnActiveCount { get => Word(0xED20); set => SetWord(0xED20, value); }
 
-    /// <summary><c>g_engagements_targeting_player (ex-g_scene_word_F122) [0xF122]</c> — decremented on a target departure.</summary>
+    /// <summary><c>g_engagements_targeting_player [0xF122]</c> — decremented on a target departure.</summary>
     public ushort SceneWordF122 { get => Word(0xF122); set => SetWord(0xF122, value); }
 
-    /// <summary><c>g_engagements_locked_on_player (ex-g_scene_word_F128) [0xF128]</c>, i16 — decremented on a target departure.</summary>
+    /// <summary><c>g_engagements_locked_on_player [0xF128]</c>, i16 — decremented on a target departure.</summary>
     public short SceneWordF128 { get => (short)Word(0xF128); set => SetWord(0xF128, (ushort)value); }
 
     /// <summary>

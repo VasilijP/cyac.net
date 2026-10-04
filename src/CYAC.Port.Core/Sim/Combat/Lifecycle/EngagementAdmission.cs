@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// <remarks>
 /// <para>
 /// FAR, <c>retf</c>, no arguments — all of its state travels in DGROUP.  It runs once per frame at
-/// <c>image@0x0109A</c> (the trace's CS7 → CS8 boundary and probe P18) and has FOUR phases:
+/// <c>image@0x0109A</c> (the trace's CS7 → CS8 boundary) and has FOUR phases:
 /// </para>
 /// <list type="number">
 /// <item><description><b>the timer gate</b> — return unless
@@ -25,21 +25,20 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// restore → deadline 0 → <c>engagement_list_sort_insert</c>.</description></item>
 /// </list>
 /// <para>
-/// <b>MEASURED: phase 4 is NEVER REACHED BY ANY RECORDING.</b> Over all six reference recordings (87,884
-/// frames of the <c>.full.census.txt</c> sidecars) the CS7→CS8 transition moves the pool arena on
+/// <b>Phase 4 is never reached by a reference recording.</b> Over all six reference recordings
+/// (87,884 frames) the CS7→CS8 transition moves the pool arena on
 /// ZERO frames and never touches <c>[0xEDAA]</c>, <c>[0xED61]</c> or <c>[0xED76]</c>: the gate opens
 /// 66 times and the commit never runs.  The arm is therefore unit-tested from the bytes and carries
 /// a hard tripwire (<see cref="LifecycleCensus.AdmissionCommits"/>).
 /// </para>
 /// <para>
-/// <b>the one sanctioned deviation</b> (<see cref="EngagementLifecycleContext.AdmitterColdStart"/>,
+/// <b>The one deviation</b> (<see cref="EngagementLifecycleContext.AdmitterColdStart"/>,
 /// quirk <c>ai-admitter-cold-start</c>): the capacity gate's <c>[0xF0CE]</c> conjunct may be treated
-/// as satisfied from the mission's first frame, which is why phase 4 is no longer never reached by any recording in
-/// play.  Off (the default, and under <c>--replay</c>) this file is the original's law byte for
+/// as satisfied from the mission's first frame, which is how phase 4 is reached in play.  Off (the default, and under <c>--replay</c>) this file is the original's law byte for
 /// byte.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes, read against.
+/// Source of truth: the original's bytes.
 /// </para>
 /// </remarks>
 public static class EngagementAdmission
@@ -104,10 +103,10 @@ public static class EngagementAdmission
             LatchPlayerPosition(context);                                       // image@0x0BBDF..0x0BBFB
         }
 
-        // ── phase 3: the capacity gate ───────────────────────────────────────────────────────── the
-        // COLD START (EngagementLifecycleContext.AdmitterColdStart): while [0xF0CE] is still 0 the
+        // ── phase 3: the capacity gate ─────────────────────────────────────────────────────────
+        // The COLD START (EngagementLifecycleContext.AdmitterColdStart): while [0xF0CE] is still 0 the
         // original refuses here, so a sortie nobody has yet acquired the player in never re-commits
-        // anybody (Q2 door 2).  With the option on the gate is treated as open from frame 0; [0xF0CE]
+        // anybody.  With the option on the gate is treated as open from frame 0; [0xF0CE]
         // itself is left exactly as the original's writers leave it.
         bool everEngaged = r.Byte(LifecycleOffsets.PlayerEverEngaged) != 0;     // image@0x0BC23
         bool coldStart = !everEngaged && context.AdmitterColdStart;
@@ -125,7 +124,7 @@ public static class EngagementAdmission
         }
 
         // The twelve-byte reference position: the LIVE player triple when this pass found an
-        // engagement aimed at him, otherwise the LATCH from whenever one last was. on a cold-start
+        // engagement aimed at him, otherwise the LATCH from whenever one last was.  On a cold-start
         // pass the latch [0xF0D8..0xF0E3] has never been written this mission
         // (scene_or_mission_state_reset does not clear it, image@0x0C49E..0x0C4DE), so the reference
         // is taken LIVE — the same twelve bytes image@0x0BC49 copies — rather than from a stale or
@@ -213,7 +212,7 @@ public static class EngagementAdmission
     /// the only value the original's law produces — means read the latch <c>[0xF0D8]</c>.
     /// </param>
     /// <remarks>
-    /// Battery-cold (see the type remarks).  The three arms are chosen as the original chooses them:
+    /// Never reached by a reference recording (see the type remarks).  The three arms are chosen as the original chooses them:
     /// <c>[0xED61] == 0</c> ⇒ <c>engagement_script_restart_mode8</c> (which itself sets phase 8);
     /// else <c>[0xF0D6]!= 0</c> ⇒ phase 4 with the player as the target; else the
     /// spawn-with-position path at a fixed altitude of <c>0x083400</c>.
@@ -380,8 +379,7 @@ public static class EngagementAdmission
     /// The object must not be the PLAYER (<c>cmp word ptr [0xc0], bx / je</c> @<c>image@0x23F9E</c>);
     /// the pool entry's flag word must satisfy <c>(flags &amp; 0x803) == 0x801</c> (bit0 ACTIVE set,
     /// bit1 the compact-record selector CLEAR, bit11 CARRIES-ENGAGEMENT set) and the class
-    /// prototype's <c>+0x0C</c> byte must have bit3 SET and bits 0-1 CLEAR (entry for <c>0x23F9C</c>,
-    /// Because bit1 must be clear the embedded block is pinned to <c>object + 0x18</c> on
+    /// prototype's <c>+0x0C</c> byte must have bit3 SET and bits 0-1 CLEAR.  Because bit1 must be clear the embedded block is pinned to <c>object + 0x18</c> on
     /// this path.
     /// </remarks>
     public static bool ObjectIsEngaged(EngagementLifecycleContext context, ushort objectRef)
@@ -391,10 +389,8 @@ public static class EngagementAdmission
         // The routine's FIRST test, which is easy to miss: `cmp word ptr [0xc0], bx
         // / je` @image@0x23F9E returns 0 for the PLAYER's own object. Every one of the three
         // callers is a sweep over the render/engagement list that must not pick the player up (he
-        // gets his own shadow from [0x00C4] and his own engagement from [0xEF1E]); the recordings
-        // never exercised the difference because the player's flag word fails the 0x803 mask on the
-        // recorded frames, so this is a shipped byte the port owed rather than a behaviour change
-        // on the ported path — proved by re-running both host replays.
+        // gets his own shadow from [0x00C4] and his own engagement from [0xEF1E]).  On the recorded frames
+        // the player's flag word already fails the 0x803 mask, so the test changes nothing there.
         if (objectRef == context.Registers.PlayerObjectRef)                     // image@0x23F9E
         {
             return false;

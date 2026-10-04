@@ -6,7 +6,7 @@ namespace CYAC.Port.Core.Data;
 // defines (the original `s_mesh_registry_slot`).  Written by cyac-transform's `exe-tables` family,
 // read by CYAC.Port.Core.Model.World.ClassRegistry.Load.
 //
-// Law L1: this file describes the SHAPE.  The 23 records themselves are extracted from the image
+// This file describes the SHAPE.  The 23 records themselves are extracted from the image
 // into the data tree and never appear as literals in this source tree.
 
 /// <summary>A class record's render descriptor — the original 14-byte <c>s_class_render_desc</c>.</summary>

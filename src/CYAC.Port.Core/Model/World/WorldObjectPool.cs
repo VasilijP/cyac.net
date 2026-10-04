@@ -194,7 +194,7 @@ public sealed class WorldObjectPool
                 $"{obj.ArenaEntryBytes} B more requested (original: oom_error_abort_modal @image@0x23151).");
         }
 
-        // quirk registry: FIX-candidate — the ORIGINAL's *pending-sprite* table (a different table,
+        // Note: the ORIGINAL's *pending-sprite* table (a different table,
         // not this arena) has no LRU: on overflow it overwrites slot 0.  Deliberately NOT reproduced
         // here, and not this type's table.
 

@@ -100,9 +100,9 @@ public static class CraterPool
         ArgumentNullException.ThrowIfNull(registers);
         ArgumentNullException.ThrowIfNull(allocate);
 
-        // [0x4722]
-        // (g_gx_subsystem_init_status_5x06) lies outside every combat register window, and nothing
-        // in the ported surface reads it; the write is inert here.  Reported, not forced.
+        // image@0x2DB2B also resets the status word [0x4722] (g_gx_subsystem_init_status_5x06).
+        // It lies outside every combat register window and nothing in the ported surface reads
+        // it, so the write is not reproduced.
         int allocated = 0;
         foreach (int slot in Slots())
         {

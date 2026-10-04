@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Sim.Combat.Vm;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the implementation of C2's <see cref="IEngagementVm"/> seam.  Its four LCALL doors are
+/// This is the implementation of the projectile row's <see cref="IEngagementVm"/> seam.  Its four LCALL doors are
 /// <c>image@0x0261B</c> (<c>AL = 7</c>, the spawn/film allocator), <c>image@0x0A24F</c>
 /// (<c>AL = 0</c>, <c>wld_or_s_asset_parser</c> booting a freshly-parsed tag-0x89 script),
 /// <c>image@0x0BF14</c> (<c>AL = 4</c>) and <c>image@0x0C05C</c> (<c>AL = 5</c>, both the fire
@@ -34,7 +34,7 @@ public sealed class EngagementVmStep : IEngagementVm
     /// <summary>Creates the step over a context factory.</summary>
     /// <param name="contextFactory">
     /// Builds the VM context for a given register file and arena.  A factory rather than a fixed
-    /// context because C2's seam signature hands both in per call.
+    /// context because the seam signature hands both in per call.
     /// </param>
     public EngagementVmStep(Func<CombatRegisters, PoolArena, EngagementVmContext> contextFactory) =>
         _context = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
@@ -119,17 +119,16 @@ public enum EngagementVmStepOutcome
 }
 
 /// <summary>
-/// Binds an <see cref="EngagementVmContext"/> to C3b's <see cref="IEngagementScriptInterpreter"/>
+/// Binds an <see cref="EngagementVmContext"/> to the per-node FSM's <see cref="IEngagementScriptInterpreter"/>
 /// signature, which carries only the register file, the arena and the mode.
 /// </summary>
 /// <remarks>
-/// <b>The unification ruling: the two seams stay SEPARATE.</b> They model two
+/// <b>The two seams stay SEPARATE.</b> They model two
 /// different functions with two different ABIs — <see cref="IEngagementVm"/> is
 /// <c>engagement_slot_fsm_advance</c> (FAR, <c>BX</c> = a pool block, snapshot/restore around the
 /// call) and <see cref="IEngagementScriptInterpreter"/> is the interpreter itself (NEAR, no block
 /// argument, the caller having already filled the scratch).  Merging them would force one of the two
-/// callers to fabricate the other's argument.  This adapter is the bridge instead, and it changes no
-/// verified number: C1's and C3b's runs keep calling exactly the seam they always called.
+/// callers to fabricate the other's argument.  This adapter is the bridge instead.
 /// </remarks>
 /// <param name="context">The bound context.</param>
 public sealed class EngagementVmAdapter(EngagementVmContext context) : IEngagementScriptInterpreter

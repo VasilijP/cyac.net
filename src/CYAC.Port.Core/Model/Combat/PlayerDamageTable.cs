@@ -11,9 +11,8 @@ namespace CYAC.Port.Core.Model.Combat;
 /// INT-only.  Shape and constants only — the roulette itself is not modelled here.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes of <c>weapon_fire_combat_loop @0x0F748</c>. <c>engagement_state_init
-/// @0x0F6BC</c> points <c>g_damage_effect_weight_table_ptr [0xBD0E]</c> (renamed, port build U3; was
-/// <c>g_weapon_slot_table_ptr</c>) at the active aircraft's table, taken from the six-entry pointer array
+/// From <c>weapon_fire_combat_loop @0x0F748</c>: <c>engagement_state_init
+/// @0x0F6BC</c> points <c>g_damage_effect_weight_table_ptr [0xBD0E]</c> at the active aircraft's table, taken from the six-entry pointer array
 /// <c>[0x4596]</c> (<c>image@0x0F6C6</c>).  The walk at <c>image@0x0F811..0x0F821</c> reads a <b>byte</b> weight but
 /// advances the cursor by <b>two</b>, accumulating until it passes <c>rand(100)</c>; the fallback scan at
 /// <c>image@0x0F861..0x0F873</c> wraps at <c>base + 0x32</c>, which pins the table at 25 stride-2 entries.  The

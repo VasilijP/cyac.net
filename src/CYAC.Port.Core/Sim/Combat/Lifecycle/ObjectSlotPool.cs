@@ -11,15 +11,14 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// ext-pool objects and stores their near pointers at <c>+0x04</c> / <c>+0x06</c> / <c>+0x08</c>.
 /// </para>
 /// <para>
-/// MEASURED (over the six shipped reference windows — 99,066 stage records): the nine ext
+/// Over the six reference windows (99,066 stage records) the nine ext
 /// pointers are IDENTICAL on every recording and never change — slot 0 <c>{0x05C4, 0x05E1,
 /// 0x05F9}</c>, slot 1 <c>{0x0577, 0x0594, 0x05AC}</c>, slot 2 <c>{0x052A, 0x0547, 0x055F}</c> — so
 /// the pool has FIXED IDENTITY for a mission and only its flags, animation words and frame stamps
 /// move.  Only slot 2 is ever activated on the recordings; slots 0 and 1 are cold on all six recordings.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes, read against KNOWN_GLOBAL_TYPES[0xBB4C]
-/// = 'u8[207]'</c> and /.
+/// Source of truth: the original's bytes.
 /// </para>
 /// </remarks>
 public static class ObjectSlotPool
@@ -106,8 +105,8 @@ public static class ObjectSlotPool
     /// FAR, plain <c>retf</c>.  The <c>[0xEE58]</c> trip (<c>image@0x2C3C4</c>) is the flag behind
     /// the likely shipped cockpit-key gate bug on <c>[0xEE58]</c>:
     /// once set, nothing in the destruction path clears it.  It is accompanied by <c>[0xC390]:= 0</c>
-    /// (<c>image@0x2C3C9</c>).  MEASURED: <c>[0xEE58]</c> is 0 on all 99,066 stage records of the six
-    /// reference windows — the bug is not exercised by the recordings.
+    /// (<c>image@0x2C3C9</c>).  <c>[0xEE58]</c> is 0 on all 99,066 stage records of the six
+    /// reference windows — the recordings do not exercise the bug.
     /// </remarks>
     public static void Deactivate(
         EngagementLifecycleContext context, ushort slotAddress, byte deactivateExtObjects)
@@ -247,7 +246,7 @@ public static class ObjectSlotPool
                 throw new InvalidOperationException(
                     "slot_alloc_and_activate @image@0x2C4F6 evicted with no candidate: the original "
                         + "reads the UNINITIALISED local [bp-2] here (image@0x2C504).  The port "
-                        + "refuses to invent a value; see §4.");
+                        + "refuses to invent a value.");
             }
 
             slot = best;                                                        // image@0x2C52D

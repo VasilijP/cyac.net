@@ -49,8 +49,7 @@ public sealed class WorldGridOutputBlock
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Semantic reframe (report-only, re-derived here from the
-/// bytes):</b> despite the name this is NOT frustum-vs-object culling.  It clips the SEGMENT P1→P2
+/// <b>What it tests:</b> despite the name this is NOT frustum-vs-object culling.  It clips the SEGMENT P1→P2
 /// — the two world points the query staged into <c>[0xF160..0xF176]</c>, made object-relative —
 /// against the CANDIDATE'S OWN bounding box (its class record's <c>+0x30..+0x47</c> planes, widened
 /// by <c>±[0xF140/2]</c>), by Cohen–Sutherland.  It is a line-of-sight / shot-ray test.
@@ -70,7 +69,7 @@ public sealed class WorldGridOutputBlock
 ///   </item>
 /// </list>
 /// <para>
-/// <b>Two arms this port does NOT implement</b> (both are tripwired rather than guessed): the
+/// <b>Two arms this port does NOT implement</b> (both throw rather than guess): the
 /// <c>image@0x28DBF</c> D1 projection call (never observed) and the <c>image@0x28D80</c> bisect
 /// refinement through ENTRY1/ENTRY2 (0.036 % of 2.4 M recorded calls).
 /// </para>
@@ -280,9 +279,8 @@ public static class WorldObjectFrustumClip
             throw new WorldGridSeamException(
                 "world_object_frustum_clip_test @image@0x28D80: the candidate's class record carries a "
                     + $"bisect-refinement grid ([+0x48] = 0x{bisectGrid:X4}), which routes the accept "
-                    + "through ENTRY1/ENTRY2 (image@0x28836/0x2889E).  Neither this port nor "
-                    + "this port models that refinement (0.036 % of the recorded sorties); see "
-                    + " §2.");
+                    + "through ENTRY1/ENTRY2 (image@0x28836/0x2889E).  The port does not model "
+                    + "that refinement.");
         }
 
         // ---- rotcode undo, P1 only (image@0x28D8F..0x28DD1) ------------------------------------
@@ -331,9 +329,9 @@ public static class WorldObjectFrustumClip
 
         throw new WorldGridSeamException(
             "world_object_frustum_clip_test @image@0x28DBF reached the projection arm (object "
-                + $"0x{objectRef:X4}, deref 0x{deref:X4}, prototype [+0x0C] bit5 set).  The verified "
-                + "lift measured 0 occurrences of this arm on every recorded sortie and declines "
-                + "it; the port has no model for it either.");
+                + $"0x{objectRef:X4}, deref 0x{deref:X4}, prototype [+0x0C] bit5 set).  This arm "
+                + "never occurs in the reference recordings and the port declines it; it has no "
+                + "model for it.");
     }
 
     private static short Negate(short v) => unchecked((short)-v);

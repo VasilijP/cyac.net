@@ -114,14 +114,14 @@ public readonly record struct CustomMissionBuildResult(
 /// not the container, is the player's spawn.
 /// </para>
 /// <para>
-/// Phases, with the <c>image@</c> each ports (the full byte walk is):
+/// Phases, with the <c>image@</c> each ports:
 /// </para>
 /// <list type="bullet">
 ///   <item><description><b>A/B</b> <c>image@0x27E7F..0x27F0B</c> — three flags, then the player's X and
 ///   Z as <c>(prng_rand_bounded(0x80) + 0x40) × 0x0004_0740</c> and his heading as
 ///   <c>prng_rand_bounded(0xB40)</c>.  The seed MIX (<c>[0xF290]</c> out of the BIOS tick,
 ///   <c>prng_rand16</c> and <c>[0xF10C]</c>) is deliberately NOT reproduced: the tick is not a
-///   ruling <see cref="MissionColdStart.Open"/> carries).</description></item>
+///   contract, and the seed is the host's (<see cref="MissionColdStart.Open"/>).</description></item>
 ///   <item><description><b>C</b> <c>image@0x27F0B..0x2812A</c> — the walk over the stride-2 value
 ///   array, with arms for types 0, 1, 2, 4 and 7.</description></item>
 ///   <item><description><b>D</b> <c>image@0x2813C..0x2833F</c> — the player's opening airspeed, the
@@ -131,10 +131,10 @@ public readonly record struct CustomMissionBuildResult(
 ///   omitted, because it writes no simulation state.</description></item>
 /// </list>
 /// <para>
-/// Determinism: every draw inside the builder goes through the <c>Sim.Mission</c> stream, which is what
-/// assigns to all 18 of its call sites.  The two draws made by routines it CALLS —
+/// Determinism: every draw inside the builder goes through the <c>Sim.Mission</c> stream, which is the
+/// stream all 18 of its call sites are assigned to.  The two draws made by routines it CALLS —
 /// <c>spawn_slot_idx_by_alliance_roll @image@0x2837C</c> and the fire countdown in
-/// <c>engagement_slot_spawn_init @image@0x06E3B</c> — are assigned <c>Sim.AI</c> by the same map, and
+/// <c>engagement_slot_spawn_init @image@0x06E3B</c> — are assigned <c>Sim.AI</c>, and
 /// come from there.
 /// </para>
 /// </remarks>
@@ -380,7 +380,7 @@ public static class CustomMissionBuild
     }
 
     /// <summary>
-    /// The VERB arm — <c>image@0x27F76..0x2808B</c>, the three sub-variants the 2026-05 decode elided.
+    /// The VERB arm — <c>image@0x27F76..0x2808B</c>, the three sub-variants.
     /// </summary>
     /// <param name="r">The register file.</param>
     /// <param name="mission">The <c>Sim.Mission</c> stream.</param>

@@ -110,7 +110,7 @@ public sealed class TypeResourceEntryDto
 /// </summary>
 /// <remarks>
 /// Every table here is compile-time constant with no writer image-wide; together they are what the
-/// combat kernel used to read out of <c>data/exe/image.l1.bin</c> (<c>H5a_report.md</c> §5).
+/// combat kernel would otherwise read out of the unpacked image.
 /// </remarks>
 public sealed class CombatConstantsDto
 {
@@ -180,8 +180,8 @@ public sealed class CombatConstantsDto
 }
 
 /// <summary>
-/// The FLIGHT-side constants that live in DGROUP and had no document
-/// (<c>exe/tables/flight_tuning.json</c>, E3).
+/// The FLIGHT-side constants that live in DGROUP and have no other document
+/// (<c>exe/tables/flight_tuning.json</c>).
 /// </summary>
 public sealed class FlightTuningDto
 {
@@ -601,8 +601,7 @@ public sealed class EngagementDocumentDto
     /// es:[di],0x2540</c> @image@0x0C3EA), and the expiry loop keeps snapshotting that slot until it
     /// departs, reading <c>+0x0C</c> (flags), <c>+0x09</c>, <c>+0x16..+0x19</c>, <c>+0x26</c>,
     /// <c>+0x28</c> and <c>+0x2D</c> — the last four of which fall in the type-resource table that
-    /// follows at <c>[0x2550]</c>.  Found by a ground-target kill in mission 26, which threw on the
-    /// first unpublished read.
+    /// follows at <c>[0x2550]</c>.  A ground-target kill (mission 26 has one) reaches this record.
     /// </summary>
     [JsonPropertyName("killedPrototype")]
     public EngagementPrototypeDto? KilledPrototype { get; init; }

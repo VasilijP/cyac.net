@@ -7,10 +7,9 @@ namespace CYAC.Port.Core.Data;
 // the directive / attribute / placement tag names.
 //
 // It is a document rather than a table compiled into the runtime because the tree has to be
-// self-describing for a modder (transform-: "the game must be readable, editable, moddable") and
-// because duplicating the names on both sides of the transform is how two vocabularies drift apart.
-// Every value in it is KNOWLEDGE — names, ids and tag numbers derived from the image
-// — never game data.
+// self-describing for a modder (the game must be readable, editable, moddable) and because
+// duplicating the names on both sides of the transform is how two vocabularies drift apart.
+// Every value in it is knowledge (names, ids and tag numbers derived from the image), never game data.
 
 /// <summary>One entry of a name table: an id and what it is called.</summary>
 public sealed class MissionVocabularyEntryDto
@@ -22,6 +21,14 @@ public sealed class MissionVocabularyEntryDto
     /// <summary>The authoring name.</summary>
     [JsonPropertyName("name")]
     public string? Name { get; init; }
+
+    /// <summary>
+    /// What the tag means where its frozen wire name says otherwise (a reading aid, never read back);
+    /// e.g. <c>render_flag_F0E5_clear</c> is "player unarmed" and <c>render_flag_F0E4_set</c> is
+    /// "unscored test flight".
+    /// </summary>
+    [JsonPropertyName("_meaning")]
+    public string? Meaning { get; init; }
 }
 
 /// <summary>Wire format of <c>missions/_vocabulary.json</c>.</summary>

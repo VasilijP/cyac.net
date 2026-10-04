@@ -9,7 +9,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <c>0x8F</c>; when it survives, the pool object gets <c>obj[+3] |= 4</c> at <c>image@0x0A1CD</c>.
 /// The other three come from attrs <c>0x94</c> / <c>0x9B</c> / <c>0x9F</c>
 /// (<c>image@0x09C5A</c> / <c>0x09C68</c> / <c>0x09C76</c>).  Bit MEANINGS are open — the routing is
-/// what is verified (<c>P15_DATA_MODEL_FINDINGS.md</c> §2e).
+/// what is verified.
 /// </remarks>
 [Flags]
 public enum MissionObjectFlags

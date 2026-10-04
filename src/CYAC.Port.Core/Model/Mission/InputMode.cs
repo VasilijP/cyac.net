@@ -6,9 +6,8 @@ namespace CYAC.Port.Core.Model.Mission;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The scanner wins under the project's precedence rule and this enum follows it.  The consequence is
-/// not cosmetic: the shipped <c>sources/yeager.cfg</c> holds 2, so the shipping configuration is
-/// <see cref="Keyboard"/>, not joystick (reported).
+/// The shipped <c>yeager.cfg</c> holds 2, so the shipping configuration is <see cref="Keyboard"/>,
+/// not joystick.
 /// </para>
 /// </remarks>
 public enum InputMode

@@ -8,24 +8,19 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// <remarks>
 /// <para>
 /// INT-only.  These twelve instructions live in <c>aircraft_per_frame_update</c>'s body rather than
-/// in a callee (<c>image@0x2A6BA..0x2A6F5</c> and <c>image@0x2A732..0x2A743</c>), so they belong to
-/// no decoded function;
+/// in a callee (<c>image@0x2A6BA..0x2A6F5</c> and <c>image@0x2A732..0x2A743</c>).
 /// </para>
 /// <para>
 /// <b>It is a transient, and that is the whole point.</b> The driver SAVES the accumulator pair, adds
 /// into it, derives <see cref="Aircraft.MassDiv32"/> from the sum, and then puts the saved value back
 /// before returning — so <see cref="Aircraft.MassAccumulator"/> is unchanged across a frame and only
-/// <c>+0xD4</c> survives.  K0's census measures exactly that: S1→S2 moves <c>+0xBC..+0xBD</c> on
+/// <c>+0xD4</c> survives.  The flight trace shows exactly that: S1→S2 moves <c>+0xBC..+0xBD</c> on
 /// every frame and S6→S7 moves it back.
 /// </para>
 /// <para>
-/// CLOSED — the numbers this stage verifies against support the MASS reading and refute the heading
-/// one: <c>+0xBC</c> holds <see cref="AircraftDefinition.GrossWeightLb"/> at load, the addend is
+/// <b>It is mass, not heading.</b>  <c>+0xBC</c> holds <see cref="AircraftDefinition.GrossWeightLb"/> at load, the addend is
 /// <see cref="Aircraft.HeadingAuthority"/> = live fuel ÷ 256, and the survivor is <c>(weight + fuel)
-/// ÷ 32</c>, which predicted <c>+0xD4</c> to the unit on all three aircraft.  The scanner names were
-/// <c>heading_accum_lo/hi_i16</c> and <c>heading_scaled_i16</c>; they are now
-/// <c>mass_accum_lo/hi_i16</c> and <c>mass_div32_i16</c>, **RENAMED R1**, and this class is
-/// <c>MassAccumulatorStage</c> (ex-<c>HeadingAccumulatorStage</c>).
+/// ÷ 32</c>, which predicts <c>+0xD4</c> to the unit on all three reference aircraft.
 /// </para>
 /// </remarks>
 public static class MassAccumulatorStage

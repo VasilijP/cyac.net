@@ -211,7 +211,7 @@ public sealed class CockpitRegionTableDto
     /// picture — the OFF-state lamp lives, per aircraft.
     /// </summary>
     /// <remarks>
-    /// H10a fix pass. <c>cockpit_assets_load_all</c> loads <c>"miscv.pic"</c> (<c>[0x4314]</c>) or
+    /// <c>cockpit_assets_load_all</c> loads <c>"miscv.pic"</c> (<c>[0x4314]</c>) or
     /// <c>"misc.pic"</c> (<c>[0x431E]</c>) into the buffer descriptor at <c>[0x421A]</c>
     /// (<c>image@0x0E379..0x0E390</c>), and the binary-state draw functions pass THAT descriptor as
     /// <c>gfx_plain_blit</c>'s source with this point as its source x/y, while the destination is

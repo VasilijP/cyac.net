@@ -54,7 +54,7 @@ public enum PlacementMirror
 /// <param name="Wear">A wear override for the whole picture, or null.</param>
 /// <param name="Replaces">Per LOD index, the shipped records this placement stands in for (hidden under vector markings).</param>
 /// <param name="Depth">How far off the frame plane a face may sit and still receive the picture, model units (0 = the default rule).</param>
-/// <param name="Note">Free text for the author.</param>
+/// <param name="Note">Free text for whoever edits the placement.</param>
 /// <param name="BareMetal">
 /// What a CHIP EXPOSES on this placement (<see cref="BareMetalSpec"/>): absent = the picture's own aluminium;
 /// <c>"none"</c> = the paint beneath (the polygon's colour — right for a painted aeroplane); <c>"#RRGGBB"</c>;

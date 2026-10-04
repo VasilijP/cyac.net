@@ -3,13 +3,12 @@ using CYAC.Port.Core.Sim.Combat.Geometry;
 namespace CYAC.Port.Core.Sim.Combat.Grid;
 
 /// <summary>
-/// <c>grid_2d_tallest_obstacle_score_at (ex-grid_2d_object_proximity_score_at) @image@0x21CEB</c> — the 2-D proximity score the shot-angle
-/// selector falls back on at close range.  This is C3a's <see cref="ITerrainProximity"/> seam, now
-/// implemented.
+/// <c>grid_2d_tallest_obstacle_score_at @image@0x21CEB</c> — the 2-D proximity score the shot-angle
+/// selector falls back on at close range; the implementation of the <see cref="ITerrainProximity"/> seam.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Name note (report-only).</b> calls it a TERRAIN value and C3a inherited that.  It reads no terrain at all: it
+/// <b>Name note.</b> The seam calls it a TERRAIN value, but it reads no terrain at all: it
 /// scores nearby POOL OBJECTS by "how high does it stand, discounted by how far away it is", over the 2-D cell buffer
 /// <c>g_grid_2d_buffer_ptr [0x1156]</c>.  The caller uses the result as a minimum shot elevation, so the role is "the
 /// tallest thing in the way", not "the ground height here".
@@ -37,7 +36,7 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// </para>
 /// <para>
 /// The buffer is a far heap segment no trace window carries, so this class needs the <see cref="IGrid2dCellBuffer"/>
-/// seam.  Its own arm is never reached by any recording — an earlier pass measured the caller reaching it <b>0 times in 27,177 P6 calls</b> — so
+/// seam.  Its own arm is never reached by any recording — the caller reaches it <b>0 times in 27,177 calls</b> — so
 /// the verification arms it with the tripwire and this implementation is unit-tested from the bytes only.
 /// </para>
 /// </remarks>
@@ -133,7 +132,7 @@ public sealed record Grid2dProximityScore(
         }
 
         // image@0x21DB5..0x21DC4 — muldiv32_signed(distance, 4): the dividend is the distance
-        // (the decoded C swapped the operands; the bytes' push order settles it).
+        // (the push order settles the operand order).
         short scored = unchecked((short)(height - (short)(distance / 4)));
         if (scored > best)
         {

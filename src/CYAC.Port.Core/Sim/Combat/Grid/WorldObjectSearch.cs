@@ -4,18 +4,17 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 
 /// <summary>
 /// The two candidate walkers of the world-grid query —
-/// <c>world_object_list_find_first_match (ex-world_object_list_find_nearest) @image@0x28F6A</c> (the LEAF ARRAY walker) and
+/// <c>world_object_list_find_first_match @image@0x28F6A</c> (the LEAF ARRAY walker) and
 /// <c>world_object_list_find_sub @image@0x2902A</c> (the LINKED-LIST walker, which also recurses).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Name correction (report-only).</b> Neither routine computes a distance or a minimum: each returns the FIRST
-/// candidate that survives a four-stage filter, in list order.  "nearest" is a misnomer — the geometry is entirely in
-/// the frustum/segment test.  The two differ only in HOW they enumerate candidates:
+/// Neither routine computes a distance or a minimum: each returns the FIRST candidate that survives a
+/// four-stage filter, in list order — the geometry is entirely in the frustum/segment test.  The two differ only in HOW they enumerate candidates:
 /// </para>
 /// <list type="bullet">
 ///   <item>
-///     <b>find_nearest</b> takes a FAR pointer <c>{off = leaf, seg = [0x2FAE]}</c>, adds 1 to skip
+///     <b>find_first_match</b> takes a FAR pointer <c>{off = leaf, seg = [0x2FAE]}</c>, adds 1 to skip
 ///     the leaf's tag byte, and reads consecutive <c>u16</c> object near-offsets out of the GRID
 ///     ARENA until a zero terminator (<c>les bp,[bp+4]; add bp,1</c> <c>image@0x28F6F</c>, then
 ///     <c>mov si,es:[bp]; add bp,2</c>).

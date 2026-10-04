@@ -12,7 +12,7 @@ namespace CYAC.Port.Core.Model.World;
 /// <para>
 /// Field classes: <see cref="Class"/>, <see cref="Flags"/> and the tree links are <b>INT-only</b>
 /// spine; <see cref="X"/>/<see cref="Y"/>/<see cref="Z"/> and the attitude triple are the <b>integer
-/// half of DUAL</b> pairs — the float kernel will carry its own copy, this one keeps the original's
+/// half of DUAL</b> pairs — the float kernel carries its own copy, this one keeps the original's
 /// exact widths and wrap semantics.
 /// </para>
 /// <para>
@@ -20,8 +20,8 @@ namespace CYAC.Port.Core.Model.World;
 /// (<c>+0x06/+0x0A/+0x0E</c>, three i32 — byte-proven: the six-word copy at
 /// <c>image@0x33D70</c> is read back as three lo/hi pairs with unsigned <c>jb</c>/<c>ja</c> on the low
 /// word, the textbook signed-i32 lexicographic compare).  A class's own geometry is authored in
-/// <i>mesh</i> units and rendered at <c>2^ClassRecord.ScaleShiftExponent × world scale</c> — see P21
-/// for the scale story, which is where the port must go for any unit conversion.  Y is up: a class's
+/// <i>mesh</i> units and rendered at <c>2^ClassRecord.ScaleShiftExponent × world scale</c> — see
+/// <see cref="MeshModel.WorldScale"/> for the unit conversion.  Y is up: a class's
 /// <c>BoundsMinY</c> is its belly and <c>ClassRecord.GroundClearance</c> is its negation.
 /// </para>
 /// <para>
@@ -31,11 +31,10 @@ namespace CYAC.Port.Core.Model.World;
 /// <see cref="OriginalFieldAttribute"/> metadata (README: "no DGROUP offsets in game logic").
 /// </para>
 /// <para>
-/// <b>Not modelled: <c>+0x0C bucket_ref_off</c>.</b>  The scanner itself flags it: "on
-/// RENDER-LEAF clones this word is pos_y's HIGH word … P261's <c>+0x0C</c> reading belongs to a
-/// different pool-record flavour — reconcile in a struct pass."  Since <c>+0x0A pos_y_i32</c> spans
-/// <c>+0x0A..+0x0D</c>, the two cannot both be live in one record, and the port takes the position
-/// (bytes &gt; scanner, and B20 F8 is byte-proven).  Reported, not resolved.
+/// <b>Not modelled: <c>+0x0C bucket_ref_off</c>.</b>  On render-leaf clones this word is
+/// <c>pos_y</c>'s HIGH word; the <c>bucket_ref_off</c> reading belongs to a different pool-record
+/// flavour.  Since <c>+0x0A pos_y_i32</c> spans <c>+0x0A..+0x0D</c>, the two cannot both be live in one
+/// record, and the port takes the position.
 /// </para>
 /// </remarks>
 [OriginalStruct("s_pool_arena_entry")]
@@ -81,8 +80,8 @@ public sealed class WorldObject
     /// <c>+0x12</c> — heading (yaw) on the 2880-unit circle.
     /// </summary>
     /// <remarks>
-    /// Corrected: the <c>+0x12/+0x14/+0x16</c> words are the ORIENTATION triple, 1/8° BAM
-    /// yaw/pitch/roll;  Verdict B. The HUD compass reads this word for the player object
+    /// The <c>+0x12/+0x14/+0x16</c> words are the ORIENTATION triple, 1/8° BAM
+    /// yaw/pitch/roll.  The HUD compass reads this word for the player object
     /// (<c>(h+4)&gt;&gt;3; neg; +360</c> @<c>image@0x0F5F7</c>), which independently re-proves the unit.
     /// </remarks>
     [OriginalField("+0x12", "heading_bam_i16")]
@@ -116,9 +115,9 @@ public sealed class WorldObject
     /// </summary>
     /// <remarks>
     /// <para>
-    /// *(the combat kernel's per-object state lives INSIDE the
-    /// pool record, so the port's world object is where it belongs.)*  Present exactly when
-    /// <see cref="WorldObjectFlags.CarriesEngagement"/> is set: measured 11 of 89 entries on
+    /// The combat kernel's per-object state lives INSIDE the pool record, so the port's world object
+    /// is where it belongs.  Present exactly when <see cref="WorldObjectFlags.CarriesEngagement"/> is
+    /// set: 11 of 89 entries in a reference arena snapshot, and the object's own arena offset is
     /// echoed in the block's <see cref="Combat.EngagementState.OwnerObjectRef"/> on 11/11.
     /// </para>
     /// <para>
@@ -178,7 +177,7 @@ public sealed class WorldObject
     /// <c>pool_compute_bucket_head @0x1527E</c>, <c>image@0x1528A..0x15298</c>: the SBB idiom yields
     /// <c>0x12</c> for bit1 SET and <c>0x18</c> for bit1 CLEAR — hand-traced both directions.  The
     /// 6-byte delta is exactly the three orientation words.  Note the polarity: setting the bit
-    /// makes the record <b>smaller</b> (an earlier reading had it the other way round).
+    /// makes the record <b>smaller</b>.
     /// </remarks>
     public int ArenaEntryBytes =>
         Flags.HasFlag(WorldObjectFlags.NoOrientation)

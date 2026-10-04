@@ -26,10 +26,8 @@ public sealed class VelocityTickResult
     /// (<c>image@0x2AC45..0x2AC58</c>).
     /// </summary>
     /// <remarks>
-    /// K3's verification guarded two histogram keys (<c>yaw.skip.fuel</c>, <c>yaw.skip.thrust</c>)
-    /// that nothing ever wrote, so they could never have fired — the guard was vacuous.  The two
-    /// gates are separate behaviour (fuel exhaustion vs the engine spooled to nothing), so the tick
-    /// now reports which one it took and the verification names it.
+    /// The two gates are separate behaviour (fuel exhaustion vs the engine spooled to nothing), so
+    /// the tick reports which one it took.
     /// </remarks>
     public YawSkipGate YawSkipGate { get; set; }
 
@@ -147,7 +145,7 @@ public enum VelocityCap
 /// <c>vel_integrate_and_cap @image@0x2AFB4</c>.
 /// </para>
 /// <para>
-/// <b>Its whole write set</b> (measured, `PATH.census.txt` for all three K0 recordings): the three
+/// <b>Its whole write set</b> (measured on all three reference recordings): the three
 /// blocks' <c>+0x00</c> accumulators (master <c>+0x00</c>/<c>+0x10</c>/<c>+0x20</c>) and the
 /// 12 bytes of <c>g_aoa_physics_accum_block</c>.  Nothing else — in particular the blocks'
 /// <c>working</c> slots do not move, because <c>ctrl_axis_bound_check_and_step @image@0x2B828</c>
@@ -222,7 +220,7 @@ public sealed class VelocityDynamics : IVelocityDynamics
     /// original re-reads the global, the port passes it).</param>
     /// <param name="playerAltitudeQ8Feet">
     /// The player world object's <c>pos_y</c> (<c>WorldObject +0x0A</c>, Q8 feet) — reached in the
-    /// original through master <c>+0x11A</c> (K0 finding F1).
+    /// original through master <c>+0x11A</c>.
     /// </param>
     /// <param name="groundProximityFlag">
     /// <c>[0xF1C4]</c>, the speed-derived ground-proximity margin
@@ -411,8 +409,8 @@ public sealed class VelocityDynamics : IVelocityDynamics
 
     // ═════════════════════════════════════════════════════════════════════════════════════════
     //  vel_roll_aoa_correction_accum @image@0x2ACE2 — 304 B, NEAR, no register argument.
-    //  Five drag phases, ALL subtracting from the forward accumulator.  The "aoa" half of the
-    //  scanner's name is a misnomer: its only "AoA" field, +0xD6, is the load factor.
+    //  Five drag phases, ALL subtracting from the forward accumulator.  Despite the "aoa" in the
+    //  name, its only "AoA" field, +0xD6, is the load factor.
     // ═════════════════════════════════════════════════════════════════════════════════════════
     private static void AccumulateRollAndDrag(
         Aircraft aircraft, int[] accumulators, byte groundProximityFlag, VelocityTickResult result)
@@ -501,7 +499,7 @@ public sealed class VelocityDynamics : IVelocityDynamics
     // ═════════════════════════════════════════════════════════════════════════════════════════
     //  vel_state10_component_accum @image@0x2AE12 — 163 B, NEAR, no register argument.  The
     //  FME-referenced control-authority correction; writes the THIRD pair, not the second
-    //  (P47 slot swap: `sub [0xBB48],ax` @image@0x2AEAA).
+    //  (`sub [0xBB48],ax` @image@0x2AEAA).
     // ═════════════════════════════════════════════════════════════════════════════════════════
     private static void AccumulateFmeCorrection(
         Aircraft aircraft, int[] accumulators, int playerAltitudeQ8Feet, VelocityTickResult result)
@@ -566,7 +564,7 @@ public sealed class VelocityDynamics : IVelocityDynamics
     // ═════════════════════════════════════════════════════════════════════════════════════════
     //  vel_state20_component_accum @image@0x2AEB5 — 255 B, NEAR, no register argument.  A 3D
     //  spherical decomposition of the WORLD POSITION into all three accumulator pairs
-    //  (P48: cos φ, cos θ × sin φ, sin θ × sin φ, with φ from pos_y and θ from pos_x).
+    //  (cos φ, cos θ × sin φ, sin θ × sin φ, with φ from pos_y and θ from pos_x).
     // ═════════════════════════════════════════════════════════════════════════════════════════
     private static void AccumulateWorldDecomposition(Aircraft aircraft, int[] accumulators)
     {
@@ -609,8 +607,7 @@ public sealed class VelocityDynamics : IVelocityDynamics
     /// <param name="slot">Which census slot to record into.</param>
     /// <remarks>
     /// <para>
-    /// Ghidra omits the whole cap phase; the bytes at <c>image@0x2AFBF</c> and <c>image@0x2AFD7</c>
-    /// are authoritative.  Each i16 cap is widened to an i32 bound by the <c>cwd</c> + byte-rotate
+    /// The cap phase is at <c>image@0x2AFBF</c> and <c>image@0x2AFD7</c>.  Each i16 cap is widened to an i32 bound by the <c>cwd</c> + byte-rotate
     /// idiom at <c>image@0x2AFC2</c> (<c>value × 256</c> exactly), and the negative bound is the
     /// NEGATION of <c>+0x0E</c>, taken as a 16-bit <c>NEG</c> before the widening.  Both
     /// comparisons are signed-high-then-unsigned-low, i.e. plain signed i32 compares.
@@ -622,7 +619,7 @@ public sealed class VelocityDynamics : IVelocityDynamics
     /// shipped data that is harmless — every <c>.fmd</c>'s caps are ≤ 80, so an in-band delta fits
     /// <c>i16</c> — but an authored aircraft with a cap above 127 would have its bound (and any
     /// large in-band delta) silently truncated and possibly sign-flipped.  The port reproduces it
-    /// exactly;
+    /// exactly.
     /// </para>
     /// </remarks>
     public static void IntegrateAndCap(
@@ -679,8 +676,8 @@ public sealed class VelocityDynamics : IVelocityDynamics
     /// <param name="slot">Which census slot to record into.</param>
     /// <remarks>
     /// <para>
-    /// The two bounds are the two WORDS of what types as one i32 (<c>vel_*_bound_hi_i16</c> @<c>+0x08</c> /
-    /// <c>vel_*_bound_lo_i16</c> @<c>+0x0A</c>, ex-<c>vel_*_input_i32</c>): the callee is handed <c>AX = [si+8]</c>
+    /// The two bounds are two separate WORDS (<c>vel_*_bound_hi_i16</c> @<c>+0x08</c> /
+    /// <c>vel_*_bound_lo_i16</c> @<c>+0x0A</c>): the callee is handed <c>AX = [si+8]</c>
     /// and <c>DX = [si+0xa]</c> (<c>image@0x2B006</c>/<c>0x2B00B</c>) and widens EACH by <c>×256</c> separately
     /// (<c>image@0x2B843</c>/<c>image@0x2B85C</c>).  They are the integrator template's
     /// <c>hi_bound</c>/<c>lo_bound</c> slots, exactly as in <c>s_ctrl_state_block</c>.
@@ -764,7 +761,7 @@ public sealed class VelocityDynamics : IVelocityDynamics
 
     /// <summary>
     /// The block's <c>+0x08</c> word — the integrator template's <c>hi_bound</c>
-    /// (<c>vel_*_bound_hi_i16</c>; ex-"the low half of <c>vel_*_input_i32</c>", R1).
+    /// (<c>vel_*_bound_hi_i16</c>).
     /// </summary>
     private static short HiBound(VelocityAxisState block) => block.BoundHigh;
 

@@ -8,21 +8,19 @@ namespace CYAC.Port.Core.Model.World;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Source of truth: KNOWN_FIELDS["s_class_render_desc"]</c> (byte-verified against the smoke
-/// descriptor <c>[0x9B4A]</c> and the chaff descriptor <c>[0x50D0]</c>), plus this type's own read
-/// of all 23 shipped descriptors out of (see <see cref="ClassRegistry"/>).
+/// The layout is byte-verified against the smoke descriptor <c>[0x9B4A]</c>, the chaff descriptor
+/// <c>[0x50D0]</c> and all 23 shipped descriptors (see <see cref="ClassRegistry"/>).
 /// </para>
 /// <para>
-/// Callbacks are kept as <b>identifiers</b> — <c>image@</c> byte offsets into the unpacked L1 image —
-/// never as delegates.  The port binds behaviour by name later
-/// (<c>src/CYAC.Port.Core/README.md</c>: the original identifiers live in metadata, not in
-/// semantics).  <c>0</c> means the original stored a NULL far pointer.
+/// Callbacks are kept as <b>identifiers</b> — <c>image@</c> byte offsets into the unpacked image —
+/// never as delegates.  The port binds behaviour by name: the original identifiers live in
+/// metadata, not in semantics.  <c>0</c> means the original stored a NULL far pointer.
 /// </para>
 /// <para>
-/// <b>Report-only finding:</b> this struct and KNOWN_FIELDS["s_mesh_lod_shape_desc"]</c> are the
+/// This struct and <c>s_mesh_lod_shape_desc</c> are the
 /// <b>same</b> 14-byte record under two names — <c>+2 prepare</c>, <c>+4</c> gate, <c>+6 draw</c>,
 /// <c>+0xA</c> list, <c>+0xC</c> flags line up field for field, and <c>s_mesh_lod_shape_desc</c>'s
-/// finer <c>+0xC/+0xD</c> split agrees with B8's "flags bit9 = [+0xD] bit1 draw enable".
+/// finer <c>+0xC/+0xD</c> split agrees with flags bit9 = <c>[+0xD]</c> bit1 being the draw enable.
 /// </para>
 /// </remarks>
 [OriginalStruct("s_class_render_desc")]

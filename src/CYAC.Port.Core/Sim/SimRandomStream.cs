@@ -24,20 +24,19 @@ internal sealed class Lfsr16Cell
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only (F7).  Every method here is a thin, deliberate forward to <see cref="Lfsr16"/>, which is
+/// INT-only.  Every method here is a thin, deliberate forward to <see cref="Lfsr16"/>, which is
 /// the verified transliteration of the original's generator family (<c>prng_lfsr_step
 /// @image@0x19EC6</c>, <c>prng_rand16 @0x19EFE</c>, <c>prng_rand8 @0x19F06</c>, <c>prng_rand_bounded
-/// @0x19F0E</c>, <c>prng_rand_centered_n16 @0x28362</c>, <c>prng_seed_or_force1 @0x19EB6</c>) —
-/// behaviourally verified against the original's bytes by
-/// <c>src/CYAC.Tools.SlrUnpacker/DiffTest.Batch5.cs:187-277</c>.  The wrapper adds a name, a seed
-/// policy and a bit counter; it adds no arithmetic, so the existing <c>Lfsr16</c> tests extend to it.
+/// @0x19F0E</c>, <c>prng_rand_centered_n16 @0x28362</c>, <c>prng_seed_or_force1 @0x19EB6</c>),
+/// behaviourally verified against the original's bytes.  The wrapper adds a name, a seed policy and
+/// a bit counter; it adds no arithmetic.
 /// </para>
 /// <para>
-/// <b>Why not a wider generator.</b> Amendment A2: <c>prng_rand_bounded</c>'s rejection loop consumes
+/// <b>Why not a wider generator.</b> <c>prng_rand_bounded</c>'s rejection loop consumes
 /// a <i>variable</i> number of bits, so the number of bits every later draw consumes is
 /// algorithm-dependent.  Swap the generator and the port's decisions can no longer be verified
-/// against the patched twin — which is the whole reason the emulator survives as a reference
-/// instrument.  A <c>Sim.*</c> generator upgrade is a new kernel era (X2), not a refactor.
+/// against the patched original.  A <c>Sim.*</c> generator upgrade is a new kernel era, not a
+/// refactor.
 /// </para>
 /// </remarks>
 public sealed class SimRandomStream

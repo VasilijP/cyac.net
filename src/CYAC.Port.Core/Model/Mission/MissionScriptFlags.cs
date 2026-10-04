@@ -8,7 +8,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// The parser accumulates them in <c>[bp-0x4E]</c> and commits them to the object's <c>+0x24</c>
 /// <b>only when the object also carries a script</b> (<c>image@0x0A240..0x0A243</c>), from where they
 /// reach the AI VM's script-flag register <c>[0xED78]</c>.  The bit VALUES are byte-verified; what each
-/// bit means to the VM is open (<c>P15_DATA_MODEL_FINDINGS.md</c> §2e).  <see cref="Bit08"/> is
+/// bit means to the VM is open.  <see cref="Bit08"/> is
 /// dormant — no shipped object sets it.
 /// </remarks>
 [Flags]

@@ -54,7 +54,7 @@ public readonly record struct NamedPlace(int X, int Y, int Z);
 /// straight into the object's engagement overlay (<c>image@0x0A22F</c>/<c>0x0A236</c>).
 /// </para>
 /// <para>
-/// <b>Law L1.</b>  Nothing here holds original data: the generator is a FORMULA, the patcher is a
+/// <b>No original data.</b>  Nothing here holds original data: the generator is a FORMULA, the patcher is a
 /// rewrite rule, and both take their coordinates from the caller.
 /// </para>
 /// </remarks>
@@ -126,19 +126,14 @@ public static class ZoneProgramGenerator
     /// <returns>How many bytes were written — always <see cref="GeneratedProgramBytes"/>.</returns>
     /// <remarks>
     /// <para>
-    /// The emitted opcodes are <c>02 02 09 00 DA FF</c>
-    /// The three composite operands per
+    /// The emitted opcodes are <c>02 02 09 00 DA FF</c>.  The three composite operands per
     /// <c>0x02</c> are (zone X, a fixed altitude, a Z offset); <c>0x09</c> takes (zone X, a Z
     /// offset).  All five differ ONLY in the Z offset, which is what makes the program a
     /// three-waypoint approach.
     /// </para>
     /// <para>
-    /// <b>Report-only defect in</b> (`build_generated_program`, its <c>--selftest</c>): it gives
-    /// instruction 1 the offset <c>coord1 − 0x000AF000</c> and instruction 2 <c>coord1 −
-    /// 0x00802000</c>, and its instruction 4 delay is <c>0xB400</c>. The bytes say instruction 1
-    /// carries <c>Z − 0x00802000</c>, instruction 2 carries <c>Z − 0x00320000</c> (a constant the
-    /// script does not have at all), and the delay is <c>0x00B4</c>.  Only the opcode sequence and
-    /// the 42-byte length were right.
+    /// In full: instruction 1 carries <c>Z − 0x00802000</c>, instruction 2 carries
+    /// <c>Z − 0x00320000</c>, and instruction 4's delay is <c>0x00B4</c>.
     /// </para>
     /// </remarks>
     public static int WriteGeneratedProgram(Span<byte> program, int centerX, int centerZ)
@@ -237,7 +232,7 @@ public static class ZoneProgramGenerator
     /// <returns>0 when the point is inside the zone; a positive excess otherwise.</returns>
     /// <remarks>
     /// Only the HIGH words take part: the callee's operands are the two i32 pairs and it works on
-    /// their high halves throughout (P335 — "bbox" is that pilot's misnomer, it is a square).
+    /// their high halves throughout ("bbox" in the name is a misnomer: it is a square).
     /// Two axes only: the zone record's <c>+0x04</c> pair is the zeroed one and is never read.
     /// </remarks>
     public static int BboxDistance(

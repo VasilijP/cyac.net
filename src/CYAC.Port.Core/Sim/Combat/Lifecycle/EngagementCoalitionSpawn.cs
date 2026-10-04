@@ -13,7 +13,6 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// <c>engagement_slot_fire_handler</c>, which pushes (in stack order)
 /// <c>attackerId = spawnRecord[+0x06]</c>, then the victim's near offset and segment
 /// (<c>image@0x0C086..0x0C08F</c>) — so <c>arg0</c> is the SHOOTER and <c>arg1:arg2</c> the VICTIM.
-/// It is probe P13; 19 calls over the six reference windows.
 /// </para>
 /// <para>
 /// <b>Shape.</b>  Four entry gates (the shooter must be the player; a <c>prng_rand8</c> roll against
@@ -26,9 +25,6 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// <para>
 /// Unlike the admitter it does NOT re-insert the node: it snapshots, arms a mode and restores,
 /// leaving the expiry deadline alone (<c>image@0x0BB45..0x0BB4A</c>).
-/// </para>
-/// <para>
-/// Source of truth: the original's bytes, read against.
 /// </para>
 /// </remarks>
 public static class EngagementCoalitionSpawn
@@ -43,7 +39,15 @@ public static class EngagementCoalitionSpawn
     /// <param name="context">The lifecycle context.</param>
     /// <param name="victimRef">The struck object's pool near offset (<c>arg1</c>).</param>
     /// <param name="attackerId">The shot's owner id, <c>spawnRecord[+0x06]</c> (<c>arg0</c>).</param>
-    public static void Run(EngagementLifecycleContext context, ushort victimRef, ushort attackerId)
+    /// <param name="rollsPerBurst">
+    /// How many times this routine is called where the original called it once
+    /// (<c>Sim.Gunnery.ReinforcementOdds.RollsPerOriginalBurst</c>).  1, the default, is the original routine
+    /// exactly (one <c>prng_rand8</c> entry roll).  Above 1 the entry die keeps its table probability
+    /// <c>p = (probability + 1)/256</c> per original burst: it passes with <c>p' = 1 − (1 − p)^(1/M)</c>, rolled
+    /// as a 16-bit number from two <c>prng_rand8</c> draws so a small <c>p'</c> is not lost to the byte's resolution.
+    /// </param>
+    public static void Run(
+        EngagementLifecycleContext context, ushort victimRef, ushort attackerId, double rollsPerBurst = 1.0)
     {
         ArgumentNullException.ThrowIfNull(context);
         CombatRegisters r = context.Registers;
@@ -58,13 +62,29 @@ public static class EngagementCoalitionSpawn
         }
 
         byte difficulty = r.Byte(LifecycleOffsets.DifficultyLevel);             // image@0x0BA36
-        int roll = context.Random.Rand8();                                      // image@0x0BA31
-        int probability = context.StaticData.Byte(
-            LifecycleOffsets.SpawnProbabilityTable + difficulty);               // image@0x0BA3C
-        if (probability < roll)                                                 // image@0x0BA42 jl
+        if (rollsPerBurst > 1.0)
         {
-            census.CoalitionProbabilityClosed++;
-            return;
+            // The same table, its odds spread over M rolls (see the parameter).
+            int high = context.Random.Rand8();
+            int low = context.Random.Rand8();
+            int entry = context.StaticData.Byte(LifecycleOffsets.SpawnProbabilityTable + difficulty);
+            double perRoll = Sim.Gunnery.ReinforcementOdds.PerRoll((entry + 1) / 256.0, rollsPerBurst);
+            if (((high << 8) | low) >= (int)Math.Round(perRoll * 65536.0))
+            {
+                census.CoalitionProbabilityClosed++;
+                return;
+            }
+        }
+        else
+        {
+            int roll = context.Random.Rand8();                                  // image@0x0BA31
+            int probability = context.StaticData.Byte(
+                LifecycleOffsets.SpawnProbabilityTable + difficulty);           // image@0x0BA3C
+            if (probability < roll)                                             // image@0x0BA42 jl
+            {
+                census.CoalitionProbabilityClosed++;
+                return;
+            }
         }
 
         ushort victimBlock = arena.EngagementBlockRef(victimRef);               // image@0x0BA49
@@ -156,8 +176,7 @@ public static class EngagementCoalitionSpawn
 
     /// <summary>
     /// The original's 16-bit absolute value: <c>cwd / xor ax,dx / sub ax,dx</c>
-    /// (<c>image@0x0BAF2</c>).  Capstone prints that <c>CWD</c> as <c>cdq</c> in this repo — it is
-    /// the 16-bit form.
+    /// (<c>image@0x0BAF2</c>).
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns><c>|value|</c>, wrapping at 16 bits exactly as the original does.</returns>

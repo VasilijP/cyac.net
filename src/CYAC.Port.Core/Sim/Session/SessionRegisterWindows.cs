@@ -9,8 +9,8 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="CombatRegisterWindows.All"/> is a TRACE format — its member set is exactly what the
-/// emulator instrument dumps, and it must not move, because a verification maps a stage record onto
+/// <see cref="CombatRegisterWindows.All"/> is a TRACE format — its member set is exactly what a combat
+/// trace records, and it must not move, because a verification maps a stage record onto
 /// it with no re-layout.  A host is not bound by that: it is modelling the whole DGROUP the game
 /// runs on, and the mission LOADER writes four regions no per-frame stage record ever needed.
 /// Composing rather than editing keeps the trace layout untouched (never edit a
@@ -65,7 +65,7 @@ public static class SessionRegisterWindows
     /// <summary>
     /// <c>g_custom_mission_spawn_count [0xF292]</c>, the word <c>custom_mission_build_from_picks</c>
     /// publishes at <c>image@0x28262</c>.  A stage record never carried it because no per-frame code
-    /// touches it: its only readers are the post-mission Yeager line and, now, the front end.  The
+    /// touches it: its only readers are the post-mission Yeager line and the front end.  The
     /// trace's own <c>g_engagement_mode_flag [0xF28A]+2</c> stops at <c>0xF28B</c>, so this is a
     /// two-byte addition past it and the trace layout stays untouched.
     /// </summary>

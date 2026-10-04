@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace CYAC.Port.Core.Data;
 
 // Wire format of <data>/config.json.  Field names are the CYAC.Port.Core GameConfig property names
-// in camelCase (T1); enums are strings; the 50-slot progression is an array of named states.
+// in camelCase; enums are strings; the 50-slot progression is an array of named states.
 // Order here is the order in the file — declaration order is what the serialiser emits.
 
 /// <summary>Wire format of <c>&lt;data&gt;/config.json</c> — <c>yeager.cfg</c> as a document.</summary>

@@ -1,0 +1,245 @@
+{
+  "format": "cyac-port-hit-regions/1",
+  "about": [
+    "PRECISE GUNNERY - the INTERNAL HIT REGIONS: per aircraft class, model-space axis-aligned boxes (densest LOD, shipped model units; +X right, +Y up, +Z nose; the frame of MeshCrossing.ModelPoint) tagged with the subsystem they stand for.",
+    "GENERATED - do not hand-edit: a generator lays every box by rule from the shipped hit model (plus the named hand nacelles), and a test pins this file to its output.",
+    "EVERY BOX IS A HYPOTHESIS: the 1991 meshes are hollow shells with no internal parts; the rules say where an engine, a pilot, a tank usually sits. Classification: the first primitive (file order) containing the point; none = fuselage.",
+    "laws: per subsystem the region FACTOR (how much of a bullet's damage its meter takes) and the LADDER (meter points -> the ORIGINAL roulette arm dispatched once, by location; PlayerDamageRoulette.Dispatch). Every factor and threshold is a hypothesis (the gunnery-regions knobs scale them live).",
+    "ai: the AI-victim law: cockpit meter -> killed outright; an engine's meter -> it burns (damage smoke now, HP drain per second) and then is out (every engine out = a kill); fuel meter -> the tanks burn. All hypothesis.",
+    "propellerDisc: a box laid for a propeller disc alone. The discs are not hit surfaces (Model/World/PropellerDiscs.cs; a round passes through to what lies behind) and these boxes are skipped; they classify only under the older propellers-as-surfaces hit-model law that older precise logs replay with. The boxes were laid on that hit model, so every other box is unchanged."
+  ],
+  "laws": {
+    "engine": { "factor": 1, "stages": [
+      { "points": 6, "effect": "arm", "arm": 15, "note": "engine hit (arm 15) - power loss rand(20)+10 (image@0x0FA99)" },
+      { "points": 12, "effect": "arm", "arm": 2, "note": "oil leak (arm 2) - the oil meter drains to empty, overheating (image@0x0F8B0, sustain image@0x0FCD8)" },
+      { "points": 20, "effect": "arm", "arm": 17, "note": "engine badly hit (arm 17) - engine meter climbs 4/odd frame to the engine-fire state + the explosion timer (image@0x0FAFE, image@0x0FD45..0x0FDB9)" },
+      { "points": 30, "effect": "arm", "arm": 16, "note": "engine out (arm 16) - power 100 % lost (image@0x0FABC)" }
+    ] },
+    "cockpit": { "factor": 1, "stages": [
+      { "points": 3, "effect": "arm", "arm": 22, "note": "pilot hit (arm 22, mild) - death deadline (rand(5)+10) x 60 master frames (image@0x0FB57)" },
+      { "points": 9, "effect": "arm", "arm": 22, "note": "pilot badly hurt (arm 22, severe) - death deadline 90 master frames (image@0x0FB84)" },
+      { "points": 18, "effect": "pilotKilled", "note": "the death deadline [0xBD06] brought forward to now - the sustain tick's death arm image@0x0FE3C" }
+    ] },
+    "fuel": { "factor": 1, "stages": [
+      { "points": 6, "effect": "arm", "arm": 1, "note": "fuel leak (arm 1) - the leak rate gains 2 x capacity (image@0x0F91B, drained image@0x0FC91)" },
+      { "points": 16, "effect": "arm", "arm": 0, "note": "fuel fire (arm 0) - combat_event_notify(1) + the explosion timer rand(5)+10 (image@0x0F898)" }
+    ] },
+    "controls": { "factor": 1, "stages": [
+      { "points": 6, "effect": "arm", "arm": 5, "note": "elevators hit (arm 5) - elevator bounds halved (image@0x0F95F)" },
+      { "points": 14, "effect": "arm", "arm": 4, "note": "control lines hit (arm 4) (image@0x0F950)" },
+      { "points": 24, "effect": "arm", "arm": 3, "note": "hydraulics hit (arm 3) - the airframe meter drains, gear/flaps/brakes jam (image@0x0F8E5, sustain image@0x0FD04)" }
+    ] },
+    "wing": { "factor": 0.6, "stages": [
+      { "points": 12, "effect": "arm", "arm": 8, "note": "wing hit (arm 8) - hull + roll authority, induced drag doubled (image@0x0F9A0)" },
+      { "points": 24, "effect": "arm", "arm": 6, "note": "ailerons hit (arm 6) - roll authority halved (image@0x0F977)" }
+    ] },
+    "guns": { "factor": 1, "stages": [
+      { "points": 8, "effect": "gunsDamaged", "arm": 12, "note": "guns hit - arm 12 + the first gun station: half the ammunition, or the station wiped (image@0x0FA21..0x0FA96)" }
+    ] },
+    "fuselage": { "factor": 0.5, "stages": [
+      { "points": 20, "effect": "arm", "arm": 7, "note": "structure hit (arm 7) - text only (image@0x0F997)" }
+    ] }
+  },
+  "ai": { "cockpitKillPoints": 18, "engineSmokePoints": 15, "engineOutPoints": 30, "fuelFirePoints": 16, "burnPercentPerSecond": 1.5, "note": "hypothesis: a burning engine or tank drains 1.5 % of the prototype's initial HP per second per source" },
+  "classes": {
+    "p51": { "engines": 1, "note": "6 x .50 in the wings, wing tanks (external: P-51D, two 92-gal wing tanks)", "primitives": [
+      { "subsystem": "cockpit", "min": [-4, 2, -19.5], "max": [4, 14, -1.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "engine", "engine": 0, "min": [-4, -9.5, 6], "max": [4, 8.5, 44.5], "rule": "auto: single prop — the nose from the canopy's front (or 30 % of the length) to the spinner" },
+      { "subsystem": "engine", "engine": 0, "min": [-21.5, -18.5, 31.5], "max": [21.5, 18.5, 44.5], "rule": "auto: the propeller — everything in the front 10 % of the length (the disc's own box; a hit surface only under the propellers-as-surfaces law)", "propellerDisc": true },
+      { "subsystem": "fuel", "min": [-28.5, -5, -19.5], "max": [-3, -2, 13], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [3, -5, -19.5], "max": [28.5, -2, 13], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "guns", "min": [-46.5, -3.5, -3.5], "max": [-28.5, -0.5, 10.5], "rule": "auto: left wing guns — 35..60 % of the half-span, the front half of the chord" },
+      { "subsystem": "guns", "min": [28.5, -3.5, -3.5], "max": [46.5, -0.5, 10.5], "rule": "auto: right wing guns — 35..60 % of the half-span, the front half of the chord" },
+      { "subsystem": "controls", "min": [-26.5, -6.5, -83.5], "max": [26.5, 24.5, -51.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-75.5, -5, -19.5], "max": [-3, 2.5, 13], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [3, -5, -19.5], "max": [75.5, 2.5, 13], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "p47": { "engines": 1, "note": "8 x .50 in the wings, main tanks in the fuselage under the cockpit", "primitives": [
+      { "subsystem": "cockpit", "min": [-6.5, 9.5, 5], "max": [6.5, 25, 25], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "engine", "engine": 0, "min": [-6.5, -8, 25], "max": [6.5, 20, 67.5], "rule": "auto: single prop — the nose from the canopy's front (or 30 % of the length) to the spinner" },
+      { "subsystem": "engine", "engine": 0, "min": [-18.5, -14.5, 53], "max": [18.5, 28.5, 67.5], "rule": "auto: the propeller — everything in the front 10 % of the length (the disc's own box; a hit surface only under the propellers-as-surfaces law)", "propellerDisc": true },
+      { "subsystem": "fuel", "min": [-5.5, -5, -12], "max": [5.5, 23, 5], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "guns", "min": [-52.5, 2.5, 19], "max": [-33, 6.5, 36.5], "rule": "auto: left wing guns — 35..60 % of the half-span, the front half of the chord" },
+      { "subsystem": "guns", "min": [33, 2.5, 19], "max": [52.5, 6.5, 36.5], "rule": "auto: right wing guns — 35..60 % of the half-span, the front half of the chord" },
+      { "subsystem": "controls", "min": [-31.5, 4.5, -75.5], "max": [31.5, 37.5, -39.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-84.5, 1, 0], "max": [-5.5, 7.5, 37], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [5.5, 1, 0], "max": [84.5, 7.5, 37], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "fw190": { "engines": 1, "note": "2 x MG 131 over the engine, tanks under the cockpit", "primitives": [
+      { "subsystem": "cockpit", "min": [-4.5, 7, -14], "max": [4.5, 17, 2.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-3.5, 5, 2.5], "max": [3.5, 13.5, 16], "rule": "auto: cowl guns — the upper half of the fuselage for 12 % of the length ahead of the canopy" },
+      { "subsystem": "engine", "engine": 0, "min": [-4.5, -4, 3], "max": [4.5, 14, 38.5], "rule": "auto: single prop — the nose from the canopy's front (or 30 % of the length) to the spinner" },
+      { "subsystem": "engine", "engine": 0, "min": [-21.5, -18.5, 26.5], "max": [21.5, 30.5, 38.5], "rule": "auto: the propeller — everything in the front 10 % of the length (the disc's own box; a hit surface only under the propellers-as-surfaces law)", "propellerDisc": true },
+      { "subsystem": "fuel", "min": [-3.5, -2.5, -28], "max": [3.5, 15.5, -14], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-24.5, -4.5, -78.5], "max": [24.5, 24.5, -49], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-69.5, -10, -13], "max": [-3.5, 6.5, 15], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [3.5, -10, -13], "max": [69.5, 6.5, 15], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "me109": { "engines": 1, "note": "2 x MG 131 over the engine, the L-tank under/behind the pilot", "primitives": [
+      { "subsystem": "cockpit", "min": [-4.5, 1.5, -8], "max": [4.5, 11, 8.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-3.5, 0, 8.5], "max": [3.5, 8, 22.5], "rule": "auto: cowl guns — the upper half of the fuselage for 12 % of the length ahead of the canopy" },
+      { "subsystem": "engine", "engine": 0, "min": [-4.5, -8, 10], "max": [4.5, 8.5, 45.5], "rule": "auto: single prop — the nose from the canopy's front (or 30 % of the length) to the spinner" },
+      { "subsystem": "engine", "engine": 0, "min": [-17.5, -19.5, 33.5], "max": [17.5, 20.5, 45.5], "rule": "auto: the propeller — everything in the front 10 % of the length (the disc's own box; a hit surface only under the propellers-as-surfaces law)", "propellerDisc": true },
+      { "subsystem": "fuel", "min": [-3.5, -6.5, -22], "max": [3.5, 10, -8], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-19.5, 2.5, -72.5], "max": [19.5, 19.5, -43], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-64.5, -7, -11], "max": [-3.5, 2.5, 15.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [3.5, -7, -11], "max": [64.5, 2.5, 15.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "me163": { "engines": 1, "note": "the rocket is the tail; MK 108 in the wing roots; T-Stoff in the fuselage and the wings", "primitives": [
+      { "subsystem": "cockpit", "min": [-5, 1, 7], "max": [5, 12, 18], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "engine", "engine": 0, "min": [-4, -4, -47.5], "max": [4, 5, -24], "rule": "auto: rocket — the aft 30 % of the fuselage tube" },
+      { "subsystem": "fuel", "min": [-23.5, -0.5, -23], "max": [-4, 0.5, 9], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [4, -0.5, -23], "max": [23.5, 0.5, 9], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [-4, -9, -2], "max": [4, 11.5, 7], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "guns", "min": [-37, -0.5, -11], "max": [-23.5, 0.5, 2.5], "rule": "auto: left wing guns — 35..60 % of the half-span, the front half of the chord" },
+      { "subsystem": "guns", "min": [23.5, -0.5, -11], "max": [37, 0.5, 2.5], "rule": "auto: right wing guns — 35..60 % of the half-span, the front half of the chord" },
+      { "subsystem": "controls", "min": [-2.5, -9.5, -47.5], "max": [2.5, 24.5, -28], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-59.5, -0.5, -24.5], "max": [-4, 0.5, 9], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [4, -0.5, -24.5], "max": [59.5, 0.5, 9], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "me262": { "engines": 2, "note": "4 x MK 108 in the nose", "primitives": [
+      { "subsystem": "cockpit", "min": [-7, 2.5, -18], "max": [7, 13, 1.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-6, -7.5, 12.5], "max": [6, -0.5, 36], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-33, -14, -31], "max": [-22, -1, 17], "rule": "hand: the underwing Jumo 004 nacelle, read off the shipped vertices x 22..33, y -14..-1, z -31..17 (left)" },
+      { "subsystem": "engine", "engine": 1, "min": [22, -14, -31], "max": [33, -1, 17], "rule": "hand: the underwing Jumo 004 nacelle, read off the shipped vertices x 22..33, y -14..-1, z -31..17 (right)" },
+      { "subsystem": "fuel", "min": [-6, -7.5, -34.5], "max": [6, 12.5, -18], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-24.5, -0.5, -91.5], "max": [24.5, 27.5, -56.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-79.5, -14.5, -31], "max": [-6, 2.5, 17], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [6, -14.5, -31], "max": [79.5, 2.5, 17], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "b17": { "engines": 4, "note": "tail turret; wing tanks", "primitives": [
+      { "subsystem": "cockpit", "min": [-8, 1, 24.5], "max": [8, 11, 45], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-7, -3, -77.5], "max": [7, 6.5, -69.5], "rule": "auto: tail turret — the last 5 % of the fuselage" },
+      { "subsystem": "engine", "engine": 1, "min": [-28.5, -13.5, 20], "max": [-10.5, 6.5, 52.5], "rule": "hand: inner nacelle (cowl ring x 11..28, y -13..6 at z 50..52, aft to z 24) (left)" },
+      { "subsystem": "engine", "engine": 2, "min": [10.5, -13.5, 20], "max": [28.5, 6.5, 52.5], "rule": "hand: inner nacelle (cowl ring x 11..28, y -13..6 at z 50..52, aft to z 24) (right)" },
+      { "subsystem": "engine", "engine": 0, "min": [-51.5, -10.5, 20], "max": [-33.5, 9.5, 49.5], "rule": "hand: outer nacelle (cowl ring x 34..51, y -10..9 at z 48..49, aft to z 21) (left)" },
+      { "subsystem": "engine", "engine": 3, "min": [33.5, -10.5, 20], "max": [51.5, 9.5, 49.5], "rule": "hand: outer nacelle (cowl ring x 34..51, y -10..9 at z 48..49, aft to z 21) (right)" },
+      { "subsystem": "fuel", "min": [-41, -8.5, 1], "max": [-7, 3, 49.5], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [7, -8.5, 1], "max": [41, 3, 49.5], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "controls", "min": [-41.5, -2.5, -77.5], "max": [41.5, 31.5, -40.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-104.5, -8.5, 1], "max": [-7, 5.5, 49.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [7, -8.5, 1], "max": [104.5, 5.5, 49.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "me110": { "engines": 2, "note": "nose guns; wing tanks", "primitives": [
+      { "subsystem": "cockpit", "min": [-4.5, 4, 35.5], "max": [4.5, 14, 59], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-3.5, -5.5, 38], "max": [3.5, 4, 66.5], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-49.5, -22.5, 56.5], "max": [-14, 18.5, 60.5], "rule": "hand: the propeller disc, x 14..49, y -22..18 at z 60 (a hit surface only under the propellers-as-surfaces law) (left)", "propellerDisc": true },
+      { "subsystem": "engine", "engine": 1, "min": [14, -22.5, 56.5], "max": [49.5, 18.5, 60.5], "rule": "hand: the propeller disc, x 14..49, y -22..18 at z 60 (a hit surface only under the propellers-as-surfaces law) (right)", "propellerDisc": true },
+      { "subsystem": "engine", "engine": 0, "min": [-38, -10.5, 5.5], "max": [-25.5, 8.5, 60.5], "rule": "hand: the DB 601 nacelle, x 26..37, y -10..8, z 6..60 (left)" },
+      { "subsystem": "engine", "engine": 1, "min": [25.5, -10.5, 5.5], "max": [38, 8.5, 60.5], "rule": "hand: the DB 601 nacelle, x 26..37, y -10..8, z 6..60 (right)" },
+      { "subsystem": "fuel", "min": [-41, -10.5, 0.5], "max": [-3.5, 5.5, 66.5], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [3.5, -10.5, 0.5], "max": [41, 5.5, 66.5], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "controls", "min": [-32.5, -2.5, -89.5], "max": [32.5, 17.5, -47], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-110.5, -10.5, 0.5], "max": [-3.5, 5.5, 66.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [3.5, -10.5, 0.5], "max": [110.5, 5.5, 66.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "f86": { "engines": 1, "note": "6 x .50 beside the nose intake", "primitives": [
+      { "subsystem": "cockpit", "min": [-7, 0, 15], "max": [7, 15, 35.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-6, -14.5, 21.5], "max": [6, 0, 46], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-6, -14.5, -89.5], "max": [6, 3, 15], "rule": "auto: jet — the fuselage tube from the tail pipe to the wing root's leading edge (or the canopy)" },
+      { "subsystem": "engine", "engine": 0, "min": [-7, -11, 49], "max": [7, 5.5, 58.5], "rule": "auto: the nose intake — the front 6 % of the length" },
+      { "subsystem": "fuel", "min": [-29.5, -10.5, -27.5], "max": [-6, -8.5, 19], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [6, -10.5, -27.5], "max": [29.5, -8.5, 19], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [-6, -14.5, -2.5], "max": [6, 12.5, 15], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-24.5, -12.5, -89.5], "max": [24.5, 27.5, -52.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-73.5, -10.5, -45], "max": [-6, -6.5, 19], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [6, -10.5, -45], "max": [73.5, -6.5, 19], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "l5": { "engines": 1, "note": "unarmed liaison aircraft", "primitives": [
+      { "subsystem": "cockpit", "min": [-8.5, -2.5, -9.5], "max": [8.5, 6.5, 14.5], "rule": "hand: the cabin under the high wing — no centre-line vertex there; its corners (5,6,-9), (7,6,7), (6,2,-3), (8,2,14), (8,-6,14)" },
+      { "subsystem": "engine", "engine": 0, "min": [-5.5, -7, 14.5], "max": [5.5, 3, 24.5], "rule": "auto: single prop — the nose from the canopy's front (or 30 % of the length) to the spinner" },
+      { "subsystem": "engine", "engine": 0, "min": [-4.5, -2.5, 17], "max": [4.5, 2.5, 24.5], "rule": "auto: the propeller — everything in the front 10 % of the length (this class draws no disc - the box is its nose, kept)" },
+      { "subsystem": "fuel", "min": [-25, 5.5, -9], "max": [-4.5, 6.5, 7], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [4.5, 5.5, -9], "max": [25, 6.5, 7], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "controls", "min": [-23.5, -8.5, -48.5], "max": [23.5, 12.5, -30], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-64.5, 5.5, -9], "max": [-4.5, 6.5, 7], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [4.5, 5.5, -9], "max": [64.5, 6.5, 7], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "yak9": { "engines": 1, "note": "cowl guns, wing tanks", "primitives": [
+      { "subsystem": "cockpit", "min": [-4, 3.5, 0.5], "max": [4, 13, 14.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-3, 1, 14.5], "max": [3, 9, 26.5], "rule": "auto: cowl guns — the upper half of the fuselage for 12 % of the length ahead of the canopy" },
+      { "subsystem": "engine", "engine": 0, "min": [-4, -7, 14.5], "max": [4, 9, 44.5], "rule": "auto: single prop — the nose from the canopy's front (or 30 % of the length) to the spinner" },
+      { "subsystem": "engine", "engine": 0, "min": [-21.5, -18.5, 34], "max": [21.5, 18.5, 44.5], "rule": "auto: the propeller — everything in the front 10 % of the length (the disc's own box; a hit surface only under the propellers-as-surfaces law)", "propellerDisc": true },
+      { "subsystem": "fuel", "min": [-23.5, -3.5, -6], "max": [-3, -1, 25], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [3, -3.5, -6], "max": [23.5, -1, 25], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "controls", "min": [-21.5, -4.5, -56.5], "max": [21.5, 20.5, -31], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-61.5, -3.5, -6], "max": [-3, 2.5, 25], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [3, -3.5, -6], "max": [61.5, 2.5, 25], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "mig15": { "engines": 1, "note": "N-37 + 2 x NS-23 under the nose", "primitives": [
+      { "subsystem": "cockpit", "min": [-9.5, 1, 22.5], "max": [9.5, 13, 41.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-8.5, -10.5, 22], "max": [8.5, 1, 44.5], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-8.5, -10.5, -78.5], "max": [8.5, 7.5, 18.5], "rule": "auto: jet — the fuselage tube from the tail pipe to the wing root's leading edge (or the canopy)" },
+      { "subsystem": "engine", "engine": 0, "min": [-9.5, -10, 47], "max": [9.5, 7, 55.5], "rule": "auto: the nose intake — the front 6 % of the length" },
+      { "subsystem": "fuel", "min": [-8.5, -10.5, 7], "max": [8.5, 12, 22.5], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-24.5, -5.5, -78.5], "max": [24.5, 28.5, -45], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-61.5, -3.5, -31], "max": [-8.5, 0, 18.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [8.5, -3.5, -31], "max": [61.5, 0, 18.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "b29": { "engines": 4, "note": "tail turret; wing tanks", "primitives": [
+      { "subsystem": "cockpit", "min": [-8, 0, 50.5], "max": [8, 11, 77.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-7, -2, -105.5], "max": [7, 10.5, -95.5], "rule": "auto: tail turret — the last 5 % of the fuselage" },
+      { "subsystem": "engine", "engine": 1, "min": [-31.5, -5.5, 8.5], "max": [-21.5, 7.5, 49.5], "rule": "hand: inner nacelle x 22..31, y -5..7, z 9..49 (left)" },
+      { "subsystem": "engine", "engine": 2, "min": [21.5, -5.5, 8.5], "max": [31.5, 7.5, 49.5], "rule": "hand: inner nacelle x 22..31, y -5..7, z 9..49 (right)" },
+      { "subsystem": "engine", "engine": 0, "min": [-66.5, -3.5, 8.5], "max": [-55.5, 8.5, 42.5], "rule": "hand: outer nacelle x 56..66, y -3..8, z 9..42 (left)" },
+      { "subsystem": "engine", "engine": 3, "min": [55.5, -3.5, 8.5], "max": [66.5, 8.5, 42.5], "rule": "hand: outer nacelle x 56..66, y -3..8, z 9..42 (right)" },
+      { "subsystem": "fuel", "min": [-51.5, -5.5, -3], "max": [-7, 7.5, 48.5], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [7, -5.5, -3], "max": [51.5, 7.5, 48.5], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "controls", "min": [-40.5, -0.5, -105.5], "max": [40.5, 41.5, -56.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-135.5, -5.5, -3], "max": [-7, 8.5, 48.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [7, -5.5, -3], "max": [135.5, 8.5, 48.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "f4": { "engines": 2, "note": "M61 under the nose (F-4E)", "primitives": [
+      { "subsystem": "cockpit", "min": [-8.5, 9.5, 4.5], "max": [8.5, 24, 39.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-7.5, -8.5, 34], "max": [7.5, 6, 76], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-15.5, -3.5, -104], "max": [-0.5, 11.5, 20], "rule": "hand: one J79 of the pair side by side in the aft fuselage, nozzle x 3..11 at z -103, duct to the side intake at x 15, z 15..19 (left)" },
+      { "subsystem": "engine", "engine": 1, "min": [0.5, -3.5, -104], "max": [15.5, 11.5, 20], "rule": "hand: one J79 of the pair side by side in the aft fuselage, nozzle x 3..11 at z -103, duct to the side intake at x 15, z 15..19 (right)" },
+      { "subsystem": "fuel", "min": [-7.5, -3.5, -25.5], "max": [7.5, 23.5, 4.5], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-30.5, -3.5, -153.5], "max": [30.5, 46.5, -91], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-84.5, -3.5, -79], "max": [-7.5, 7, -1], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [7.5, -3.5, -79], "max": [84.5, 7, -1], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "f105": { "engines": 1, "note": "M61 in the nose; wing-root intakes, so no nose intake", "primitives": [
+      { "subsystem": "cockpit", "min": [-8.5, -1.5, 27], "max": [8.5, 13.5, 62.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-7.5, -16, 50.5], "max": [7.5, -2.5, 93.5], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-7.5, -17, -140.5], "max": [7.5, 9.5, 24.5], "rule": "auto: jet — the fuselage tube from the tail pipe to the wing root's leading edge (or the canopy)" },
+      { "subsystem": "fuel", "min": [-7.5, -17, -3.5], "max": [7.5, 13, 27], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-62.5, -9.5, -140.5], "max": [62.5, 46.5, -76.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-67.5, -3.5, -64.5], "max": [-7.5, 1.5, 24.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [7.5, -3.5, -64.5], "max": [67.5, 1.5, 24.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "mig17": { "engines": 1, "note": "cannons under the nose", "primitives": [
+      { "subsystem": "cockpit", "min": [-9.5, 3, 6.5], "max": [9.5, 17, 28], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-8.5, -10.5, 11.5], "max": [8.5, 3, 37], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-8.5, -9, -102.5], "max": [8.5, 10.5, 6.5], "rule": "auto: jet — the fuselage tube from the tail pipe to the wing root's leading edge (or the canopy)" },
+      { "subsystem": "engine", "engine": 0, "min": [-9.5, -10.5, 40], "max": [9.5, 8, 49.5], "rule": "auto: the nose intake — the front 6 % of the length" },
+      { "subsystem": "fuel", "min": [-8.5, -10, -11.5], "max": [8.5, 13, 6.5], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-71.5, -1.5, -102.5], "max": [71.5, 37.5, -64.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-78.5, -2.5, -57], "max": [-8.5, 0.5, 14.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [8.5, -2.5, -57], "max": [78.5, 0.5, 14.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "mig21": { "engines": 1, "note": "the belly cannon (MF: GSh-23)", "primitives": [
+      { "subsystem": "cockpit", "min": [-6.5, 3.5, 45.5], "max": [6.5, 13.5, 75.5], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-5.5, -6.5, 65.5], "max": [5.5, 3, 101], "rule": "auto: nose guns — the lower half of the nose, 8..25 % of the length from the tip" },
+      { "subsystem": "engine", "engine": 0, "min": [-5.5, -6.5, -93.5], "max": [5.5, 12, 40], "rule": "auto: jet — the fuselage tube from the tail pipe to the wing root's leading edge (or the canopy)" },
+      { "subsystem": "engine", "engine": 0, "min": [-6.5, -4.5, 105.5], "max": [6.5, 3, 118.5], "rule": "auto: the nose intake — the front 6 % of the length" },
+      { "subsystem": "fuel", "min": [-5.5, -6.5, 20.5], "max": [5.5, 12, 45.5], "rule": "auto: fuselage tank — 12 % of the length behind the canopy" },
+      { "subsystem": "controls", "min": [-25.5, -7.5, -93.5], "max": [25.5, 32.5, -40.5], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-47.5, -3.5, -26.5], "max": [-5.5, 0, 40], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [5.5, -3.5, -26.5], "max": [47.5, 0, 40], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] },
+    "b52": { "engines": 4, "note": "tail guns; wing tanks", "primitives": [
+      { "subsystem": "cockpit", "min": [-10, -10, 67], "max": [10, 5, 111], "rule": "auto: the canopy — the forward-most top of the centre-line profile (tail third to the last 12 % of the nose excluded), 8 % of the length aft and 6 % forward, from halfway down the fuselage" },
+      { "subsystem": "guns", "min": [-9, -9.5, -185.5], "max": [9, 4.5, -169], "rule": "auto: tail turret — the last 5 % of the fuselage" },
+      { "subsystem": "engine", "engine": 1, "min": [-75.5, -14.5, 11.5], "max": [-57.5, -3.5, 51.5], "rule": "hand: inner twin-engine pod x 58..75, y -14..-4, z 12..51 (one pod = one engine meter) (left)" },
+      { "subsystem": "engine", "engine": 2, "min": [57.5, -14.5, 11.5], "max": [75.5, -3.5, 51.5], "rule": "hand: inner twin-engine pod x 58..75, y -14..-4, z 12..51 (one pod = one engine meter) (right)" },
+      { "subsystem": "engine", "engine": 0, "min": [-125.5, -19.5, -24.5], "max": [-107.5, -8.5, 14.5], "rule": "hand: outer twin-engine pod x 108..125, y -19..-9, z -24..14 (left)" },
+      { "subsystem": "engine", "engine": 3, "min": [107.5, -19.5, -24.5], "max": [125.5, -8.5, 14.5], "rule": "hand: outer twin-engine pod x 108..125, y -19..-9, z -24..14 (right)" },
+      { "subsystem": "fuel", "min": [-68, -14.5, -33], "max": [-9, 2, 51.5], "rule": "auto: left wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "fuel", "min": [9, -14.5, -33], "max": [68, 2, 51.5], "rule": "auto: right wing-root tank — the inner 35 % of the half-span" },
+      { "subsystem": "controls", "min": [-48.5, -9.5, -185.5], "max": [48.5, 48.5, -106], "rule": "auto: the aft 25 % of the length — the tail surfaces and the control runs" },
+      { "subsystem": "wing", "min": [-178.5, -19.5, -91], "max": [-9, 2, 51.5], "rule": "auto: left wing — the planform outboard of the fuselage, forward of the tail" },
+      { "subsystem": "wing", "min": [9, -19.5, -91], "max": [178.5, 2, 51.5], "rule": "auto: right wing — the planform outboard of the fuselage, forward of the tail" }
+    ] }
+  }
+}

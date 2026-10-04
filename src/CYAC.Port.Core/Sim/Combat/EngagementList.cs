@@ -13,9 +13,8 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// is identified by its arena near offset and its link is the block's <c>+0x07</c> word.  Node
 /// identity, ordering and the unsigned compare are all part of the contract: two nodes with EQUAL
 /// deadlines swap places on every pass, because
-/// <see cref="NodeSortedInsert"/> inserts before an equal key.  That is visible in the reference
-/// trace — the four due nodes of <c>v11_b2_clear_det</c> step 58,500 come out in the exact reverse
-/// order at 58,501 and back again at 58,502.
+/// <see cref="NodeSortedInsert"/> inserts before an equal key.  In the reference recordings four due
+/// nodes come out in the exact reverse order on one frame and back again on the next.
 /// </para>
 /// <para>
 /// All six routines are transliterated from the bytes; each method's remarks name its address.
@@ -216,8 +215,8 @@ public static class EngagementList
     /// <param name="nodeRef">The node whose deadline just changed.</param>
     /// <remarks>
     /// Two doors: <c>engagement_slot_fsm_advance @image@0x04FB9</c> and
-    /// <c>engagement_new_slot_select_and_commit @image@0x0BD4E</c>.  It is the "my deadline moved,
-    /// re-file me" operation.
+    /// <c>engagement_new_slot_select_and_commit @image@0x0BD4E</c>.  It is the "deadline moved,
+    /// re-file the node" operation.
     /// </remarks>
     public static void SortInsert(PoolArena arena, CombatRegisters registers, ushort nodeRef)
     {

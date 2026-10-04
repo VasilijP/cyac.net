@@ -6,7 +6,7 @@ namespace CYAC.Port.Core.Data;
 // `g_weapon_class_desc_table [0x1158]` (20 x 0x2E, the original `s_weapon_class_desc`), the
 // per-aircraft weapon table `[0x43FE]` (6 x 0x12) and the 4-character weapon-name pool `[0x43B8]`.
 //
-// Field names follow the port model (Model/Combat/WeaponClass.cs) and carry the B5 misnomer notes.
+// Field names follow the port model (Model/Combat/WeaponClass.cs).
 
 /// <summary>One record of the static weapon-class descriptor table.</summary>
 public sealed class WeaponClassRecordDto
@@ -92,16 +92,16 @@ public sealed class WeaponClassRecordDto
     public int AmmoPerShot { get; init; }
 
     /// <summary>
-    /// <c>+0x00..+0x03</c> — the head of the 20-byte leading block whose first byte the schema now
-    /// calls <c>kind_u8</c> (RENAMED R1 — the shipped records hold binary, no reader of a string
-    /// at <c>+0x00</c> exists, and the byte is the weapon KIND the fire authority indexes with; B5
-    /// §4b).  <c>+0x01..+0x03</c> stay open, carried, counted.
+    /// <c>+0x00..+0x03</c> — the head of the 20-byte leading block whose first byte the schema
+    /// calls <c>kind_u8</c> (the shipped records hold binary, no reader of a string at <c>+0x00</c>
+    /// exists, and the byte is the weapon KIND the fire authority indexes with).  <c>+0x01..+0x03</c>
+    /// stay open, carried, counted.
     /// </summary>
     [JsonPropertyName("unknown_0x00")]
     public string? Unknown0x00 { get; init; }
 
     /// <summary>
-    /// <c>+0x06..+0x0F</c> — the rest of the leading block, minus the two fields B5 identified.
+    /// <c>+0x06..+0x0F</c> — the rest of the leading block, minus the two known fields.
     /// Every gun record is byte-identical here; the three guided records share a second pattern.
     /// </summary>
     [JsonPropertyName("unknown_0x06")]
@@ -166,8 +166,8 @@ public sealed class AircraftWeaponRecordDto
     /// <c>player_weapon_loadout_publish @image@0x2762D</c>: <c>mov al,[bx+0] / mov [0xED32],al</c>.
     /// The word is published as a byte, so only the low byte reaches the cockpit's counter; the whole
     /// word is carried here because that is what the table holds.  Shipped: 15 for the F-4E and the
-    /// MiG-21MF, 0 for the four gun-only aircraft. Named in H10b — the reader is two instructions
-    /// before the slot walk.
+    /// MiG-21MF, 0 for the four gun-only aircraft.  The reader is two instructions before the slot
+    /// walk.
     /// </remarks>
     [JsonPropertyName("chaffStock")]
     public int ChaffStock { get; init; }

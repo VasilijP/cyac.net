@@ -24,7 +24,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </remarks>
 public sealed class PoolArena
 {
-    private readonly byte[] _bytes;
+    private byte[] _bytes;
     private bool[]? _written;
 
     /// <summary>Wraps a copy of an arena region.</summary>
@@ -39,7 +39,7 @@ public sealed class PoolArena
     }
 
     /// <summary>The near offset the region starts at.</summary>
-    public ushort BaseOffset { get; }
+    public ushort BaseOffset { get; private set; }
 
     /// <summary>How many bytes the region holds.</summary>
     public int Length => _bytes.Length;
@@ -49,6 +49,31 @@ public sealed class PoolArena
 
     /// <summary>An owning copy.</summary>
     public PoolArena Clone() => new(_bytes, BaseOffset);
+
+    /// <summary>
+    /// Replaces the whole region with another arena image at another base, so that near pointers taken
+    /// from a recorded machine state resolve inside it.
+    /// </summary>
+    /// <param name="bytes">The arena bytes, starting at <paramref name="baseOffset"/>.</param>
+    /// <param name="baseOffset">The descriptor's <c>+0x04</c> BASE of the image.</param>
+    /// <remarks>
+    /// Used only when replaying a recorded trace; a live session keeps the arena it was built with.  When
+    /// the length changes and write tracking is on, the write set restarts empty at the new length.
+    /// </remarks>
+    public void LoadImage(ReadOnlySpan<byte> bytes, ushort baseOffset)
+    {
+        if (_bytes.Length != bytes.Length)
+        {
+            _bytes = new byte[bytes.Length];
+            if (_written is not null)
+            {
+                _written = new bool[bytes.Length];
+            }
+        }
+
+        bytes.CopyTo(_bytes);
+        BaseOffset = baseOffset;
+    }
 
     /// <summary>True when a near range falls inside the region.</summary>
     /// <param name="nearOffset">The near offset.</param>
@@ -78,7 +103,7 @@ public sealed class PoolArena
     public void TrackWrites() => _written ??= new bool[_bytes.Length];
 
     /// <summary>
-    /// Clears the write set without turning tracking off — C7's addition, so the assembled driver's
+    /// Clears the write set without turning tracking off, so the assembled driver's
     /// verification can separate the write set of ONE stage from the frame's.  A no-op when
     /// tracking is off.
     /// </summary>
@@ -133,7 +158,7 @@ public sealed class PoolArena
     /// <summary>
     /// Suspends write tracking until the returned handle is disposed, then restores the write set to
     /// exactly what it was — so bytes an oracle-fed SEAM's callee installs do not join the port's own
-    /// write set.  (C2 addition; C1's behaviour is unchanged when it is never called.)
+    /// write set.
     /// </summary>
     /// <returns>A handle that restores the write set.</returns>
     public IDisposable SuspendWriteTracking() => new WriteTrackingScope(this);

@@ -17,12 +17,10 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// <c>image@0x0272B..0x027B5</c>.
 /// </para>
 /// <para>
-/// Two naming discrepancies worth calling out, both benign: the arm names <c>Ascend</c> /
-/// <c>Descend</c> / <c>ApproachArm</c> describe an "altitude approach" that the bytes do not support —
-/// the phase is the projectile SPEED envelope (already ported as
-/// <see cref="ProjectileSpeedEnvelope"/>), and the port uses the corrected names; and the
-/// <c>SameTargetArm</c> is really "the grid selected our own LAUNCHER" (<c>cmp [si+6],ax</c>
-/// @<c>image@0x02973</c> compares the record's <c>+0x06</c> OWNER, not its <c>+0x08</c> target).
+/// The phase at <c>image@0x027C7</c> is the projectile SPEED envelope (ported as
+/// <see cref="ProjectileSpeedEnvelope"/>), not an altitude approach; and the test at
+/// <c>image@0x02973</c> (<c>cmp [si+6],ax</c>) asks whether the grid selected the shot's own
+/// LAUNCHER — it compares the record's <c>+0x06</c> OWNER, not its <c>+0x08</c> target.
 /// </para>
 /// </remarks>
 public static class CombatObjectTick
@@ -164,8 +162,8 @@ public static class CombatObjectTick
     }
 
     /// <summary>
-    /// image@0x027C7..0x02889 — the SPEED ENVELOPE (already ported as
-    /// <see cref="ProjectileSpeedEnvelope"/>; verified here for the first time against real spawns)
+    /// image@0x027C7..0x02889 — the SPEED ENVELOPE
+    /// (<see cref="ProjectileSpeedEnvelope"/>)
     /// followed by the motor-bit write.  The position advance itself is in
     /// <see cref="AcquisitionPhase"/>, where the original does it.
     /// </summary>
@@ -374,7 +372,7 @@ public static class CombatObjectTick
 /// <para>
 /// The walk starts at slot 29 (<c>mov si,0xb479</c> @<c>image@0x0268E</c>) and steps DOWN by
 /// <c>0x1B</c> until it passes <c>0xB16A</c> (<c>image@0x026A0</c>/<c>0x026A3</c>, an UNSIGNED
-/// <c>jae</c>).  C1 §4.12.4 flagged it: the order fixes the RNG draw order inside every
+/// <c>jae</c>).  The order fixes the RNG draw order inside every
 /// <c>combat_object_tick</c> subtree, so a forwards walk diverges the moment two slots draw in the
 /// same frame.
 /// </para>

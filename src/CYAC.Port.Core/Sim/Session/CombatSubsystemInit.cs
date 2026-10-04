@@ -11,7 +11,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// <para>
 /// This is the piece without which nothing can fire.  <c>combat_spawn_slot_alloc_and_film_record
 /// @image@0x02423</c> does NOT create a projectile's world object — it reuses the one already at
-/// <c>slot[+0x02]</c> (<c>image@0x024B0</c>, "pre-existing, never assigned", C6's own note) — and
+/// <c>slot[+0x02]</c> (<c>image@0x024B0</c>; that routine never assigns it) — and
 /// that object is allocated HERE, once per session, then immediately deactivated:
 /// </para>
 /// <code>
@@ -30,11 +30,11 @@ namespace CYAC.Port.Core.Sim.Session;
 /// RELOCATE the constant, not copy the object.
 /// </para>
 /// <para>
-/// <b>What a missing call looks like</b>, measured on the port before this landed: every spawn slot's
-/// <c>+0x02</c> stayed 0, so the first AI shot of the sortie built its projectile through
-/// <c>CombatObjectView(arena, 0)</c> and wrote the shot's flags and position over arena bytes
-/// <c>0x0002..0x0011</c> — which is the FIRST mission object's record.  The symptom was a
-/// <c>g_render_object_list_head [0x0096]</c> sibling chain that walked off the arena on frame 341.
+/// <b>What a missing call looks like</b>: every spawn slot's
+/// <c>+0x02</c> stays 0, so the first AI shot of the sortie builds its projectile through
+/// <c>CombatObjectView(arena, 0)</c> and writes the shot's flags and position over arena bytes
+/// <c>0x0002..0x0011</c> — which is the FIRST mission object's record, and the
+/// <c>g_render_object_list_head [0x0096]</c> sibling chain then walks off the arena.
 /// </para>
 /// </remarks>
 public static class CombatSubsystemInit
@@ -104,8 +104,8 @@ public static class CombatSubsystemInit
 
     /// <summary>
     /// The class record the DEFERRED-EFFECT pool's ten objects are instantiated from — a DGROUP near
-    /// pointer to <c>image@0x4174E</c> (<c>gx_subsystem_init_10x0E @image@0x03A04</c>;
-    /// corrected the scanner's "magic seed 0x59EE" the same way it corrected <c>0x74AE</c>).
+    /// pointer to <c>image@0x4174E</c> (<c>gx_subsystem_init_10x0E @image@0x03A04</c>), not a magic
+    /// seed, exactly like <c>0x74AE</c>.
     /// </summary>
     public const ushort DeferredEffectClassRecord = 0x59EE;
 
@@ -162,12 +162,12 @@ public static class CombatSubsystemInit
 
         // gx_subsystem_init_5x06 @image@0x2DB2A: the five CRATER objects.  Without them
         // subsystem5x06_per_frame_slot_fire has no object to place and a ground impact leaves no
-        // mark, which is the "no smoking wreck" half of the defect.
+        // mark and no smoking wreck.
         allocated += CraterPool.Initialise(registers, Insert);
 
-        // H16 seam 2 — gx_subsystem_init_5x1C @image@0x0AB70: the five CHAFF/FLARE cloud objects.
+        // gx_subsystem_init_5x1C @image@0x0AB70: the five CHAFF/FLARE cloud objects.
         // Without them countermeasure_cloud_spawn finds no slot, returns 0, and the dispensers take
-        // their pool-full arm — which is why the cockpit's counters were frozen at 15/15. The slots
+        // their pool-full arm, so the cockpit's counters would stay frozen at 15/15. The slots
         // live in their own CountermeasureTable, not in the register file: the declared window is
         // 26 bytes short of the real table (see that type's remarks).
         allocated += CountermeasurePool.Initialise(countermeasures, Insert);
@@ -188,12 +188,11 @@ public static class CombatSubsystemInit
     /// The slots themselves exist from the moment the register file does — they are DGROUP — but
     /// their <c>ext_ptr_a/b/c</c> are zero until this runs, and <c>slot_alloc_and_activate</c> never
     /// creates them (it only re-stamps <c>ext_ptr_a</c>'s class, <c>image@0x2C655</c>).  So without
-    /// this call the whole ejection sequence writes through a null pool pointer, which is why H5a
-    /// counted <c>per_object_tick</c> instead of running it.
+    /// this call the whole ejection sequence writes through a null pool pointer.
     /// </para>
     /// <para>
     /// <c>ext_ptr_a</c> is born through <c>spawn_dispatch_object @image@0x06F33</c> with the 58-byte
-    /// template whose prototype is <c>[0x24E8]</c> — H6b's DROPPED 20th engagement prototype
+    /// template whose prototype is <c>[0x24E8]</c> — the DROPPED 20th engagement prototype
     /// <c>"Man"</c>, whose <c>class_record_nearptr</c> is <c>0x5334</c> = <c>eject1</c>.  Nothing
     /// else in the image references that prototype, so its only surviving use is this: the ejecting
     /// pilot.  <c>ext_ptr_b</c> (<c>eject1</c> again) and <c>ext_ptr_c</c> (<c>canopy</c>
@@ -272,7 +271,7 @@ public static class CombatSubsystemInit
     public const ushort CanopyClassRecord = 0x5030;
 
     /// <summary>
-    /// The prototype the pilot's spawn template names: <c>[0x24E8]</c>, H6b's dropped 20th
+    /// The prototype the pilot's spawn template names: <c>[0x24E8]</c>, the dropped 20th
     /// engagement prototype <c>"Man"</c> (<c>mov word [bp-0x52],0x24e8</c> @<c>image@0x2C2E6</c>).
     /// </summary>
     public const ushort DroppedManPrototype = 0x24E8;

@@ -8,7 +8,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// The determinism eras this build knows.
 /// </summary>
 /// <remarks>
-/// "A replay is valid only under the kernel era it names." An era bump is required by any change to
+/// A replay is valid only under the kernel era it names.  An era bump is required by any change to
 /// the step length or step schedule, to the <c>Sim</c> draw order or <c>prng_*</c> semantics, to
 /// input landmark semantics, to a field's INT/DUAL/FLOAT class, or to the transformed data an
 /// integer-side table comes from.
@@ -16,8 +16,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 public static class KernelEra
 {
     /// <summary>
-    /// <c>det_v1</c> — the era ratified (amendment A1: <c>STEP_TICKS = 5</c>, <c>Sim.*</c>
-    /// on LFSR16), and the profile id the <c>det_v1</c> emulator exes are stamped with.
+    /// <c>det_v1</c> — <c>STEP_TICKS = 5</c>, the <c>Sim.*</c> streams on LFSR16.
     /// </summary>
     public const string DetV1 = "det_v1";
 }
@@ -36,14 +35,14 @@ public static class KernelEra
 /// </param>
 /// <param name="StreamPolicy">
 /// Which random stream the kernel draws from, and with which generator — the kernel makes exactly ONE draw
-/// (<c>prng_rand8</c> inside the state-3 pull-up arm;
+/// (<c>prng_rand8</c> inside the state-3 pull-up arm).
 /// </param>
 /// <param name="FieldSetHash">
 /// A hash over the ORIGINAL field set the kernel reads and writes — every
 /// <c>s_aircraft_master</c> offset the port models, every DGROUP window in the chain's read/write
 /// set, and the player world-object fields the chain integrates.  A field entering or leaving that
-/// set changes what a replay's state means, so it is part of the era (§4.4 "a field migrating
-/// between INT / DUAL / FLOAT").
+/// set changes what a replay's state means, so it is part of the era, as is a field
+/// migrating between INT / DUAL / FLOAT.
 /// </param>
 public readonly record struct FlightKernelEra(
     string Era,
@@ -63,9 +62,8 @@ public readonly record struct FlightKernelEra(
     /// <c>(guest offset, byte length, name)</c>.
     /// </summary>
     /// <remarks>
-    /// Derived from (two independent derivations: the read/write sets,
-    /// and an exhaustive Capstone sweep of direct-addressed operands over the chain's 69-function
-    /// call closure) narrowed to the windows the PORT's kernel consumes — the landing-zone tables,
+    /// Derived two independent ways (the measured read/write sets, and an exhaustive sweep of
+    /// direct-addressed operands over the chain's 69-function call closure), narrowed to the windows the PORT's kernel consumes — the landing-zone tables,
     /// the named-mesh slots and the OOM-abort tree's globals sit behind the
     /// <see cref="IKernelWorld"/> seam and are the world's state, not the kernel's.
     /// </remarks>
@@ -94,7 +92,7 @@ public readonly record struct FlightKernelEra(
 
     /// <summary>
     /// The player world-object fields the chain integrates — <c>s_object_slot</c> offsets inside the
-    /// block <c>master[+0x11A]</c> points at (K0 finding F1).
+    /// block <c>master[+0x11A]</c> points at.
     /// </summary>
     public static IReadOnlyList<(int Offset, int Length, string Name)> PlayerObjectFields { get; } =
     [

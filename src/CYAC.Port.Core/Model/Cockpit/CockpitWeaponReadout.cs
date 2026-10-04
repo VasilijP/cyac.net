@@ -3,7 +3,7 @@ using CYAC.Port.Core.Data;
 namespace CYAC.Port.Core.Model.Cockpit;
 
 /// <summary>
-/// H10a fix pass — what the cockpit's WEAPON + AMMO region prints: the selected slot's name and its
+/// What the cockpit's WEAPON + AMMO region prints: the selected slot's name and its
 /// rounds, out of <c>exe/weapons.json</c>.
 /// </summary>
 /// <param name="Name">
@@ -16,7 +16,7 @@ namespace CYAC.Port.Core.Model.Cockpit;
 /// The name EXACTLY as the pool holds it, space-padded to four characters.  The panel's region 6
 /// prints it through <c>"%4s %4d"</c>, where the padding is invisible, but the HUD overlay prints
 /// <c>"%s:%d"</c> (<c>image@0x0C895</c>) and the padding SHOWS: the original's MiG-15 reads
-/// <c>"Π37:40"</c>, not <c>"Π37:40"</c> (a captured frame of the original).
+/// <c>"Π37 :40"</c>, not <c>"Π37:40"</c> (a captured frame of the original).
 /// </param>
 public readonly record struct CockpitWeaponReadout(
     string Name, int Rounds, int Slot, string? PaddedName = null)
@@ -49,10 +49,9 @@ public readonly record struct CockpitWeaponReadout(
     /// DEFAULT slot.  Region 6 then prints <c>[0xED2C + 2·[0xED2A]]</c> beside the slot's name.
     /// </para>
     /// <para>
-    /// An earlier pass named those three head words in the document itself — <c>chaffStock</c>,
-    /// <c>flareStock</c>, <c>defaultSlot</c> — from <c>image@0x2762D..0x27635</c> (<c>[0xED32] =
-    /// record[+0x00]</c>, <c>[0xED33] = record[+0x02]</c>, both published as BYTES), so this no longer
-    /// reads them positionally out of a hex blob.
+    /// The document names those three head words — <c>chaffStock</c>, <c>flareStock</c>,
+    /// <c>defaultSlot</c> — after <c>image@0x2762D..0x27635</c> (<c>[0xED32] = record[+0x00]</c>,
+    /// <c>[0xED33] = record[+0x02]</c>, both published as BYTES).
     /// </para>
     /// </remarks>
     public static CockpitWeaponReadout For(

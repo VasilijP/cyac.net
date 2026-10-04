@@ -14,7 +14,7 @@
       "mirror": "x",
       "bareMetal": "none",
       "replaces": null,
-      "note": "bootstrap: shipped records 73; replaces DROPPED 2026-09-12 (P19): record 73 is fuselage skin (colour 22 on a colour-22 base, the dorsal fillet at the fin root, the paint tree's root split plane), a DecalConditioning false positive that hid a structural face and left a hole through the rear fuselage; the cross had also been moved 25 units forward of it"
+      "note": "bootstrap: shipped records 73; replaces a dropped placement: record 73 is fuselage skin (colour 22 on a colour-22 base, the dorsal fillet at the fin root, the paint tree's root split plane), a DecalConditioning false positive that hid a structural face and left a hole through the rear fuselage; the cross had also been moved 25 units forward of it"
     }
   },
   "add": [

@@ -31,7 +31,7 @@ public sealed class DataTreeNotFoundException : Exception
 }
 
 /// <summary>
-/// Finds the transformed data tree the port reads (transform-, the P0 resource locator).
+/// Finds the transformed data tree the port reads.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -192,7 +192,7 @@ public static class DataLocator
     /// The path does not exist, is a file, or is a directory with no <c>manifest.json</c>.
     /// </exception>
     /// <remarks>
-    /// Noticed in P2, fixed in P5: the port would then read a DIFFERENT tree from the one it was
+    /// Without this check the port would read a DIFFERENT tree from the one it was
     /// told to read, and every symptom of that — stale data, a missing document, the wrong mission
     /// list — points anywhere but at the typo that caused it.  The search order for the IMPLICIT
     /// case is unchanged; so is <c>CYAC_DATA</c>, which is set once and rarely re-read.

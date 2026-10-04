@@ -238,7 +238,7 @@ public sealed class NavSlots
     /// (<c>image@0x08E22..0x08E4A</c>).
     /// </para>
     /// <para>
-    /// The per-slot check is FOUR tests, and the port had only the first two: the slot's near pointer
+    /// The per-slot check is FOUR tests: the slot's near pointer
     /// must be non-zero (<c>image@0x08DBC</c>); the object's <c>+0x02</c> flag word must have bit 0
     /// (<c>test es:[bx+2],1</c> @<c>image@0x08DCB</c>); its engagement sub-record's <c>[+0x0D]</c> type
     /// byte must NOT be 6 (<c>image@0x08DDB</c>); and its <c>+0x00</c> class pointer must NOT be the

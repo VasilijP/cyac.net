@@ -27,8 +27,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// <para>
 /// <c>[0xEDAE]</c>, the per-node dt the manoeuvring geometry divides by, is
 /// <c>[0xF0D2] − [0xED5D]</c> — so a host that never advances the frame time hands
-/// <c>ArcDecay</c> a zero divisor and the port faults where the 8086 would <c>#DE</c>
-/// (<c>CombatKernelFixtures.DeclaredResiduals</c>'s second entry, from the other direction).
+/// <c>ArcDecay</c> a zero divisor and the port faults where the 8086 would <c>#DE</c>.
 /// </para>
 /// <para>
 /// The port supplies <c>dt</c> from its own clock rather than from the BIOS tick delta the original

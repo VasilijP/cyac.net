@@ -6,10 +6,6 @@ namespace CYAC.Port.Core.Sim.Combat.Vm;
 /// <c>engagement_script_commit_timer @image@0x048EA</c> — the delay word every behaviour opcode
 /// commits, and the two sentinels that bypass the frame arithmetic.
 /// </summary>
-/// <remarks>
-/// An older name for this was <c>FUN_400a</c> / "engagement_slot_angle_commit";
-/// settled it — nothing about it is angular.
-/// </remarks>
 public static class EngagementScriptTimer
 {
     /// <summary>The clamp the committed frame is capped at: <c>0x1FFC</c> (~546 s at 15 fps).</summary>
@@ -93,10 +89,10 @@ public static class EngagementShotAngles
     /// </summary>
     /// <param name="registers">The combat register file.</param>
     /// <remarks>
-    /// *(the ADMISSION commit arm (<c>image@0x0BCF1</c>) and the COALITION
-    /// commit arm (<c>image@0x0BB20</c>) both reach this leaf from OUTSIDE the VM, with no
-    /// <see cref="EngagementVmContext"/> in hand; C4's behaviour is unchanged — the context overload
-    /// still counts the compiler arm and then runs this body.)*
+    /// The ADMISSION commit arm (<c>image@0x0BCF1</c>) and the COALITION commit arm
+    /// (<c>image@0x0BB20</c>) both reach this leaf from OUTSIDE the VM, with no
+    /// <see cref="EngagementVmContext"/> in hand; the context overload counts the compiler arm and
+    /// then runs this body.
     /// </remarks>
     public static void RestartMode8(CombatRegisters registers)
     {
@@ -114,7 +110,7 @@ public static class EngagementShotAngles
 
     /// <summary>
     /// <c>engagement_shot_angle_decide @image@0x04FE6</c> — a 45°/315° coin flip, floored to level
-    /// at short range, then run through C3a's range selector.
+    /// at short range, then run through the range selector.
     /// </summary>
     /// <param name="context">The VM context.</param>
     /// <returns>The original's <c>AX</c>.</returns>
@@ -144,9 +140,8 @@ public static class EngagementShotAngles
     /// <returns>The original's <c>AX</c> — the value it also leaves in <c>[0xED83]</c>.</returns>
     /// <remarks>
     /// <para>
-    /// Its three RNG draws are the consumer map's <c>0x04E9E</c> / <c>0x04EC4</c> / <c>0x04ED6</c>
-    /// rows, all <c>prng_rand_bounded(0x50)</c> with different offsets, plus a FOURTH the map does
-    /// not list separately: the <c>image@0x04EAD</c> arm re-enters the <c>0x04E9E</c> call site with
+    /// Its three RNG draws are at <c>0x04E9E</c> / <c>0x04EC4</c> / <c>0x04ED6</c>, all
+    /// <c>prng_rand_bounded(0x50)</c> with different offsets, plus a FOURTH: the <c>image@0x04EAD</c> arm re-enters the <c>0x04E9E</c> call site with
     /// <c>AX = 0x28</c> (<c>jmp 0x45be</c>), so the same instruction serves two tiers with different
     /// bounds.
     /// </para>

@@ -4,7 +4,7 @@ namespace CYAC.Port.Core.Model.Mission;
 
 /// <summary>
 /// What a class id in a mission file denotes: the two engine pseudo-classes, the 19 aircraft/vehicle
-/// classes and the 19 scenery prototypes — and, where the repo documents the link, the mesh class
+/// classes and the 19 scenery prototypes — and, where the link is known, the mesh class
 /// record that draws it.
 /// </summary>
 /// <remarks>
@@ -20,11 +20,11 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <b>Mesh resolution is deliberately partial.</b> <see cref="MeshClass(int)"/> answers for the scenery
 /// ids (their names are descriptor names) and for the six flyable aircraft, where the chain is documented
 /// end to end: the flyable table <c>g_flyable_statblock_ptr_table</c> (DGROUP <c>0x0FBC</c>) pins aircraft
-/// index ↔ class id (0 → 22, …) that name table left the decoder; the transform reads the names through
+/// index ↔ class id (0 → 22, …); the transform reads the names through
 /// the flyable table, and <c>AircraftDefinition.FlyableBasenames</c> pins the same index ↔ the asset
-/// basename the class record carries.  For the other 13 aircraft/vehicle ids the repo has no cited
-/// class-id → mesh-descriptor link, so this type answers <see langword="null"/> rather than guess — even
-/// where a same-looking name exists in <see cref="ClassRegistry"/> (reported as an open item).
+/// basename the class record carries.  For the other 13 aircraft/vehicle ids no class-id →
+/// mesh-descriptor link is known, so this type answers <see langword="null"/> rather than guess — even
+/// where a same-looking name exists in <see cref="ClassRegistry"/>.
 /// </para>
 /// </remarks>
 public static class MissionClassCatalog
@@ -65,7 +65,7 @@ public static class MissionClassCatalog
     }
 
     /// <summary>
-    /// The mesh basename a class id draws with, when the repo documents the link; otherwise
+    /// The mesh basename a class id draws with, when the link is known; otherwise
     /// <see langword="null"/>.
     /// </summary>
     /// <param name="classId">A class-table id.</param>
@@ -81,7 +81,7 @@ public static class MissionClassCatalog
 
     /// <summary>
     /// The class record from <see cref="ClassRegistry"/> for a class id, or <see langword="null"/> when
-    /// the link is undocumented or the mesh is outside the class census.
+    /// the link is unknown or the mesh is not in the class registry.
     /// </summary>
     /// <param name="classId">A class-table id.</param>
     public static ClassRecord? MeshClass(int classId)

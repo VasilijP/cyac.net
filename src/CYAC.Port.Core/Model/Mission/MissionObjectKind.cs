@@ -5,8 +5,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// in the tag stream and the engine dispatches on it at <c>image@0x099CC..</c>.
 /// </summary>
 /// <remarks>
-/// Names and semantics: (the opener census) and <c>CYAC.Formats.EaLib.SDataModel</c>'s authoring
-/// vocabulary, which this enum mirrors one-for-one. Shipped use across the 54 containers: 2748
+/// Names and semantics: <c>CYAC.Formats.EaLib.SDataModel</c>'s authoring vocabulary, which this enum mirrors one-for-one. Shipped use across the 54 containers: 2748
 /// <see cref="ClassInstance"/>, 81 <see cref="NavWaypoint"/>, 67 <see cref="Marker"/>, 12
 /// <see cref="Airport"/>, 1 <see cref="GroundEffect"/>, 0 <see cref="NamedMesh"/>.
 /// </remarks>
@@ -27,11 +26,11 @@ public enum MissionObjectKind
     /// <summary>
     /// Opener <c>0x04</c> — a cockpit nav waypoint.  Its lead byte is the slot index into
     /// <c>g_nav_slot_record_array [0xB564]</c> (stride 0x2C) and its label is the name the nav/briefing
-    /// map shows (<c>nav_slot_record_register @0x08CE4</c>, P15 closure c).
+    /// map shows (<c>nav_slot_record_register @0x08CE4</c>).
     /// </summary>
     NavWaypoint,
 
-    /// <summary>Opener <c>0x05</c> — kind 0xFFFB, a ground effect spawned via <c>subsystem4x19_row_attach (ex-projectile_spawn)</c>.</summary>
+    /// <summary>Opener <c>0x05</c> — kind 0xFFFB, a ground effect spawned via <c>subsystem4x19_row_attach</c>.</summary>
     GroundEffect,
 
     /// <summary>

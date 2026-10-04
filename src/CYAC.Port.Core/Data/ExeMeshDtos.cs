@@ -193,8 +193,8 @@ public sealed class ExeMeshLodDescriptorDto
     /// takes either a byte arm that sign-extends three <c>cwde</c> components and advances <c>add
     /// si,3</c> (<c>image@0x196FB..0x1971B</c>) or a word arm that reads three words and advances
     /// <c>add si,6</c> (<c>image@0x1972B..0x19744</c>). Eleven of the tree's 23 inline LODs are
-    /// byte-encoded; reading them as words was the defect H8 §11 traced to the ejected canopy's
-    /// screen-filling cyan polygon.
+    /// byte-encoded; reading them as words turns the ejected canopy into a screen-filling cyan
+    /// polygon.
     /// </remarks>
     [JsonPropertyName("inlineVertexEncoding")]
     public string? InlineVertexEncoding { get; init; }
@@ -299,7 +299,7 @@ public sealed class ExeMeshSlotDto
     [JsonPropertyName("dgroup")]
     public string? Dgroup { get; init; }
 
-    /// <summary>The slot record's <c>image@</c> offset — the key the law-L4 residue is stated in.</summary>
+    /// <summary>The slot record's <c>image@</c> offset — the key the residue below is stated in.</summary>
     [JsonPropertyName("image")]
     public string? Image { get; init; }
 
@@ -383,7 +383,7 @@ public sealed class ExeMeshDocumentDto
     public List<ExeMeshLodDto>? Lods { get; init; }
 
     /// <summary>
-    /// Law L4: every byte inside the structures this document claims that the model does not name,
+    /// Every byte inside the structures this document claims that the model does not name,
     /// keyed <c>unknown_&lt;image offset&gt;</c> so the round trip still closes.
     /// </summary>
     [JsonPropertyName("unknown")]

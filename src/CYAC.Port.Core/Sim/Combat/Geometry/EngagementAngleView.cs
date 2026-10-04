@@ -7,9 +7,9 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// <remarks>
 /// <para>
 /// INT-only: every field here decides where an enemy points and therefore whether it hits.  The view is byte-backed
-/// over <see cref="CombatRegisters"/> rather than a record of C# fields for the reason C1 gives for the register file
-/// itself — these globals OVERLAY each other. The clearest case is the engagement SPEED (ex-"the arc accumulator",
-/// R1): <c>[0xED79]</c> is its low word, <c>[0xED7B]</c> its high word, and <c>[0xED7A]</c> is a THIRD,
+/// over <see cref="CombatRegisters"/> rather than a record of C# fields for the same reason as the register file
+/// itself — these globals OVERLAY each other. The clearest case is the engagement SPEED:
+/// <c>[0xED79]</c> is its low word, <c>[0xED7B]</c> its high word, and <c>[0xED7A]</c> is a THIRD,
 /// independently-addressed word straddling the two (<c>image@0x04A74</c> reads <c>[0xED7A]</c> for the ceiling test
 /// while <c>image@0x04A90</c> updates <c>[0xED79]/[0xED7B]</c>).  With a flat store that aliasing is free and exact.
 /// </para>
@@ -34,7 +34,7 @@ public readonly struct EngagementAngleView(CombatRegisters registers)
     /// <summary><c>g_alt_object_farptr_off [0x00C0]</c> — the player's pool object.</summary>
     public const int PlayerObjectOffset = 0x00C0;
 
-    /// <summary><c>g_engagement_subject_copy_pos_x_lo (ex-g_weapon_fire_pos_x_lo) [0xED42]</c> — the fire-position triple's first i32.</summary>
+    /// <summary><c>g_engagement_subject_copy_pos_x_lo [0xED42]</c> — the fire-position triple's first i32.</summary>
     public const int FirePositionOffset = 0xED42;
 
     /// <summary><c>g_engagement_slot_heading [0xED4E]</c>.</summary>
@@ -164,16 +164,16 @@ public readonly struct EngagementAngleView(CombatRegisters registers)
     public CombatPosition InterceptPosition => new(InterceptX, InterceptY, InterceptZ);
 
     /// <summary>
-    /// Its <c>+0x12</c> — the target's HEADING word (<c>[0xEDC2]</c>).  it is the snapshot's
+    /// Its <c>+0x12</c> — the target's HEADING word (<c>[0xEDC2]</c>).  It is the snapshot's
     /// orientation field, which is why the complex-bank arm subtracts it from our own heading.
     /// </summary>
     public short InterceptHeading => Signed(0xEDC2);
 
-    // ── the engagement SPEED (ex-"arc accumulator") and its ARC envelope ────────────────────────
+    // ── the engagement SPEED and its ARC envelope ──────────────────────────────────────────────
 
     /// <summary>
     /// <c>[0xED79..0xED7C]</c> — the engagement's Q8 SPEED, signed 32-bit
-    /// (<c>g_engagement_speed_q8_lo_word</c>/<c>_hi_word</c>; ex-"the Q8.8 arc accumulator", R1).
+    /// (<c>g_engagement_speed_q8_lo_word</c>/<c>_hi_word</c>).
     /// Aliased at byte granularity with <see cref="SpeedIntegerPart"/>.
     /// </summary>
     public int SpeedQ8
@@ -183,7 +183,7 @@ public readonly struct EngagementAngleView(CombatRegisters registers)
     }
 
     /// <summary>
-    /// <c>g_engagement_speed_int_word [0xED7A]</c> (ex-<c>g_engagement_arc_accum_lo</c>, R1) — the
+    /// <c>g_engagement_speed_int_word [0xED7A]</c> — the
     /// OVERLAPPING middle word (bits 8..23 of <see cref="SpeedQ8"/>), i.e. the speed's INTEGER part,
     /// which is what every arc ceiling/floor comparison reads.
     /// </summary>
@@ -228,8 +228,8 @@ public readonly struct EngagementAngleView(CombatRegisters registers)
     public short ArcDecayRate => Signed(0xB52E);
 
     /// <summary>
-    /// <c>g_engagement_node_dt_i16 [0xEDAE]</c> (ex-<c>g_enemy_spawn_angle_divisor</c>, R1 — it is a
-    /// per-node dt, <c>[0xF0D2] − [0xED5D]</c>, not a divisor) — the shared Q8 rate scale.
+    /// <c>g_engagement_node_dt_i16 [0xEDAE]</c> (a per-node dt,
+    /// <c>[0xF0D2] − [0xED5D]</c>) — the shared Q8 rate scale.
     /// </summary>
     public short NodeDt
     {
@@ -258,7 +258,7 @@ public readonly struct EngagementAngleView(CombatRegisters registers)
     /// <summary><c>g_engagement_range_ref [0xEDA2]</c>.</summary>
     public short RangeReference => Signed(0xEDA2);
 
-    /// <summary><c>g_engagement_arc_desc_w16 [0xEDA4] (ex-g_engagement_actual_window, H2)</c>.</summary>
+    /// <summary><c>g_engagement_arc_desc_w16 [0xEDA4]</c>.</summary>
     public ushort ActualWindow => _registers.Word(0xEDA4);
 
     /// <summary><c>g_acq_weapon_type_ref [0xEDA6]</c>.</summary>

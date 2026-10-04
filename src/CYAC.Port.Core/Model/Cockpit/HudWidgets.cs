@@ -9,10 +9,10 @@ namespace CYAC.Port.Core.Model.Cockpit;
 /// </summary>
 /// <remarks>
 /// The mask lives in <c>SI</c> for the whole function and every arm is one <c>test si, bit</c>.  The
-/// names here are what each arm DRAWS, which is not always what the round-17c table called it: bit
+/// names here are what each arm DRAWS: bit
 /// <c>0x002</c> draws the vertical-speed line and bit <c>0x004</c> the heading number, and bit
 /// <c>0x020</c> is the weapon+ammo readout (its LUT read at <c>image@0x0C885</c> is
-/// <c>[bx − 0x12D4] ≡ g_hud_weapon_slot_ammo [0xED2C]</c>, H10a F8), not a "chance to hit" — the
+/// <c>[bx − 0x12D4] ≡ g_hud_weapon_slot_ammo [0xED2C]</c>), not a "chance to hit" — the
 /// chance is only the <c>" (%d%%)"</c> suffix it appends when a target is selected.
 /// </remarks>
 [Flags]
@@ -71,16 +71,16 @@ public enum HudWidget
 /// </para>
 /// <para>
 /// <c>[0xE46F]</c> is <c>g_view_mode_bit0_flag</c> — bit 0 of the current view's flag byte
-/// <c>[0x2BC0 + view]</c>, set on the FORWARD view (id 0) and no other of the twenty (H10a F2, sole
-/// writer <c>publish_view_mode</c> tail <c>image@0x23870</c>).  <c>[0xB0]</c> is
+/// <c>[0x2BC0 + view]</c>, set on the FORWARD view (id 0) and no other of the twenty (sole
+/// writer: <c>publish_view_mode</c>'s tail, <c>image@0x23870</c>).  <c>[0xB0]</c> is
 /// <c>g_flight_info_visible</c>, the Ctrl-F toggle.  So the difference between the forward view and
 /// every other view is exactly <c>0x100 | 0x400</c>: an external view keeps all the TEXT and loses
-/// the target marker, the gunsight and the waterline.  a captured frame of the original (cockpit
-/// off, external chase) shows precisely that.
+/// the target marker, the gunsight and the waterline.  A captured frame of the original (cockpit
+/// off, external chase) shows exactly that.
 /// </para>
 /// <para>
-/// The decoded file labels <c>0x500</c> "post-crash"; it is not — it is the forward view with the
-/// flight info switched OFF, i.e. the marker block alone.
+/// <c>0x500</c> is not a post-crash mask: it is the forward view with the flight info switched OFF,
+/// i.e. the marker block alone.
 /// </para>
 /// </remarks>
 public static class HudMask
@@ -100,8 +100,8 @@ public static class HudMask
     /// <remarks>
     /// <para>
     /// The four in-flight windows do not overdraw the HUD's corners; the corners are simply not
-    /// drawn while a window owns them.  Measured across the six <c>[0xF1CB]</c> variants
-    /// (a captured frame of the original):
+    /// drawn while a window owns them.  On captured frames of the original, across the six
+    /// <c>[0xF1CB]</c> variants:
     /// </para>
     /// <list type="bullet">
     /// <item>
@@ -168,7 +168,7 @@ public static class HudMask
 /// </para>
 /// <para>
 /// The words and format strings come from the tree (<see cref="InFlightStrings"/>, by the DGROUP
-/// address each arm uses); what stays here is the arithmetic and the shuffles. Ruling A1,.
+/// address each arm uses); what stays here is the arithmetic and the shuffles.
 /// </para>
 /// </remarks>
 public static class HudText
@@ -350,8 +350,7 @@ public static class HudText
     /// <param name="compressionShift"><c>g_scene_tick_shift [0xF104]</c>, 0/1/2.</param>
     /// <remarks>
     /// <c>image@0x0C977..0x0C9C1</c> draws it only when the shift is non-zero, as the prefix at
-    /// <c>[0x306A]</c> followed by <c>1 &lt;&lt; shift</c>.  This closes the decoded file's open
-    /// question Q1: the value IS the time compression — the same 1× / 2× / 4× the System menu offers —
+    /// <c>[0x306A]</c> followed by <c>1 &lt;&lt; shift</c>.  The value IS the time compression — the same 1× / 2× / 4× the System menu offers —
     /// not a weapon id.
     /// </remarks>
     public static string TimeCompression(InFlightStrings strings, int compressionShift)

@@ -16,10 +16,10 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// separate stage, so this stage takes it as a seam.
 /// </para>
 /// <para>
-/// The K0 trace brackets the whole subtree with probes 3/4
+/// The flight trace brackets the whole subtree with probes 3/4
 /// (<c>aoa_physics_tick_entry</c>/<c>_ret</c>), so a verification test can supply an
-/// implementation that simply installs the recorded post-call state — which is what makes this
-/// stage verifiable before K3 exists.
+/// implementation that simply installs the recorded post-call state, which lets this stage be
+/// verified on its own.
 /// </para>
 /// </remarks>
 public interface IVelocityDynamics
@@ -33,13 +33,13 @@ public interface IVelocityDynamics
     /// </param>
     /// <param name="playerAltitudeQ8Feet">
     /// The player world object's <c>pos_y</c> (<c>WorldObject +0x0A</c>, Q8 feet).  The subtree
-    /// reaches it through master <c>+0x11A</c> (K0 finding F1) inside
+    /// reaches it through master <c>+0x11A</c> inside
     /// <c>aircraft_fme_speed_interpolate</c>, called from <c>vel_state10_component_accum
     /// @image@0x2AE67</c>.
     /// </param>
     /// <param name="groundProximityFlag">
     /// <c>[0xF1C4]</c> at the moment of the call — the speed-derived ground-proximity margin
-    ///.  <c>vel_roll_aoa_correction_accum</c> reads it twice
+    /// (not an "alive" flag).  <c>vel_roll_aoa_correction_accum</c> reads it twice
     /// (<c>image@0x2AD88</c>, <c>image@0x2ADEC</c>).
     /// </param>
     /// <returns>
@@ -49,18 +49,17 @@ public interface IVelocityDynamics
     /// a recorded post-call state, say).
     /// </returns>
     /// <remarks>
-    /// Widened — the subtree reads two ambient values besides the master and
-    /// <c>dt</c>, and the rule is that nothing in <c>Sim/Flight</c> reads ambient state.
-    /// Both call sites already hold them. Widened — the driver reports the chain's
-    /// whole DGROUP write set, and <c>[0xBB40]</c> is produced only here; returning the census beats
-    /// a second, stateful accessor.
+    /// The subtree reads two ambient values besides the master and <c>dt</c>; both call sites
+    /// already hold them, so they are passed in and nothing in <c>Sim/Flight</c> reads ambient
+    /// state.  The census is returned because <c>[0xBB40]</c> is produced only here and belongs to
+    /// the chain's DGROUP write set.
     /// </remarks>
     VelocityTickResult? Tick(Aircraft aircraft, int dt, int playerAltitudeQ8Feet, byte groundProximityFlag);
 }
 
 /// <summary>
-/// A velocity-dynamics seam that does nothing — for tests and for a driver assembled before K3
-/// lands.
+/// A velocity-dynamics seam that does nothing — for tests and for a driver run without the
+/// velocity sub-step.
 /// </summary>
 /// <remarks>
 /// Deliberately not a silent default: a caller has to name it, so "the physics did not run" is
@@ -82,7 +81,7 @@ public sealed class NoVelocityDynamics : IVelocityDynamics
 /// </summary>
 /// <remarks>
 /// <para>
-/// The K0 trace treats all three as a boundary and measured that no flight-kernel state depends on
+/// The flight trace treats all three as a boundary and measured that no flight-kernel state depends on
 /// them (<c>flight_advisor_dispatch</c>'s only effect inside the trace window is an idempotent
 /// <c>[0xF1BC]</c> write).  The port therefore emits them as fire-and-forget events and never
 /// calls UI from the kernel.
@@ -131,9 +130,9 @@ public interface IKernelWorld
     /// table, the far heap and the named-mesh globals), not the flight kernel.
     /// </para>
     /// <para>
-    /// <c>NullKernelWorld</c> answers <b>false</b> — "no landing zone anywhere" — which is the honest
-    /// answer for a kernel driven without a world, not a lenient one.  0 of 86,287 frames
-    /// consulted it: the shipped aircraft all fly with <c>status_flags</c> bit 2 clear, so
+    /// <c>NullKernelWorld</c> answers <b>false</b> — "no landing zone anywhere" — the answer for a kernel
+    /// driven without a world.  In practice it is never
+    /// consulted: the shipped aircraft all fly with <c>status_flags</c> bit 2 clear, so
     /// <c>crash_conditions_valid</c> short-circuits to "crash" before this call is reached
     /// (<c>image@0x2C25F</c>).
     /// </para>
@@ -187,4 +186,48 @@ public sealed class SimStreamKernelRandom(SimRandomStream stream) : IKernelRando
 
     /// <inheritdoc/>
     public byte NextRand8() => unchecked((byte)_stream.Rand8());
+}
+
+/// <summary>
+/// The stage boundaries <see cref="FlightKernel.Step(FlightKernelState, FlightFrameInputs, int, IKernelRandom, IKernelWorld, IVelocityDynamics, IFlightStageObserver?)"/>
+/// reports to an <see cref="IFlightStageObserver"/>.  The numbers are the flight-trace record ids of
+/// the same boundaries (record <c>k</c> is the state on entry to stage <c>Sk</c>).
+/// </summary>
+public enum FlightKernelStage
+{
+    /// <summary>Record 2 — after S1 (mass accumulator), before S2 control integration (<c>image@0x2A6F9</c>).</summary>
+    BeforeControlIntegration = 2,
+
+    /// <summary>Record 3 — after S2, before S3 <c>aircraft_physics_apply_velocity @image@0x2BD26</c>.</summary>
+    AfterControlIntegration = 3,
+
+    /// <summary>Record 4 — after S3, before S4 <c>damage_or_crash_check @image@0x2C07C</c>.</summary>
+    AfterApplyVelocity = 4,
+
+    /// <summary>Record 5 — after S4, before S5 <c>damage_recovery_or_tilt @image@0x2C184</c>.</summary>
+    AfterCrashCheck = 5,
+
+    /// <summary>Record 6 — after S5, before S6 (the heading-accumulator restore, <c>image@0x2A732</c>).</summary>
+    AfterGroundTilt = 6,
+}
+
+/// <summary>
+/// An observation-only seam on <see cref="FlightKernel"/>, called at the five stage boundaries of
+/// <see cref="FlightKernelStage"/>.  Null by default; with no observer the kernel runs unchanged
+/// (one null test per boundary).
+/// </summary>
+/// <remarks>
+/// The float kernel needs S2's deltas on the dual fields, S4's impact bleed and S5's pitch tilt —
+/// values S3 overwrites before
+/// <see cref="FlightKernel.Step(FlightKernelState, FlightFrameInputs, int, IKernelRandom, IKernelWorld, IVelocityDynamics, IFlightStageObserver?)"/>
+/// returns, so they cannot be reconstructed from <see cref="FlightKernelStepResult"/>.  An observer
+/// must not write the state.
+/// </remarks>
+public interface IFlightStageObserver
+{
+    /// <summary>One stage boundary.</summary>
+    /// <param name="stage">Which boundary.</param>
+    /// <param name="state">The kernel state at that boundary — read only.</param>
+    /// <param name="dt">The step's <c>dt</c> (<c>g_scene_frame_dt_scaled [0xF11C]</c>).</param>
+    void OnStage(FlightKernelStage stage, FlightKernelState state, int dt);
 }

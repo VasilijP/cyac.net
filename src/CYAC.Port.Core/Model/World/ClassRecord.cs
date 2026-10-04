@@ -6,9 +6,8 @@ namespace CYAC.Port.Core.Model.World;
 /// Flags byte at <c>+0x01</c> of a class record — the original <c>s_mesh_registry_slot.flags_b_u8</c>.
 /// </summary>
 /// <remarks>
-/// Source of truth: Verdict A ("Mesh-registry descriptor word 0 = { low byte: render-layer priority,
-/// high byte: flags }") with the three named bits and their readers.  All eight bits are represented
-/// so an arbitrary byte round-trips.
+/// Descriptor word 0 is <c>{ low byte: render-layer priority, high byte: flags }</c>; three bits have
+/// known readers.  All eight bits are represented so an arbitrary byte round-trips.
 /// </remarks>
 [Flags]
 public enum MeshClassFlags : byte
@@ -27,22 +26,21 @@ public enum MeshClassFlags : byte
     /// </summary>
     /// <remarks>
     /// Set in exactly the 9 shipped records that carry a non-NULL
-    /// <see cref="ClassRecord.LodFaceDescriptor1Offset"/> — a 23/23 agreement measured over the whole
-    /// census (see <see cref="ClassRegistry"/>).
+    /// <see cref="ClassRecord.LodFaceDescriptor1Offset"/> — a 23/23 agreement over every shipped
+    /// record (see <see cref="ClassRegistry"/>).
     /// </remarks>
     MultiLod = 0x04,
 
     /// <summary>
-    /// bit3 — fixed-LOD-scale (Verdict A).
+    /// bit3 — fixed-LOD-scale.
     /// </summary>
     /// <remarks>
     /// The original never asks "does this class have an engine?" (it sounds one object and reads that
     /// object's class record), but this bit is set on exactly the eight aeroplanes and on none of the
     /// other fifteen shipped classes — <c>p51</c>, <c>fw190</c>, <c>me109</c>, <c>b17</c> = <c>0x0C</c>
-    /// and <c>f4</c>, <c>f86</c>, <c>mig15</c>, <c>mig21</c> = <c>0x2C</c>, an 8/8 and 0/15 census over
-    /// <c>data/exe/classes.json</c> — so H13 uses it as an "is an aeroplane" proxy for the positional
-    /// engine voices.  The census is what makes that honest; the DOCUMENTED meaning is still
-    /// fixed-LOD-scale (recorded H16).
+    /// and <c>f4</c>, <c>f86</c>, <c>mig15</c>, <c>mig21</c> = <c>0x2C</c>, an 8/8 and 0/15 split over
+    /// <c>exe/classes.json</c> — so the port's positional engine voices use it as an "is an aeroplane"
+    /// proxy.  Its meaning in the original is still fixed-LOD-scale.
     /// </remarks>
     FixedLodScale = 0x08,
 
@@ -56,8 +54,7 @@ public enum MeshClassFlags : byte
     /// bit5 — the JET-ENGINE-SOUND bit.  <c>test byte [bx+1],0x20</c> @<c>image@0x29E07</c>, in the
     /// continuous-audio engine-channel selector: set → the jet tone family, clear → the piston family
     /// (and the following <c>cmp byte [0xf1dc],0</c> @<c>image@0x29E0D</c> then picks the damaged
-    /// variant).  Set on exactly the four jets among the shipped classes.  Renamed from
-    /// <c>Unknown5</c> (the reader is byte-verified).
+    /// variant).  Set on exactly the four jets among the shipped classes.
     /// </summary>
     JetEngineSound = 0x20,
 
@@ -77,29 +74,25 @@ public enum MeshClassFlags : byte
 /// INT-only and immutable: this is authored content, not simulation state.
 /// </para>
 /// <para>
-/// <b>Identity.</b> This was called "the 80-B class record".  It is in fact the struct
-/// KNOWN_FIELDS["s_mesh_registry_slot"]</c> already describes — which is also what
-/// <c>KNOWN_FIELDS["s_pool_arena_entry"][+0x00]</c> says the pool entry's descriptor pointer targets ("the
-/// comparator's hop to the word0 sort byte (<c>s_mesh_registry_slot +0x00</c>)").  Five independent
-/// field-for-field agreements, measured over all 23 shipped records, back that:
+/// <b>Identity.</b> The record is the original <c>s_mesh_registry_slot</c> — the struct a pool entry's
+/// <c>+0x00</c> descriptor pointer targets (the sort comparator hops to its word-0 sort byte).  Five
+/// independent field-for-field agreements over all 23 shipped records back that:
 /// </para>
 /// <list type="number">
 /// <item><description><c>+0x00</c> render-layer priority: <c>0x80</c> (bit7 = "true-3D object") on the
-/// 22 census rows, <c>0x1E</c> on <c>crater</c> — the exact slot it takes between
+/// other 22 records, <c>0x1E</c> on <c>crater</c> — the exact slot it takes between
 /// <c>road 0x14</c> and <c>river 0x28</c>.</description></item>
 /// <item><description><c>+0x01</c> bit2 "multi-LOD" ⇔ <c>+0x16</c> LOD-1 pointer non-NULL, 23/23.</description></item>
 /// <item><description><c>raw_extent(+0x08) == extent(+0x02) &lt;&lt; (8 + scale_shift_exp(+0x0C))</c>,
 /// 23/23 — including the two negative exponents (<c>eject1</c>/<c>eject4</c>, −2) and the two
 /// terrain exponents (<c>mount2</c>/<c>mountain</c>, +3).</description></item>
-/// <item><description><c>+0x22</c> "desc_basename_nearptr" is exactly the lowercase name the census
-/// keyed on.</description></item>
+/// <item><description><c>+0x22</c> "desc_basename_nearptr" is exactly the record's lowercase
+/// name.</description></item>
 /// <item><description><c>+0x2C == -bbox_min_y</c>, 23/23 (see <see cref="GroundClearance"/>).</description></item>
 /// </list>
 /// <para>
-/// So the port does <b>not</b> invent a <c>class_record_80b</c> struct: it links to the existing one. The fields this
-/// type exposes that are <i>not</i> yet in <c>KNOWN_FIELDS</c> (<c>+0x02</c>, <c>+0x2C</c>, <c>+0x2E</c>,
-/// <c>+0x30..+0x47</c>, <c>+0x48</c>) carry no <see cref="OriginalFieldAttribute"/> — they are B3's proposal, listed
-/// in for the scanner owner to land.
+/// The fields this type exposes that have no original field name (<c>+0x02</c>, <c>+0x2C</c>, <c>+0x2E</c>,
+/// <c>+0x30..+0x47</c>, <c>+0x48</c>) carry no <see cref="OriginalFieldAttribute"/>.
 /// </para>
 /// </remarks>
 [OriginalStruct("s_mesh_registry_slot")]
@@ -112,8 +105,7 @@ public sealed record ClassRecord
     /// The class's own name — the lowercase, NUL-terminated basename at <c>+0x22</c>.
     /// </summary>
     /// <remarks>
-    /// Class records are self-labelling: this string is the cheapest identity oracle in
-    /// the image.  <c>"explosio"</c> is the shipped 8-character truncation of "explosion".
+    /// Class records are self-labelling: this string identifies the record.  <c>"explosio"</c> is the shipped 8-character truncation of "explosion".
     /// </remarks>
     [OriginalField("+0x22", "desc_basename_nearptr")]
     public required string Name
@@ -143,28 +135,28 @@ public sealed record ClassRecord
     public required MeshClassFlags Flags { get; init; }
 
     /// <summary>
-    /// <c>+0x02</c> — the mesh-space extent.  <b>Proposed field</b>: not yet in
-    /// <c>KNOWN_FIELDS</c>, hence no <see cref="OriginalFieldAttribute"/>.
+    /// <c>+0x02</c> — the mesh-space extent.  No original field name, hence no
+    /// <see cref="OriginalFieldAttribute"/>.
     /// </summary>
     public required ushort MeshExtent { get; init; }
 
     /// <summary>
     /// <c>+0x08</c> — the world-space extent: <see cref="MeshExtent"/> pre-shifted by
-    /// <c>8 + <see cref="ScaleShiftExponent"/></c>.  Held as one <see cref="int"/>; the scanner keeps
-    /// it as the <c>lo</c>/<c>hi</c> i16 pair the 16-bit code loads.
+    /// <c>8 + <see cref="ScaleShiftExponent"/></c>.  Held as one <see cref="int"/>; the original field map
+    /// keeps it as the <c>lo</c>/<c>hi</c> i16 pair the 16-bit code loads.
     /// </summary>
     [OriginalField("+0x08", "raw_extent_lo_i16")]
     public required int RawExtent { get; init; }
 
     /// <summary>
     /// <c>+0x0C</c> — render-scale exponent: the mesh renders at <c>2^exp × world scale</c>
-    /// (<c>mesh_leaf_cam_delta_normalize_and_rotate @image@0x168A2</c>; Shipped values run
+    /// (<c>mesh_leaf_cam_delta_normalize_and_rotate @image@0x168A2</c>); shipped values run
     /// −2 … +3.
     /// </summary>
     [OriginalField("+0x0C", "scale_shift_exp_i8")]
     public required sbyte ScaleShiftExponent { get; init; }
 
-    /// <summary><c>+0x0E</c> — LOD-0 switch threshold (the census's "+0x0E" column).</summary>
+    /// <summary><c>+0x0E</c> — LOD-0 switch threshold.</summary>
     [OriginalField("+0x0E", "lod_thresh_0_u16")]
     /// <summary>
     /// <c>+0x0D</c>: the TARGET WINDOW's SILHOUETTE CAMERA DISTANCE, in 4096-world-unit (SIXTEEN-FOOT)
@@ -172,12 +164,11 @@ public sealed record ClassRecord
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Answered W2 — the reader is <c>radar_closest_approach_compute @image@0x0A4D3</c>: <c>al =
+    /// The reader is <c>radar_closest_approach_compute @image@0x0A4D3</c>: <c>al =
     /// class[+0x0D]; if (al!= 0) g_radar_range [0xB7A4] = (u32)(al &lt;&lt; 4) &lt;&lt; 8</c> at
     /// <c>image@0x0A4EF..0x0A509</c>, and <c>g_radar_range</c> is the synthetic camera distance the
-    /// TARGET window's mesh render places its viewpoint at (<c>image@0x0A6D0</c>).  Measured:
-    /// <c>[0xB7A4] = 102400</c> world units = 400 feet against a MiG-21MF whose byte is <c>0x19</c>,
-    /// in every dump.
+    /// TARGET window's mesh render places its viewpoint at (<c>image@0x0A6D0</c>).  At runtime
+    /// <c>[0xB7A4] = 102400</c> world units = 400 feet against a MiG-21MF whose byte is <c>0x19</c>.
     /// </para>
     /// <para>
     /// Every aeroplane carries <c>0x19</c> (400 ft) except the B-17's <c>0x32</c> (800 ft — it is
@@ -211,40 +202,38 @@ public sealed record ClassRecord
 
     /// <summary>
     /// <c>+0x2C</c> — the class's ground clearance: exactly <c>-<see cref="BoundsMinY"/></c> in all 23
-    /// shipped records.  <b>Proposed field</b>.
+    /// shipped records.
     /// </summary>
     public required ushort GroundClearance { get; init; }
 
     /// <summary>
     /// <c>+0x2E</c> — the quadtree/visibility filter word OR-ed into a pool entry's flag word when the
     /// object is inserted (<c>pool_insert_with_bbox_or @0x153A1</c>, <c>image@0x153BC..0x153C5</c>).
-    /// <b>Proposed field</b>.
     /// </summary>
     public required WorldObjectFlags PoolFilterWord { get; init; }
 
-    /// <summary><c>+0x30</c> — AABB minimum X, world units.  <b>Proposed field</b>.</summary>
+    /// <summary><c>+0x30</c> — AABB minimum X, world units.</summary>
     public required int BoundsMinX { get; init; }
 
-    /// <summary><c>+0x34</c> — AABB maximum X, world units.  <b>Proposed field</b>.</summary>
+    /// <summary><c>+0x34</c> — AABB maximum X, world units.</summary>
     public required int BoundsMaxX { get; init; }
 
-    /// <summary><c>+0x38</c> — AABB minimum Y (negative = below the origin), world units.  <b>Proposed field</b>.</summary>
+    /// <summary><c>+0x38</c> — AABB minimum Y (negative = below the origin), world units.</summary>
     public required int BoundsMinY { get; init; }
 
-    /// <summary><c>+0x3C</c> — AABB maximum Y, world units.  <b>Proposed field</b>.</summary>
+    /// <summary><c>+0x3C</c> — AABB maximum Y, world units.</summary>
     public required int BoundsMaxY { get; init; }
 
-    /// <summary><c>+0x40</c> — AABB minimum Z, world units.  <b>Proposed field</b>.</summary>
+    /// <summary><c>+0x40</c> — AABB minimum Z, world units.</summary>
     public required int BoundsMinZ { get; init; }
 
-    /// <summary><c>+0x44</c> — AABB maximum Z, world units.  <b>Proposed field</b>.</summary>
+    /// <summary><c>+0x44</c> — AABB maximum Z, world units.</summary>
     public required int BoundsMaxZ { get; init; }
 
     /// <summary>
     /// <c>+0x48</c> — a second face-descriptor near pointer.  Zero in 21 of the 23 shipped records;
     /// in <c>mount2</c> and <c>mountain</c> it points at <c>record+0x50</c> while
-    /// <see cref="RenderDescriptor"/> (from <c>+0x14</c>) sits at <c>record+0x60</c>. <b>Proposed
-    /// field</b>.
+    /// <see cref="RenderDescriptor"/> (from <c>+0x14</c>) sits at <c>record+0x60</c>.
     /// </summary>
     public required ushort SecondaryFaceDescriptorOffset { get; init; }
 
@@ -265,9 +254,7 @@ public sealed record ClassRecord
     /// <c>0x60</c> for <c>mount2</c> and <c>mountain</c>.
     /// </summary>
     /// <remarks>
-    /// Report-only correction: and law 6 both state the descriptor is "ALWAYS at record+0x50".  It is
-    /// not; two records break it, and the census file itself already contains the counter-evidence in
-    /// its <c>desc</c> column.
+    /// The descriptor is not always at <c>record+0x50</c>: these two records break that.
     /// </remarks>
     public required int RenderDescriptorOffsetInRecord { get; init; }
 
@@ -280,7 +267,7 @@ public sealed record ClassRecord
     /// <summary>
     /// <see cref="MeshExtent"/> shifted by <c>8 + <see cref="ScaleShiftExponent"/></c> — the closed
     /// form of <see cref="RawExtent"/>.  The two agree in all 23 shipped records
-    /// (<see cref="ClassRegistry"/> pins that as a test).
+    /// (see <see cref="ClassRegistry"/>).
     /// </summary>
     public int ScaledExtent
     {

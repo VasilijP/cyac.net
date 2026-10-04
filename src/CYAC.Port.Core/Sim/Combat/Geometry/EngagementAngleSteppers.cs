@@ -8,7 +8,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only.  Every rate ends up scaled by <c>g_engagement_node_dt_i16 (ex-g_enemy_spawn_angle_divisor) [0xEDAE]</c> through
+/// INT-only.  Every rate ends up scaled by <c>g_engagement_node_dt_i16 [0xEDAE]</c> through
 /// <c>muldiv16_signed_shr8 @image@0x11980</c> — the engine's single "per-frame" factor, which is
 /// why a mission's difficulty can move every enemy's agility with one word.
 /// </para>
@@ -34,10 +34,12 @@ public static class EngagementAngleSteppers
     /// </remarks>
     /// <param name="view">The register view.</param>
     /// <param name="bankAngle">The bank angle the stubs stage in <c>AX</c>.</param>
+    /// <param name="carry">The node's sub-unit carry for this call site (<see cref="NodeDtCarry"/>); the
+    /// default is the original's truncation.</param>
     /// <returns>The scaled rate.</returns>
     /// <exception cref="DivideByZeroException">The 7/8 threshold is 0 — the original's <c>#DE</c>.</exception>
     /// <exception cref="OverflowException">The ramp's quotient does not fit 16 bits — also <c>#DE</c>.</exception>
-    public static short BankAngleScale(EngagementAngleView view, short bankAngle)
+    public static short BankAngleScale(EngagementAngleView view, short bankAngle, NodeDtCarrySlot carry = default)
     {
         if (bankAngle >= Angle.HalfCircle)                                  // image@0x07807 cmp/jl
         {
@@ -59,7 +61,7 @@ public static class EngagementAngleSteppers
             pre = view.BankScaleBase;                                       // image@0x07854
         }
 
-        return Fixed.MulDiv16SignedShr8(pre, view.NodeDt);       // image@0x07857
+        return carry.MulDiv16SignedShr8(pre, view.NodeDt);       // image@0x07857
     }
 
     /// <summary>
@@ -67,18 +69,22 @@ public static class EngagementAngleSteppers
     /// <see cref="BankAngleScale"/>.
     /// </summary>
     /// <param name="view">The register view.</param>
+    /// <param name="carry">The node's sub-unit carry for this call site (<see cref="NodeDtCarry"/>); the
+    /// default is the original's truncation.</param>
     /// <returns>The scaled rate.</returns>
-    public static short BankAngleScaleNegated(EngagementAngleView view) => BankAngleScale(
-        view, unchecked((short)Angle.Wrap(unchecked((short)-view.Bank)).Units));
+    public static short BankAngleScaleNegated(EngagementAngleView view, NodeDtCarrySlot carry = default) => BankAngleScale(
+        view, unchecked((short)Angle.Wrap(unchecked((short)-view.Bank)).Units), carry);
 
     /// <summary>
     /// <c>image@0x07872</c> — the PLAIN stub: <see cref="BankAngleScale"/> of <c>[0xED52]</c> as it
     /// stands.
     /// </summary>
     /// <param name="view">The register view.</param>
+    /// <param name="carry">The node's sub-unit carry for this call site (<see cref="NodeDtCarry"/>); the
+    /// default is the original's truncation.</param>
     /// <returns>The scaled rate.</returns>
-    public static short BankAngleScalePlain(EngagementAngleView view) =>
-        BankAngleScale(view, view.Bank);
+    public static short BankAngleScalePlain(EngagementAngleView view, NodeDtCarrySlot carry = default) =>
+        BankAngleScale(view, view.Bank, carry);
 
     /// <summary>
     /// <c>engagement_bank_sin_scale_compute @image@0x0787A</c> — the ELEVATION rate a bank angle
@@ -112,12 +118,14 @@ public static class EngagementAngleSteppers
 
     /// <summary>
     /// <c>engagement_bank_scale_base_step @image@0x077F2</c> — the unclamped base scaled by
-    /// <c>[0xEDAE]</c>.  Its only caller is the per-shot FSM (<c>image@0x04603</c>, C3b).
+    /// <c>[0xEDAE]</c>.  Its only caller is the per-shot FSM (<c>image@0x04603</c>).
     /// </summary>
     /// <param name="view">The register view.</param>
+    /// <param name="carry">The node's sub-unit carry for this call site (<see cref="NodeDtCarry"/>); the
+    /// default is the original's truncation.</param>
     /// <returns>The scaled base.</returns>
-    public static short BankScaleBaseStep(EngagementAngleView view) =>
-        Fixed.MulDiv16SignedShr8(view.BankScaleBase, view.NodeDt);
+    public static short BankScaleBaseStep(EngagementAngleView view, NodeDtCarrySlot carry = default) =>
+        carry.MulDiv16SignedShr8(view.BankScaleBase, view.NodeDt);
 
     /// <summary>
     /// <c>engagement_slot_elevation_step_toward @image@0x04B9A</c> — scale
@@ -126,10 +134,17 @@ public static class EngagementAngleSteppers
     /// <param name="view">The register view.</param>
     /// <param name="targetAngle">The original's <c>AX</c>.</param>
     /// <param name="rate">The original's <c>DX</c>, before the <c>[0xEDAE]</c> scale.</param>
-    public static void ElevationStepToward(EngagementAngleView view, short targetAngle, short rate)
+    /// <param name="carry">The node's sub-unit carry for this call site (<see cref="NodeDtCarry"/>); the
+    /// default is the original's truncation.</param>
+    public static void ElevationStepToward(
+        EngagementAngleView view, short targetAngle, short rate, NodeDtCarrySlot carry = default)
     {
-        short scaled = Fixed.MulDiv16SignedShr8(rate, view.NodeDt);
+        short scaled = carry.MulDiv16SignedShr8(rate, view.NodeDt);
         view.Elevation = AngleStep.Toward(view.Elevation, targetAngle, scaled);
+        if (view.Elevation == targetAngle)
+        {
+            carry.Settle();
+        }
     }
 
     /// <summary>
@@ -150,10 +165,13 @@ public static class EngagementAngleSteppers
     /// <param name="view">The register view.</param>
     /// <param name="targetAngle">The original's <c>AX</c>.</param>
     /// <param name="rate">The original's <c>DX</c>, before the <c>[0xEDAE]</c> scale.</param>
-    public static void BankStepToward(EngagementAngleView view, short targetAngle, short rate)
+    /// <param name="carry">The node's sub-unit carry for this call site (<see cref="NodeDtCarry"/>); the
+    /// default is the original's truncation.</param>
+    public static void BankStepToward(
+        EngagementAngleView view, short targetAngle, short rate, NodeDtCarrySlot carry = default)
     {
         short local = view.Bank;                                            // image@0x04BC3
-        short scaled = Fixed.MulDiv16SignedShr8(rate, view.NodeDt);
+        short scaled = carry.MulDiv16SignedShr8(rate, view.NodeDt);
 
         if (local < targetAngle)                                            // image@0x04BDC jge
         {
@@ -205,6 +223,10 @@ public static class EngagementAngleSteppers
         }
 
         view.Bank = local;                                                  // image@0x04C7B
+        if (local == targetAngle)
+        {
+            carry.Settle();
+        }
     }
 
     /// <summary>

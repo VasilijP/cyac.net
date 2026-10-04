@@ -38,8 +38,8 @@ public readonly record struct ThrottleFuelResult(
 ///     <see cref="AfterburnerThrust"/>.</item>
 /// </list>
 /// <para>
-/// The stage writes NO DGROUP global outside the master struct — measured, not assumed: K0's
-/// per-stage census over 19,684 flight frames reports "<c>S0→S1 … (none)</c>".
+/// The stage writes NO DGROUP global outside the master struct — measured, not assumed: the
+/// per-stage write census over 19,684 flight frames is empty.
 /// </para>
 /// </remarks>
 public static class ThrottleFuelStage
@@ -65,10 +65,9 @@ public static class ThrottleFuelStage
     /// <returns>Which arms fired — report-only.</returns>
     /// <exception cref="OverflowException">
     /// The fuel divide's quotient left <c>i16</c>.  The original raises <c>#DE</c> here and its INT 0
-    /// handler resumes; reproducing THAT is the open quirk-registry item
-    /// <c>int0-divide-fault-recovery</c> (a human DECIDE), so the port throws instead of guessing. It
-    /// cannot fire on shipped data: the dividend is <c>fuel_rate × 256 × (thrust &gt;&gt; 8)</c> and
-    /// the verification measured 0 occurrences in 86,287 flight frames across three recordings.
+    /// handler resumes; the port throws instead of guessing at that recovery.  It cannot fire on
+    /// shipped data: the dividend is <c>fuel_rate × 256 × (thrust &gt;&gt; 8)</c>, and there are 0
+    /// occurrences in 86,287 flight frames across three reference recordings.
     /// </exception>
     public static ThrottleFuelResult Run(Aircraft aircraft, int dt)
     {

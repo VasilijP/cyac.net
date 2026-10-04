@@ -3,8 +3,8 @@ using CYAC.Port.Core.Data;
 namespace CYAC.Port.Core.Model.Cockpit;
 
 /// <summary>
-/// H10a fix pass — what <c>s_dial_instrument_record +0x0C</c> really is: <b>the per-needle palette
-/// indices</b>, one byte per needle, NOT a drawing style.
+/// What <c>s_dial_instrument_record +0x0C</c> is: <b>the per-needle palette indices</b>, one byte
+/// per needle, NOT a drawing style.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,8 +26,8 @@ namespace CYAC.Port.Core.Model.Cockpit;
 /// <c>keyframeCount = 2</c>: a colour-12 needle and a colour-4 needle on one dial.
 /// </para>
 /// <para>
-/// Corrected here — those were an OPEN hypothesis, and the records contradicted it all along:
-/// a "text" slot carries a <c>needleAngleOffset</c>, an <c>amplitude</c> and a
+/// None of these values names an instrument kind ("text indicator", "compass", "radar"): a slot
+/// with <c>0x0404</c> carries a <c>needleAngleOffset</c>, an <c>amplitude</c> and a
 /// <c>directionInvert</c>, which mean nothing to text.  There is exactly ONE numeric readout in the
 /// whole cockpit and it is not a kind: <c>cockpit_dial_state_compute_all @image@0x0200A</c> arms the
 /// far callback <c>[0xECC8]/[0xECCA] = 0x108E:0x13A0</c> = <c>dial_numeric_text_blit
@@ -75,7 +75,7 @@ public enum DialSlotRole
 
     /// <summary>
     /// Slot 5 — <c>[0xF035]</c> (<c>image@0x020F6</c>), which <c>image@0x0C728</c> prints as <c>"THR: %3d%%"</c>: the
-    /// THROTTLE PERCENT.  the F-86's own THR gauge in a captured frame of the original reads 1,045 BAM against
+    /// THROTTLE PERCENT.  The F-86's own THR gauge in a captured frame of the original reads 1,045 BAM against
     /// the 1,069 this record maps 100 % to, one pixel of the tip's quantisation.
     /// </summary>
     Throttle = 5,
@@ -121,6 +121,22 @@ public readonly record struct DialSlot(
     int Amplitude,
     bool DirectionInvert)
 {
+    /// <summary>
+    /// An edition's own needle pivot, in design units and sub-pixel, or null for the DOS
+    /// <see cref="Pivot"/>.
+    /// </summary>
+    /// <remarks>
+    /// The Mac <c>dial</c> tables re-centre some needles on the redrawn faces (mapped back to design
+    /// space, 37 of the 56 used 13" centres and 2 of the 56 12" ones are the DOS pivots; the 12"
+    /// FW-190, F-4 and MiG-21 faces sit up to 3¼ design rows lower).  The loader maps the Mac centre
+    /// back through <c>x = x'/s</c>, <c>y = 200 − (H − y')/s</c> and keeps the fraction.  Null on every
+    /// DOS slot.
+    /// </remarks>
+    public (double X, double Y)? PivotFine { get; init; }
+
+    /// <summary>Where the needle turns, sub-pixel: <see cref="PivotFine"/> when an edition set it, else <see cref="Pivot"/>.</summary>
+    public (double X, double Y) NeedlePivot => PivotFine ?? (Pivot.X, Pivot.Y);
+
     /// <summary>What the slot is fed.</summary>
     public DialSlotRole Role => (DialSlotRole)Slot;
 
@@ -295,7 +311,7 @@ public static class DialNeedle
     }
 
     /// <summary>The needle's tip for an angle, in the 320×200 design space.</summary>
-    /// <param name="slot">The slot, for its pivot and amplitude.</param>
+    /// <param name="slot">The slot, for its <see cref="DialSlot.NeedlePivot"/> and amplitude.</param>
     /// <param name="angleBam">The angle from <see cref="Angle"/>.</param>
     /// <returns>The tip, sub-pixel.</returns>
     /// <remarks>
@@ -306,8 +322,8 @@ public static class DialNeedle
     {
         double theta = angleBam * 2.0 * Math.PI / FullTurnBam;
         return (
-            slot.Pivot.X + (slot.Amplitude * Math.Sin(theta)),
-            slot.Pivot.Y - (slot.Amplitude * Math.Cos(theta)));
+            slot.NeedlePivot.X + (slot.Amplitude * Math.Sin(theta)),
+            slot.NeedlePivot.Y - (slot.Amplitude * Math.Cos(theta)));
     }
 
     /// <summary>
@@ -493,8 +509,7 @@ public static class NavBearing
 /// "F" gauge needle runs from its pivot <c>(247,157)</c> to <c>(254,162)</c> — 125.5°, i.e. 1,004
 /// BAM.  With this patch <c>param1 = 2040·4/3 = 2720</c>, and 1,004 BAM inverts to a fuel level of
 /// 1,969 lb of 2,040 — a 96 %-full tank a few minutes into the sortie.  Without it the angle is the
-/// bare offset 1,800 BAM = 225°, pointing the other way, which is exactly the mismatch that found
-/// this.  this was the second independent confirmation.)
+/// bare offset 1,800 BAM = 225°, pointing the other way.
 /// </para>
 /// </remarks>
 public static class FuelGauge

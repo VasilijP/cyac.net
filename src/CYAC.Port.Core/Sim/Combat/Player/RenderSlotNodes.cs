@@ -21,7 +21,7 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// The nodes are read on PLAIN DS — <c>mov si,[bp+6] / cmp word [si+0x14],ax / mov si,[si+2]</c>
 /// (<c>image@0x02FD5..0x02FED</c>, <c>image@0x0307F..0x03091</c>) carry no segment prefix, while
 /// the OBJECT a node names is read with an explicit <c>ES:</c> after <c>mov cx,[0x94] / mov
-/// es,cx</c>.  So a DGROUP register window is the right shape for them (C9 §2.2;
+/// es,cx</c>.  So a DGROUP register window is the right shape for them.
 /// </para>
 /// <para>
 /// Until the port owns a renderer this view is fed from the ORACLE — the combat trace's

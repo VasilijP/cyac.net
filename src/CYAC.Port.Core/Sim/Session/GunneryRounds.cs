@@ -16,12 +16,12 @@ namespace CYAC.Port.Core.Sim.Session;
 /// <c>weapon_fire_check_and_spawn @image@0x03432</c> spawns ONE <c>bullet</c> object per burst — a single 64-foot
 /// line record in palette 32 — while the ammunition counter drops by the weapon class's <c>+0x2C</c>
 /// <c>ammoPerShot</c> (5 for the .50s and most cannon, 2 for the two heavy cannon, 10 for the four fast machine guns;
-/// <c>exe/weapons.json</c>, H21c). Nothing in the image models an individual round: a drawn tracer IS a burst.
+/// <c>exe/weapons.json</c>). Nothing in the image models an individual round: a drawn tracer IS a burst.
 /// </para>
 /// <para>
 /// <b>What the port adds:</b> the weapon table's <c>ammoPerShot</c> IS the rounds-per-burst;
 /// the verified <c>bullet</c> object stays the sole DAMAGE authority; the <c>N − 1</c> extra grey rounds trail it at
-/// the cyclic-rate spacing, carry no halo, DO run a hit test and show a hit EFFECT, but deal no damage "for now".
+/// the cyclic-rate spacing, carry no halo, DO run a hit test and show a hit EFFECT, but deal no damage.
 /// </para>
 /// <para>
 /// <b>Presentation only, by construction.</b>  This type READS the combat register file and the
@@ -52,7 +52,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// classes pay one round and get no trail, so their envelope never matters here.
 /// </para>
 /// <para>
-/// <b>The hit test — H29: the KERNEL's box, not a mesh sphere.</b> A grey round is tested against every live pool
+/// <b>The hit test: the KERNEL's box, not a mesh sphere.</b> A grey round is tested against every live pool
 /// object that carries an engagement block (the same admissibility the ported resolver demands at
 /// <c>image@0x0BDBA</c>), excluding its own shooter and — for an AI shooter — its own side (the team-tag XOR of
 /// <c>image@0x0299B</c>), by a segment-versus-AABB SLAB test on <b>exactly the volume the integer kernel scores
@@ -86,9 +86,9 @@ namespace CYAC.Port.Core.Sim.Session;
 ///   </item>
 /// </list>
 /// <para>
-/// D1 §2.2 measured the mesh sphere at 2.3–3.7× the kernel box by volume and 3.1–4.8× in the vertical: a round
-/// passing 50 ft over a Focke-Wulf whose box is only ±25.5 ft tall lit a flash the kernel would never score.  D1
-/// §4.1's <c>--pursue</c> experiment showed 26 air flashes against ZERO kernel damage. <see cref="HitBoxScale"/>
+/// A class mesh's bounding sphere is 2.3–3.7× the kernel box by volume and 3.1–4.8× in the vertical: a round
+/// passing 50 ft over a Focke-Wulf whose box is only ±25.5 ft tall would light a flash the kernel never scores.
+/// <see cref="HitBoxScale"/>
 /// (<c>--round-hit-scale</c>, default 1.0 = the kernel's exact volume) is a PROPORTIONAL scale on the box about its
 /// own centre.
 /// </para>
@@ -111,7 +111,7 @@ public sealed class GunneryRounds
 {
     /// <summary>
     /// The fire scheduler's burst window: 64 frame-time ticks
-    /// (<c>weapon_fire_event_scheduler @image@0x03514</c>; H17 §3).
+    /// (<c>weapon_fire_event_scheduler @image@0x03514</c>).
     /// </summary>
     public const int BurstWindowTicks = 64;
 
@@ -128,22 +128,22 @@ public sealed class GunneryRounds
     /// <summary>The largest number of live rounds kept; older ones expire first.</summary>
     public const int MaxLiveRounds = 512;
 
-    private readonly SlotShadow[] _slots = new SlotShadow[CombatSpawn.SlotCount];
+    private readonly Gunnery.BurstTokenDetector _detector = new();
     private readonly List<Burst> _bursts = [];
     private readonly List<Round> _rounds = [];
     private readonly List<Impact> _impacts = [];
     private readonly List<Candidate> _candidates = [];
+    private readonly List<Gunnery.GunneryCandidates.Candidate> _shared = [];
     private ushort _playerRef;
     private byte _sequence;
     private int _burstCounter;
 
-    /// <summary>Whether the trail is produced at all; off leaves the tracer alone (the H17 look).</summary>
+    /// <summary>Whether the trail is produced at all; off leaves the tracer alone.</summary>
     /// <remarks>
     /// <b>settable while the sortie is flying</b> (the <c>--rounds</c> row of the port settings dialog).
     /// OFF stops the trail BEARING: the slot shadows go and the bursts still owing rounds are dropped, so
     /// nothing new is born — but every round already in the air keeps flying, keeps being hit-tested and
-    /// expires on its own class lifetime, and the flashes already burning finish burning ("let the live
-    /// ones expire").  ON resumes with the next burst the ported spawn table opens.
+    /// expires on its own class lifetime, and the flashes already burning finish burning.  ON resumes with the next burst the ported spawn table opens.
     /// </remarks>
     public bool Enabled { get; set; } = true;
 
@@ -264,16 +264,6 @@ public sealed class GunneryRounds
         public int LifetimeTicks;
     }
 
-    /// <summary>What a spawn slot looked like last frame.</summary>
-    private struct SlotShadow
-    {
-        public bool Active;
-        public ushort Owner;
-        public ushort WeaponClassRef;
-        public ushort PoolObject;
-        public CombatPosition Ghost;
-    }
-
     /// <summary>
     /// A hit candidate, read once per frame — everything the kernel's own clip test reads about it.
     /// </summary>
@@ -391,8 +381,7 @@ public sealed class GunneryRounds
         // A mid-sortie `--rounds off` stops the trail BEARING and nothing else: the bursts still
         // owing rounds are dropped (a scheduled round is not a live one) and the slot shadows go,
         // so re-enabling starts clean; the rounds and flashes already alive fly, hit and expire
-        // below.  With the trail off from cold start every list is empty and these are no-ops, so
-        // `--rounds off` is unchanged.
+        // below.  With the trail off from cold start every list is empty and these are no-ops.
         if (Enabled)
         {
             DetectBursts(registers, arena, statics, now);
@@ -401,7 +390,7 @@ public sealed class GunneryRounds
         else
         {
             _bursts.Clear();
-            Array.Clear(_slots);
+            _detector.Reset();
         }
 
         FlyRounds(registers, arena, statics, dt, now);
@@ -411,7 +400,7 @@ public sealed class GunneryRounds
     /// <summary>Forgets every round, burst and flash — the session was reopened.</summary>
     public void Reset()
     {
-        Array.Clear(_slots);
+        _detector.Reset();
         _bursts.Clear();
         _rounds.Clear();
         _impacts.Clear();
@@ -439,55 +428,17 @@ public sealed class GunneryRounds
     private void DetectBursts(
         CombatRegisters registers, PoolArena arena, ICombatStaticData statics, long now)
     {
-        int dt = unchecked((short)registers.Word(MissionSession.SceneFrameDt));
-        for (int i = 0; i < CombatSpawn.SlotCount; i++)
+        // The slot-ghost detector lives in Sim.Gunnery.BurstTokenDetector (the precise gunnery reads the
+        // same tokens through it).
+        foreach (Gunnery.BurstTokenDetector.BurstToken token in _detector.Detect(registers, arena))
         {
-            ushort offset = unchecked((ushort)(CombatSpawnTable.TableDgroupOffset + (i * CombatSpawn.SlotBytes)));
-            SpawnRecordRef record = new SpawnRecordRef(registers, offset);
-            ref SlotShadow shadow = ref _slots[i];
-
-            if (!record.IsActive || !arena.Covers(record.PoolObjectRef, 0x18))
-            {
-                shadow.Active = false;
-                continue;
-            }
-
-            CombatObjectView shot = new CombatObjectView(arena, record.PoolObjectRef);
-            CombatPosition position = shot.Position;
-
-            bool fresh;
-            if (!shadow.Active
-                || shadow.Owner != record.OwnerId
-                || shadow.WeaponClassRef != record.WeaponClassRef
-                || shadow.PoolObject != record.PoolObjectRef)
-            {
-                fresh = true;
-            }
-            else
-            {
-                // The ghost flies the same integrator the projectile row ran this frame
-                // (image@0x028A5..0x028CC): a live shot lands exactly on it, a new one does not.
-                CombatPosition expected = CombatGeometry.AccumulateDistance3d(
-                    shadow.Ghost, StepDistance(record.SpeedQ8, dt), shot.Elevation, shot.Heading);
-                fresh = expected != position;
-            }
-
-            shadow.Active = true;
-            shadow.Owner = record.OwnerId;
-            shadow.WeaponClassRef = record.WeaponClassRef;
-            shadow.PoolObject = record.PoolObjectRef;
-            shadow.Ghost = position;
-
-            if (fresh)
-            {
-                Census.TracersSeen++;
-                OpenBurst(arena, statics, record, shot, now);
-            }
+            Census.TracersSeen++;
+            OpenBurst(arena, statics, token, now);
         }
     }
 
     private void OpenBurst(
-        PoolArena arena, ICombatStaticData statics, SpawnRecordRef record, CombatObjectView shot, long now)
+        PoolArena arena, ICombatStaticData statics, Gunnery.BurstTokenDetector.BurstToken record, long now)
     {
         WeaponClassView weapon = new WeaponClassView(statics, record.WeaponClassRef);
         int rounds = weapon.AmmoPerShot;
@@ -500,10 +451,10 @@ public sealed class GunneryRounds
             return;
         }
 
-        CombatPosition ownerPosition = arena.Covers(record.OwnerId, 0x18)
-            ? new CombatObjectView(arena, record.OwnerId).Position
-            : shot.Position;
-        CombatPosition muzzle = shot.Position;
+        CombatPosition ownerPosition = arena.Covers(record.Owner, 0x18)
+            ? new CombatObjectView(arena, record.Owner).Position
+            : record.Position;
+        CombatPosition muzzle = record.Position;
 
         double interval = SpacingWorldUnits > 0.0
             ? SpacingWorldUnits * 256.0 * 256.0 / Math.Max(1, record.SpeedQ8)
@@ -512,10 +463,10 @@ public sealed class GunneryRounds
         _bursts.Add(new Burst
         {
             Id = ++_burstCounter,
-            Owner = record.OwnerId,
+            Owner = record.Owner,
             WeaponClassRef = record.WeaponClassRef,
-            Heading = shot.Heading,
-            Elevation = shot.Elevation,
+            Heading = record.Heading,
+            Elevation = record.Elevation,
             SpeedQ8 = record.SpeedQ8,
             MuzzleOffset = new CombatPosition(
                 muzzle.X - ownerPosition.X, muzzle.Y - ownerPosition.Y, muzzle.Z - ownerPosition.Z),
@@ -673,35 +624,23 @@ public sealed class GunneryRounds
 
     private void ReadCandidates(CombatRegisters registers, PoolArena arena)
     {
+        // The admissibility walk lives in Sim.Gunnery.GunneryCandidates (shared with the precise gunnery);
+        // this trail maps each candidate onto its own box-test view.
         _candidates.Clear();
-        ushort player = registers.PlayerObjectRef;
-        _playerRef = player;
-        ushort cursor = registers.Word(LifecycleOffsets.RenderListHead);
-        for (int visited = 0; cursor != 0 && visited < 512; visited++)
+        _playerRef = registers.PlayerObjectRef;
+        Gunnery.GunneryCandidates.Read(registers, arena, _shared);
+        foreach (Gunnery.GunneryCandidates.Candidate c in _shared)
         {
-            if (!arena.Covers(cursor, 0x18))
-            {
-                break;
-            }
-
-            CombatObjectView view = new CombatObjectView(arena, cursor);
-            ushort next = arena.Word((ushort)(cursor + 0x04));
-            if ((view.Flags & CombatSceneObjects.ActiveFlag) != 0 && view.ClassRef != 0 && view.CarriesEngagement)
-            {
-                CombatPosition position = view.Position;
-                _candidates.Add(new Candidate(
-                    cursor,
-                    view.ClassRef,
-                    // image@0x28950..0x2898F — the clip works on (i32)position >> 8, i.e. feet.
-                    position.X >> 8,
-                    position.Y >> 8,
-                    position.Z >> 8,
-                    RotationCode(view),
-                    (arena.Byte((ushort)(view.EngagementBlockRef + 0x05)) & 0x40) != 0,
-                    cursor == player));
-            }
-
-            cursor = next;
+            _candidates.Add(new Candidate(
+                c.ObjectRef,
+                c.ClassRef,
+                // image@0x28950..0x2898F — the clip works on (i32)position >> 8, i.e. feet.
+                c.Position.X >> 8,
+                c.Position.Y >> 8,
+                c.Position.Z >> 8,
+                RotationCode(c.Flags, c.Heading),
+                c.TeamBit,
+                c.IsPlayer));
         }
     }
 
@@ -712,15 +651,14 @@ public sealed class GunneryRounds
     /// other value, including a <see cref="WorldObjectFlags.NoOrientation"/> object, which never
     /// reaches the switch.
     /// </summary>
-    private static ushort RotationCode(CombatObjectView view)
+    private static ushort RotationCode(ushort flags, ushort heading)
     {
-        if ((view.Flags & (ushort)WorldObjectFlags.NoOrientation) != 0)
+        if ((flags & (ushort)WorldObjectFlags.NoOrientation) != 0)
         {
             return 0;
         }
 
-        ushort raw = unchecked((ushort)view.Heading);
-        return raw is 0x2D0 or 0x5A0 or 0x870 ? raw : (ushort)0;
+        return heading is 0x2D0 or 0x5A0 or 0x870 ? heading : (ushort)0;
     }
 
     /// <summary>

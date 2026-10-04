@@ -77,7 +77,7 @@ public sealed record CockpitRegionLayout(
 /// <param name="MessageLineY">The message strip's row.</param>
 /// <param name="InnerClip">The HUD's inner clip rectangle.</param>
 /// <remarks>
-/// H10b draws these; H10a publishes them.  <c>hud_per_frame_draw @image@0x0C5C0</c> selects the
+/// <c>hud_per_frame_draw @image@0x0C5C0</c> selects the
 /// per-aircraft block when the cockpit is drawn this frame and the default when it is not.
 /// </remarks>
 public sealed record HudLayout(

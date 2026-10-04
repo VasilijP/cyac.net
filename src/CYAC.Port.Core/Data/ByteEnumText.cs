@@ -8,9 +8,8 @@ namespace CYAC.Port.Core.Data;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Law L3 needs the round trip to close for <b>every</b> byte, including one outside the documented
-/// enum — the shipped <c>yeager.cfg</c>'s audio mask is exactly such a case (<c>GameConfig</c>
-/// remarks: "including values outside a documented enum").  So a named value is written as its name
+/// The round trip must close for <b>every</b> byte, including one outside the documented enum — the
+/// shipped <c>yeager.cfg</c>'s audio mask is exactly such a case (see <c>GameConfig</c>).  So a named value is written as its name
 /// and an unnamed one as <c>"0xNN"</c>; the reader accepts both.  Nothing is silently clamped to a
 /// legal value.
 /// </para>

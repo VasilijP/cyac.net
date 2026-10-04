@@ -3,7 +3,7 @@ namespace CYAC.Port.Core.Model.World;
 /// <summary>What one shape record draws.</summary>
 /// <remarks>
 /// The engine's own opcode dispatch, <c>record[0] &amp; 7</c> through
-/// <c>g_poly_opcode_render_jump_table [0x7C0]</c> (P290–P295;
+/// <c>g_poly_opcode_render_jump_table [0x7C0]</c> (see
 /// <c>CYAC.Formats/Mesh/MeshModels.cs</c> <c>PrimitiveOpcode</c>).
 /// </remarks>
 public enum MeshPrimitive
@@ -103,7 +103,7 @@ public readonly record struct MeshFace(
 /// <summary>One level of detail: an integer vertex array in model units, plus its shape records.</summary>
 /// <param name="Index">
 /// The LOD slot, 0..2.  <b>0 is the FARTHEST/coarsest</b> — <c>CYAC.Formats/Mesh/SceneryFootprint.cs</c>
-/// §2 ("index 0 is the FARTHEST / coarsest"), and <c>mesh_visibility_lod_select @image@0x16BE8</c>
+/// ("index 0 is the FARTHEST / coarsest"), and <c>mesh_visibility_lod_select @image@0x16BE8</c>
 /// starts at 2 and decrements as the distance grows.
 /// </param>
 /// <param name="Vertices">
@@ -330,7 +330,7 @@ public sealed record MeshLod(
     /// node's record (<c>node[+1]</c>) is read for its plane by <c>mesh_bsp_side_classify
     /// @image@0x19F40</c> and never painted.  So a record no leaf names is invisible in the original
     /// — every one of the 35 such records in the shipped tree-dispatched LODs carries tag
-    /// <c>0x08</c> (the census), and three tag-<c>0x08</c> records ARE in leaves (<c>f105</c> LOD2,
+    /// <c>0x08</c>, and three tag-<c>0x08</c> records ARE in leaves (<c>f105</c> LOD2,
     /// <c>sam</c>, <c>truck</c>), so leaf membership, not the tag, is the rule.
     /// </para>
     /// <para>
@@ -523,13 +523,12 @@ public sealed class MeshModel
     /// </summary>
     /// <remarks>
     /// <para>
-    /// **four shipped classes are negative**: <c>eject1</c>…<c>eject4</c> carry
+    /// Four shipped classes are negative: <c>eject1</c>…<c>eject4</c> carry
     /// <c>scaleShiftExponent = −2</c> (<c>data/exe/meshes/eject*.json</c>), i.e. they draw at ×0.25.
     /// The original's exponent is SIGNED and its negative arm LEFT-shifts the camera delta —
     /// <c>mesh_leaf_cam_delta_normalize_and_rotate</c> reads it as <c>mov al,[bx+0xC]; cbw</c>
     /// (<c>image@0x168A2</c>) and branches to a <c>neg bx</c> / shift-left loop at
-    /// <c>image@0x1699B</c>. The clamp is still live in <c>CYAC.Formats</c> (report-only, outside
-    /// H3c's landing zone).
+    /// <c>image@0x1699B</c>.  <c>CYAC.Formats</c> still clamps it.
     /// </para>
     /// <para>
     /// It scales the mesh's VERTICES <b>and</b> a disc record's <see cref="MeshFace.Radius"/>: both
@@ -612,7 +611,7 @@ public sealed class MeshModel
     /// <c>dist &lt; threshold[i]</c>": the densest populated LOD wins nearest, each coarser one takes
     /// over at its own threshold, and passing <c>threshold[0]</c> culls.  Every shipped triple is
     /// consistent with its populated LOD count under that reading, and the <c>river</c> row
-    /// reproduces the runtime census (a visible river is inside 117 × 256 units, so the engine
+    /// reproduces the runtime behaviour (a visible river is inside 117 × 256 units, so the engine
     /// always fetched LOD1's quad).
     /// </remarks>
     public int SelectLod(double manhattanWorldUnits)

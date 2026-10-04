@@ -9,8 +9,8 @@ namespace CYAC.Port.Core.Sim.Session;
 /// <remarks>
 /// <para>
 /// Without it <c>[0xED1E] g_hud_current_weapon_name_ptr</c> is 0, and that is the fifth gate of the
-/// player fire chain (<c>WeaponFireScheduler</c> §5): no weapon selected, no shot, ever.  It is the
-/// Armament screen's commit, and a cold start has to run it because the port has no Armament screen.
+/// player fire chain (<c>WeaponFireScheduler</c>): no weapon selected, no shot, ever.  It is the
+/// Armament screen's commit, and the port's cold start runs it.
 /// </para>
 /// <code>
 /// 27620  bx := 0x43FE + 0x12 * [0xC31A]     ; an 18-byte per-aircraft LOADOUT record
@@ -19,7 +19,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// 2764B  di := bx + 6                        ; the per-slot AMMO, stride 4
 /// 27659  for bx = 0, 2, 4:                   ; `cmp bx,6 / jl` — THREE slots, no more
 ///          if [0xEF30 + bx] == 0: break      ; the PLAYER PROTOTYPE's +0x0E pointer array
-///          if [0xF0E5] != 0:                 ; the mission-reset flag
+///          if [0xF0E5] != 0:                 ; g_player_armed_flag (0 = ALONE's directive 0x9D)
 ///            [0xED24 + bx] := [0xEF30 + bx]  ; the slot's weapon-class descriptor
 ///            [0xED2C + bx] := [di]           ; …and its rounds
 /// 27680  [0xED22] := the slot count
@@ -62,7 +62,10 @@ public static class WeaponLoadout
     /// <summary>The most slots the loop can publish: 3 (<c>cmp bx,6 / jl</c> @<c>image@0x2767B</c>).</summary>
     public const int MaximumSlots = 3;
 
-    /// <summary><c>g_scene_flag_F0E5 [0xF0E5]</c> — set by the mission reset, gates the publish.</summary>
+    /// <summary>
+    /// <c>g_player_armed_flag [0xF0E5]</c> — set by the mission reset, cleared by directive 0x9D
+    /// (ALONE.S, <c>image@0x09ABC</c>); gates the publish.
+    /// </summary>
     public const int MissionResetFlag = 0xF0E5;
 
     /// <summary>Publishes the loadout for the active aircraft.</summary>

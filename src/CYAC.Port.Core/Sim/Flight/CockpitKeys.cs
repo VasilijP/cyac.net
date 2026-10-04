@@ -100,7 +100,7 @@ public readonly record struct CockpitKeyOutcome(CockpitKeyArm Arm, CockpitAudioC
     /// <summary>True when the arm changed <see cref="Aircraft"/> state (or could have).</summary>
     /// <remarks>
     /// "Could have": a throttle key whose preset equals the current target writes the same bytes
-    /// back, which is an ACT with no observable delta — the distinction §2.4 turns on.
+    /// back, which is an ACT with no observable delta.
     /// </remarks>
     public bool Acted => Arm
         is CockpitKeyArm.ThrottlePreset
@@ -119,9 +119,9 @@ public readonly record struct CockpitKeyOutcome(CockpitKeyArm Arm, CockpitAudioC
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why it is in <c>Sim/Flight</c>.</b>  K5's cross-step census found this function to be the
-/// ONLY external writer of <c>s_aircraft_master</c> between two flight frames on the first three
-/// recordings, and K8/an earlier pass added two more channels beside it.  Everything it writes
+/// <b>Why it is in <c>Sim/Flight</c>.</b>  Between two flight frames this function is one of the
+/// few writers of <c>s_aircraft_master</c> outside the flight chain (the others are the flight-end
+/// reset and the combat damage path, see <see cref="AircraftDamage"/>).  Everything it writes
 /// (<c>+0xA0</c> throttle target, <c>+0x124</c> status flags) is flight-kernel state, so it belongs
 /// to the integer kernel even though the keystroke that triggers it does not.
 /// </para>
@@ -146,11 +146,10 @@ public readonly record struct CockpitKeyOutcome(CockpitKeyArm Arm, CockpitAudioC
 /// kernel; the port takes the answer as a parameter rather than inventing a home for them.
 /// </para>
 /// <para>
-/// <b>Sources.</b> Capstone disassembly of <c>image@0x2A3FF..0x2A4F7</c> and of the four callees
+/// <b>Sources.</b> The bytes of <c>image@0x2A3FF..0x2A4F7</c> and of the four callees
 /// (<c>hp_damage_speed_cap_compute @image@0x2A21D</c>, <c>speed_clamp_on_hp_damage
 /// @image@0x2A206</c>, <c>flight_check_alive_or_active @image@0x2C22C</c>, the three audio stubs at
-/// <c>image@0x29B36/0x29B4B/0x29B6D</c>), cross-read,:1983.  Where the decoded prose and the bytes
-/// disagree the bytes win.
+/// <c>image@0x29B36/0x29B4B/0x29B6D</c>).
 /// </para>
 /// </remarks>
 public static class CockpitKeys
@@ -181,14 +180,9 @@ public static class CockpitKeys
     /// <summary>The throttle-up key, <c>'8'</c> (<c>dec al ; je</c> @<c>image@0x2A429</c>).</summary>
     public const int ThrottleUpKey = 0x38;
 
-    // Added while wiring the map window's zoom to PageUp/PageDown. They do not belong in
-    // this class and the values are not the original's: the map zoom is NOT a cockpit key
-    // (CockpitKeys.Apply has no arm for either, so they reached the flight kernel only to be counted
-    // as unmodelled), and the original's own zoom arms are the ladder's cooked 0x2C `,` and 0x2E `.`
-    // at image@0x012C7 / image@0x012B2 — which Render.Cockpit.MapWindow already carries with those
-    // citations.  Every constant in this class is a key the ORIGINAL's cockpit dispatch tests, with
-    // the byte that proves it; 0x21/0x22 were neither.  The zoom now reaches the window through
-    // FlyControls.MapWindowZoomIn/Out and the menu's PageUp/PageDown edges.
+    // The map zoom is NOT a cockpit key: the original's zoom arms are the mission ladder's cooked
+    // 0x2C `,` and 0x2E `.` at image@0x012C7 / image@0x012B2 (Render.Cockpit.MapWindow).  Every
+    // constant in this class is a key the original's cockpit dispatch tests.
 
     /// <summary>
     /// The step the <c>'7'</c>/<c>'8'</c> keys move the throttle by, in whole percent
@@ -217,7 +211,7 @@ public static class CockpitKeys
     /// FLYING state: <c>active_aircraft_load_and_state_reset @image@0x224CA</c> writes 0 when a flight
     /// is armed and only <c>scene_setup_or_camera_reset @image@0x22643</c> leaves it — writing 1 at
     /// <c>image@0x22655</c> in the same six instructions that clear <c>master[+0x122]</c> at
-    /// <c>image@0x2265A</c> (K8's flight-end channel), after which <c>flight_engine_first_frame_arm
+    /// <c>image@0x2265A</c> (the flight-end channel), after which <c>flight_engine_first_frame_arm
     /// @image@0x225CE</c> advances it to 2.  So "the ack is non-zero" and "the flight has ended" are
     /// the same event, which is why <see cref="Aircraft.ActiveState"/> is a faithful proxy for this
     /// gate during a flight.
@@ -329,7 +323,7 @@ public static class CockpitKeys
     /// the cached byte.
     /// </param>
     /// <param name="cachedGroundProximityFlag">
-    /// <c>[0xF1C4] g_ground_proximity_margin_flag (ex-g_aircraft_alive_flag)</c> as the last integrate frame left it
+    /// <c>[0xF1C4] g_ground_proximity_margin_flag</c> as the last integrate frame left it
     /// (<see cref="FlightInputs.GroundProximityFlag"/>).  Only the <c>'b'</c> key uses it, and it reads the
     /// CACHED global rather than recomputing (<c>cmp byte [0xf1c4],0</c> @<c>image@0x2A4A4</c>) —
     /// the asymmetry with <c>'g'</c> is in the bytes.
@@ -436,8 +430,8 @@ public static class CockpitKeys
     /// <summary>Key <c>'b'</c> — <c>image@0x2A494..0x2A4B7</c>.</summary>
     private static CockpitKeyOutcome BrakeKeyArm(Aircraft aircraft, byte cachedGroundProximityFlag)
     {
-        // image@0x2A498: test byte [bx+0x123],0x20 / jne — the BRAKES-JAMMED interlock (K9 §4:
-        // damage bits 0x08/0x10/0x20 are the gear/flaps/brakes jams; the flag-only damage types).
+        // image@0x2A498: test byte [bx+0x123],0x20 / jne — the BRAKES-JAMMED interlock (damage
+        // bits 0x08/0x10/0x20 are the gear/flaps/brakes jams, the flag-only damage types).
         if ((aircraft.DamageFlags & AircraftDamageFlags.FlagOnly20) != 0)
         {
             return new CockpitKeyOutcome(CockpitKeyArm.BrakesJammed, CockpitAudioCue.None);
@@ -462,9 +456,8 @@ public static class CockpitKeys
             return new CockpitKeyOutcome(CockpitKeyArm.FlapsJammed, CockpitAudioCue.None);
         }
 
-        // image@0x2A4C4: xor byte [bx+0x124],2 — bit 1.  An earlier pass named the bit FLAPS from the
-        // manual's "Gear, Brakes, and Flaps"; the port enum is AircraftStatusFlags.Flaps
-        // (ex-LandingGear; RENAMED R1).  Key name and bit name now agree.
+        // image@0x2A4C4: xor byte [bx+0x124],2 — bit 1, the FLAPS bit
+        // (AircraftStatusFlags.Flaps; the manual's "Gear, Brakes, and Flaps").
         aircraft.StatusFlags ^= AircraftStatusFlags.Flaps;
 
         // image@0x2A4C9: the cue is UNCONDITIONAL on this arm, unlike 'b'.
@@ -498,8 +491,8 @@ public static class CockpitKeys
                 CockpitKeyArm.LandingGearNotRetractable, CockpitAudioCue.None);
         }
 
-        // image@0x2A4E9: xor byte [bx+0x124],4 — bit 2.  this bit is the LANDING GEAR
-        // (AircraftStatusFlags.LandingGear, ex-GroundContact; RENAMED R1).  This is the fourth writer of the bit
+        // image@0x2A4E9: xor byte [bx+0x124],4 — bit 2, the LANDING GEAR
+        // (AircraftStatusFlags.LandingGear).  This is the fourth writer of the bit
         // and the only one outside the loader / aircraft_pose_set.
         aircraft.StatusFlags ^= AircraftStatusFlags.LandingGear;
 

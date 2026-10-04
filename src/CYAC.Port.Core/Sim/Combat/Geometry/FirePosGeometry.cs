@@ -25,7 +25,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 public static class FirePosGeometry
 {
     /// <summary>
-    /// <c>engagement_subject_pos_manhattan_dist (ex-weapon_fire_pos_manhattan_dist) @image@0x074B6</c> — the ground-plane distance
+    /// <c>engagement_subject_pos_manhattan_dist @image@0x074B6</c> — the ground-plane distance
     /// <c>|fireX − x| + |fireZ − z|</c>, signed 32-bit.
     /// </summary>
     /// <remarks>
@@ -56,7 +56,7 @@ public static class FirePosGeometry
     }
 
     /// <summary>
-    /// <c>engagement_subject_pos_3axis_dist (ex-weapon_fire_pos_3axis_dist) @image@0x074F4</c> — the 3-axis L1 distance from the fire
+    /// <c>engagement_subject_pos_3axis_dist @image@0x074F4</c> — the 3-axis L1 distance from the fire
     /// position to a pool object, each axis scaled by <c>&gt;&gt;8</c>, saturating at
     /// <c>0xFFFF</c>.
     /// </summary>
@@ -252,7 +252,7 @@ public static class FirePosGeometry
     }
 
     /// <summary>
-    /// <c>engagement_subject_pos_3axis_proximity_lead_set (ex-weapon_fire_pos_3axis_proximity_lead_set) @image@0x06EB8</c> — set
+    /// <c>engagement_subject_pos_3axis_proximity_lead_set @image@0x06EB8</c> — set
     /// <c>g_engagement_lead_enable [0xEDE0]</c> when the fire position is within the L1 ball of
     /// radius <c>0x001F_4000</c> of <paramref name="block"/>.
     /// </summary>

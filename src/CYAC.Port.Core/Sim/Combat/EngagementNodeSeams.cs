@@ -4,8 +4,8 @@ namespace CYAC.Port.Core.Sim.Combat;
 
 /// <summary>A seam the per-node FSM reached that this build does not implement.</summary>
 /// <remarks>
-/// The K5/C2/C3a convention: "the callee did not run" is never a silent default.  A verification
-/// catches this and counts the call as UNCERTIFIABLE rather than reporting a pass.
+/// "The callee did not run" is never a silent default.  A verification run catches this and
+/// counts the call as unverifiable rather than reporting a pass.
 /// </remarks>
 public sealed class EngagementNodeSeamException : InvalidOperationException
 {
@@ -37,15 +37,15 @@ public sealed class EngagementNodeSeamException : InvalidOperationException
 /// </summary>
 /// <remarks>
 /// <para>
-/// Distinct from C2's <see cref="IEngagementVm"/>, which models <c>engagement_slot_fsm_advance
+/// Distinct from <see cref="IEngagementVm"/>, which models <c>engagement_slot_fsm_advance
 /// @image@0x04F64</c> (a FAR function taking <c>BX</c> = an engagement block and <c>AL</c> = a
-/// mode).  The FSM never goes through <c>fsm_advance</c>: C0's door census (P4) lists
+/// mode).  The FSM never goes through <c>fsm_advance</c>: the interpreter's door census lists
 /// <c>image@0x0446E</c> and <c>image@0x04831</c> inside this function plus <c>image@0x087CB</c>
 /// inside <c>engagement_close_range_proximity_kill_check</c> as three of the interpreter's six
 /// doors.
 /// </para>
 /// <para>
-/// Another part of the port owns the body (5,319 B, 52 RNG sites).  Verification feeds it from the P4 probe pair.
+/// Another part of the port owns the body (5,319 B, 52 RNG sites); verification feeds it from probes.
 /// </para>
 /// </remarks>
 public interface IEngagementScriptInterpreter
@@ -66,9 +66,8 @@ public interface IEngagementScriptInterpreter
 /// (<c>image@0x047D6</c>), the ONE door it has image-wide.
 /// </summary>
 /// <remarks>
-/// A seam so that a P2 verification can drive it from the machine's own P5 record while
-/// <see cref="EnemyTargetAcquisition"/> is verified separately per P5 call — the two-level
-/// structure described above.  <see cref="EnemyTargetAcquisition.Seam"/> is the real one
+/// A seam so that a verification of the FSM can drive it from the machine's own probe record while
+/// <see cref="EnemyTargetAcquisition"/> is verified separately per call.  <see cref="EnemyTargetAcquisition.Seam"/> is the real one
 /// and is the runtime default.
 /// </remarks>
 public interface IAcquisitionStateMachine
@@ -83,7 +82,7 @@ public interface IAcquisitionStateMachine
 /// <c>on_slot_destroyed</c> hook (vtable <c>[0x0FB8]</c>, <c>+0x02</c>), which
 /// <c>engagement_kill_tally_and_slot_dispatch</c> calls at <c>image@0x0874E</c>.
 /// </summary>
-/// <remarks>Another part of the port owns it (the WinRule-IR evaluator); verification feeds it from the P19 probe.</remarks>
+/// <remarks>Another part of the port owns it (the WinRule-IR evaluator); verification feeds it from a probe.</remarks>
 public interface IEngagementNodeMissionHook
 {
     /// <summary>Fires the hook.</summary>
@@ -101,10 +100,8 @@ public interface IEngagementNodeMissionHook
 /// </summary>
 /// <remarks>
 /// <para>
-/// Report-only correction to the C3b brief: this function is <b>not</b> ported by C2 — C2 landed
-/// <c>combat_object_tick</c>, the fire resolver and the depart path, and the only trace of
-/// <c>0x02423</c> in <c>CYAC.Port.Core</c> is two doc comments.  It stays a seam here, which is what
-/// the verification plan already assumed ("P10 … oracle-fed").  Another part of the port owns the body.
+/// This function is <b>not</b> ported with <c>combat_object_tick</c>, the fire resolver and the
+/// depart path; it stays a seam here, fed from probes.  Another part of the port owns the body.
 /// </para>
 /// <para>
 /// ABI at the AI door: <c>BX</c> = the weapon-class descriptor (<c>SI</c> in the caller),
@@ -168,7 +165,7 @@ public readonly record struct AiShotRequest(
 /// <c>0x401C</c> (<c>image@0x30AF8</c>).  It allocates one of the three <c>0x45</c>-byte
 /// <c>s_object_slot</c> records at <c>[0xBB4C..0xBC1A]</c> (the extent re-derived from
 /// <c>slot_find_by_ext_ptr_a @image@0x2C380</c>'s <c>0xBBD6 → 0xBB4C by −0x45</c> walk) and links a
-/// fresh pool object.  That is a whole lifecycle subsystem — C5's — not a leaf.
+/// fresh pool object.  That is a whole lifecycle subsystem, not a leaf.
 /// </para>
 /// <para>
 /// ABI: FAR, <c>retf 0x0C</c>, six pushed words (<c>image@0x08ACE..0x08AF8</c>): the arc
@@ -194,10 +191,10 @@ public interface IObjectSlotPool
 
 /// <summary>
 /// The acquisition state machine's TARGET-SELECTION cluster, which lives in
-/// <c>combat_target_score_and_fire @image@0x07952</c> (766 B, C6's) and its two satellites.
+/// <c>combat_target_score_and_fire @image@0x07952</c> (766 B) and its two satellites.
 /// </summary>
 /// <remarks>
-/// A seam because the cluster is C6's and because none of it is probed: C0's probe table has no
+/// A seam because the cluster is ported elsewhere and none of it is probed: the probe table has no
 /// entry for <c>0x07952</c>, <c>0x07DBA</c> or <c>0x07DE6</c>, so a verification cannot oracle-feed
 /// it either.  Every call is COUNTED, and the default implementation throws so an unfed call is
 /// visible (<see cref="UnavailableTargetSelection"/>).
@@ -286,20 +283,20 @@ public sealed class UnavailableTargetSelection : ITargetSelection
     /// <inheritdoc/>
     public ushort ScoreAndFire(
         EngagementNodeContext context, bool preferExisting, bool fireEnabled, out short cooldown) =>
-        throw Unavailable("combat_target_score_and_fire @image@0x07952", "C6");
+        throw Unavailable("combat_target_score_and_fire @image@0x07952");
 
     /// <inheritdoc/>
     public bool QualifyFromGlobals(EngagementNodeContext context, byte mode) =>
-        throw Unavailable("combat_target_qualify_from_globals @image@0x07DBA", "C6");
+        throw Unavailable("combat_target_qualify_from_globals @image@0x07DBA");
 
     /// <inheritdoc/>
     public bool SightLine(
         EngagementNodeContext context, ushort targetRef, ushort weaponBlockRef, ushort ownerSlot) =>
-        throw Unavailable("target_sight_line_check @image@0x07DE6", "C6");
+        throw Unavailable("target_sight_line_check @image@0x07DE6");
 
     /// <inheritdoc/>
     public void GuidanceAngles(EngagementNodeContext context, out short heading, out short elevation) =>
-        throw Unavailable("weapon_guidance_angle_track @image@0x08440", "C6");
+        throw Unavailable("weapon_guidance_angle_track @image@0x08440");
 
     /// <inheritdoc/>
     public void FillSpawnRecord(
@@ -309,10 +306,10 @@ public sealed class UnavailableTargetSelection : ITargetSelection
         ushort targetRef,
         ushort weaponClassRef,
         bool invertLead) =>
-        throw Unavailable("weapon_fire_spawn_record_fill @image@0x0391C", "C6");
+        throw Unavailable("weapon_fire_spawn_record_fill @image@0x0391C");
 
-    private static EngagementNodeSeamException Unavailable(string function, string owner) =>
-        new($"{function} is a {owner} seam that this run did not wire up.");
+    private static EngagementNodeSeamException Unavailable(string function) =>
+        new($"{function} is a seam that this run did not wire up.");
 }
 
 /// <summary>
@@ -323,7 +320,7 @@ public sealed class UnavailableTargetSelection : ITargetSelection
 /// Two of them DO write INT-adjacent tables the port models elsewhere and are listed here anyway
 /// because the FSM does not own those tables: <see cref="AllocateSmokeSlot"/> writes
 /// <c>subsystem4x19_table [0xB84C]</c> through <c>smoke_slot_alloc_and_fill @image@0x0B0FC</c>, and
-/// <see cref="ClearSubsystem4x19"/> clears rows of the same table.  C2's
+/// <see cref="ClearSubsystem4x19"/> clears rows of the same table.
 /// <see cref="IProjectileEvents"/> makes the same split for the same reason.
 /// </remarks>
 public interface IEngagementNodeEvents
@@ -383,9 +380,8 @@ public interface IEngagementNodeEvents
     void ClearSubsystem4x19(ushort slotReference);
 
     /// <summary>
-    /// <c>sfx_play_tone16_random @image@0x29AF2</c>'s door (corrected —
-    /// <c>0x29AE2</c> is not a function entry; the callee of record is <c>0x3981:0x02E2</c> =
-    /// <c>image@0x29AF2</c>) — the departure cue, fired only when the departing engagement is the
+    /// <c>sfx_play_tone16_random @image@0x29AF2</c>'s door (the callee is <c>0x3981:0x02E2</c> =
+    /// <c>image@0x29AF2</c>; <c>0x29AE2</c> is not a function entry) — the departure cue, fired only when the departing engagement is the
     /// player's selected view (<c>lcall 0x3981:0x2e2</c> @<c>image@0x08BA0</c>).
     /// </summary>
     void PlayDepartureTone();
@@ -465,41 +461,41 @@ public sealed class NullEngagementNodeEvents : IEngagementNodeEvents
 }
 
 /// <summary>
-/// Everything one <see cref="EngagementNodePass.Run"/> operates on: C3a's geometry context (the
+/// Everything one <see cref="EngagementNodePass.Run"/> operates on: the geometry context (the
 /// register file, the arena, the constant tables and the geometry seams) plus the seven callees the
-/// FSM makes that C3b does not own.
+/// FSM makes that it does not own.
 /// </summary>
 /// <remarks>
-/// C3a's <see cref="EngagementGeometryContext"/> is <c>sealed</c>, so this NESTS it rather than
-/// deriving — the rule: extend or nest, never fork.  Every geometry call the FSM makes
+/// <see cref="EngagementGeometryContext"/> is <c>sealed</c>, so this NESTS it rather than
+/// deriving.  Every geometry call the FSM makes
 /// passes <see cref="Geometry"/> straight through, so the two halves share one register file, one
 /// arena and one census.
 /// </remarks>
 public sealed class EngagementNodeContext
 {
-    /// <summary>C3a's context — the shared register file, arena, static data and geometry seams.</summary>
+    /// <summary>The geometry context — the shared register file, arena, static data and geometry seams.</summary>
     public required EngagementGeometryContext Geometry { get; init; }
 
     /// <summary>The Sim LFSR.  By law it advances <c>[0x07A8]</c> inside the register file.</summary>
     public required ICombatRandom Random { get; init; }
 
-    /// <summary>The bytecode interpreter (C4).</summary>
+    /// <summary>The bytecode interpreter.</summary>
     public IEngagementScriptInterpreter Interpreter { get; init; } =
         UnavailableScriptInterpreter.Instance;
 
     /// <summary>The acquisition state machine — the real one by default.</summary>
     public IAcquisitionStateMachine Acquisition { get; init; } = EnemyTargetAcquisition.Seam;
 
-    /// <summary>The target-selection cluster (C6).</summary>
+    /// <summary>The target-selection cluster.</summary>
     public ITargetSelection TargetSelection { get; init; } = UnavailableTargetSelection.Instance;
 
-    /// <summary>The world-grid query (C2b) the acquisition machine's shared tail makes.</summary>
+    /// <summary>The world-grid query the acquisition machine's shared tail makes.</summary>
     public ITargetAcquisition? WorldGrid { get; init; }
 
     /// <summary>The spawn-slot allocator.</summary>
     public ISpawnSlotAllocator? SpawnAllocator { get; init; }
 
-    /// <summary>The destruction/debris slot pool (C5).</summary>
+    /// <summary>The destruction/debris slot pool.</summary>
     public IObjectSlotPool? ObjectSlots { get; init; }
 
     /// <summary>The <c>.S</c> mission module's <c>on_slot_destroyed</c> hook.</summary>
@@ -510,6 +506,14 @@ public sealed class EngagementNodeContext
 
     /// <summary>The per-arm census this run fills.</summary>
     public EngagementNodeCensus Census { get; } = new();
+
+    /// <summary>
+    /// When true, <c>engagement_close_range_proximity_kill_check @image@0x08758</c> is skipped
+    /// (<see cref="EngagementNodeLeaves.CloseRangeProximityKillCheck"/>): the precise gunnery module's hit-model
+    /// collision law replaces it.  False (the default) is the original's law; the session sets it only while a
+    /// precise module flying <c>Gunnery.CollisionLaw.Mesh</c> is installed.
+    /// </summary>
+    public bool ProximityKillSuppressed { get; set; }
 
     /// <summary>
     /// The PLAY-PROFILE cap on a node's sleep, in master-counter SECONDS; <c>-1</c> (the default) is
@@ -538,8 +542,7 @@ public sealed class EngagementNodeContext
     /// </para>
     /// <para>
     /// The unit is the second: <c>0</c> = every frame, <c>1</c> = at most one second.  There is no
-    /// sub-second sleep in this scheduler; a finer motion cadence is the "commit-and-fly" option the
-    /// ledger records as the later revamp.
+    /// sub-second sleep in this scheduler.
     /// </para>
     /// </remarks>
     public int SleepCapSeconds { get; set; } = -1;
@@ -553,7 +556,7 @@ public sealed class EngagementNodeContext
     /// <summary>The constant DGROUP regions.</summary>
     public ICombatStaticData StaticData => Geometry.StaticData;
 
-    /// <summary>The named view of the register file C3a built.</summary>
+    /// <summary>The named view of the register file.</summary>
     public EngagementAngleView View => Geometry.View;
 }
 
@@ -566,7 +569,7 @@ public sealed class UnavailableScriptInterpreter : IEngagementScriptInterpreter
     /// <inheritdoc/>
     public void Run(CombatRegisters registers, PoolArena arena, byte mode) =>
         throw new EngagementNodeSeamException(
-            $"engagement_script_interpreter @image@0x05154 was entered with AL = {mode}; it is C4's "
+            $"engagement_script_interpreter @image@0x05154 was entered with AL = {mode}; it is the "
                 + "5,319-byte bytecode VM and this run did not wire the seam up.");
 }
 

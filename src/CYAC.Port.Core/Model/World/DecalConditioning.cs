@@ -10,19 +10,19 @@ namespace CYAC.Port.Core.Model.World;
 /// <para>
 /// The original never had this problem: <c>mesh_poly_tree_walk @image@0x1A8A8</c> is a PAINTER'S
 /// algorithm, the tree lists a marking after the panel under it, and the later polygon simply
-/// overwrites the earlier one.  The port's renderer keeps a depth buffer ("written
-/// from scratch, never the 1991 projector"), and two coplanar polygons tie in depth — or, when the
+/// overwrites the earlier one.  The port's renderer keeps a depth buffer, and two
+/// coplanar polygons tie in depth — or, when the
 /// authored marking sits a unit INSIDE a faceted fuselage (the Sabre's band: its quads lie up to 1.2
-/// model units inside the facets they decorate), the surface wins outright.  So the star vanished and
-/// only the top of the band showed.
+/// model units inside the facets they decorate), the surface wins outright and the marking
+/// disappears.
 /// </para>
 /// <para>
 /// The rule is GEOMETRIC, not order-based, because the painter's order is camera-dependent: a record
 /// <c>D</c> is a decal on <c>B</c> when <c>B</c> is a polygon of at least <see cref="MinAreaRatio"/>
 /// times <c>D</c>'s area, the two face the same way (|cos| ≥ <see cref="MinNormalAgreement"/>),
 /// every vertex of <c>D</c> lies within <see cref="MaxDistanceModelUnits"/> of <c>B</c>'s plane and
-/// <c>D</c>'s centroid projects INSIDE <c>B</c>.  The SMALLEST such <c>B</c> — the immediate parent — so a marking on a marking stacks, see
-/// <see cref="Apply"/>.  The lift
+/// <c>D</c>'s centroid projects INSIDE <c>B</c>.  The base is the SMALLEST such <c>B</c> — the immediate
+/// parent — so a marking on a marking stacks (see <see cref="Apply"/>).  The lift
 /// is along <c>D</c>'s OWN outward normal (Newell's, in index order — the side a single-sided record
 /// shows) by <c>epsilon − minDistance</c>, i.e. just enough to put <c>D</c>'s deepest vertex
 /// <c>epsilon</c> above the base plane; a record already in front of its base is left alone.  The
@@ -32,8 +32,7 @@ namespace CYAC.Port.Core.Model.World;
 /// base — so the INT vertex array, the shipped data, is untouched.
 /// </para>
 /// <para>
-/// Measured on the shipped tree with the defaults: 103 records across the fleet (the census is) —
-/// every star, cross and band, no wing panel (adjacent coplanar panels fail the centroid-inside
+/// On the shipped tree with the defaults this finds 103 records across the fleet — every star, cross and band, no wing panel (adjacent coplanar panels fail the centroid-inside
 /// test).  The lift is applied in the renderer AFTER the gear pose, as a model-space constant, so a
 /// record on an articulated leg is lifted too (the jets' articulation runs span the fin vertices).
 /// </para>
@@ -41,9 +40,8 @@ namespace CYAC.Port.Core.Model.World;
 public static class DecalConditioning
 {
     /// <summary>
-    /// The default lift above the base plane, in model units.  A third: with three stacking levels the
-    /// Balkenkreuz stood 0.9 units off the wing; it is cut to a half or a third "to not stick out
-    /// that much".  Depth precision is ample: 0.1 units at 3,000 units of range is still 3e-5 of 1/z,
+    /// The default lift above the base plane, in model units.  Kept small because the lifts add up: with
+    /// three stacking levels the Balkenkreuz's top layer stands three lifts off the wing.  Depth precision is ample: 0.1 units at 3,000 units of range is still 3e-5 of 1/z,
     /// well above float's 6e-8.
     /// </summary>
     public const double DefaultEpsilonModelUnits = 0.1;
@@ -82,7 +80,7 @@ public static class DecalConditioning
     /// <param name="found">Receives the decals found (also when <paramref name="epsilon"/> ≤ 0).</param>
     /// <remarks>
     /// <para>
-    /// Two corrections, both found by an A/B against the original:
+    /// Two rules matter:
     /// </para>
     /// <list type="bullet">
     /// <item><b>Decals stack.</b>  The MiG-15's star is THREE records on the fin: two red triangles
@@ -90,14 +88,13 @@ public static class DecalConditioning
     /// triangle painted over them to cut the notch between the star's two lower legs (LOD2 records
     /// 48/49/50 and their mirrored twins 51/52/53).  Giving all three the same lift makes the notch
     /// tie with the red in depth and lose, so the red connects two vertices it should not.  The
-    /// base is now the SMALLEST enclosing qualifying polygon (the immediate parent), records are
+    /// base is therefore the SMALLEST enclosing qualifying polygon (the immediate parent), records are
     /// classified largest first, and a decal whose parent is itself a lifted decal is lifted above
     /// the parent's lifted position (<see cref="Decal.Level"/>).</item>
-    /// <item><b>A vertex is lifted by ITS OWN need.</b>  H20 lifted every node of a per-vertex decal by
-    /// the record's DEEPEST need; the Sabre's band quads meet at the spine vertex (0, 6, −12), which
+    /// <item><b>A vertex is lifted by ITS OWN need.</b>  Lifting every node of a per-vertex decal by
+    /// the record's DEEPEST need fails: the Sabre's band quads meet at the spine vertex (0, 6, −12), which
     /// already sits 0.49 units in FRONT of its facets while the quads' lower corners are 1.22 inside,
-    /// so the spine was pushed ~1.8 units up out of the fuselage — "the yellow stripe sticks out at the
-    /// top of the plane's back".  Each vertex now clears each of its records' base planes by exactly
+    /// so the spine would be pushed ~1.8 units up out of the fuselage.  Each vertex clears each of its records' base planes by exactly
     /// epsilon where it was behind them and is left alone where it already was in front.</item>
     /// </list>
     /// </remarks>
@@ -196,8 +193,8 @@ public static class DecalConditioning
 
                 // The LARGEST enclosing polygon is the SURFACE the marking lies on (its root base);
                 // stacking is decided by PAINT ORDER below, not by area: the Balkenkreuz's black
-                // bars are less than twice smaller than the white bars under them and the area rule
-                // missed them.
+                // bars are less than twice smaller than the white bars under them, so an area rule
+                // would miss them.
                 if (areas[j] > bestArea)
                 {
                     best = j;
@@ -217,7 +214,7 @@ public static class DecalConditioning
             // side of a zero-thickness wing, so it must clear the surface plane by epsilon on WHICHEVER
             // side faces the eye — epsilon plus its whole offset range, applied toward the eye by the
             // renderer.  (The FW-190's bars sit 0.2..0.7 BELOW the wing plane: fine from below, hidden
-            // from above — "= =" instead of the hollowed cross.) A single-sided record already epsilon
+            // from above.)  A single-sided record already epsilon
             // in front of its surface is left alone.
             double lift = faces[i].BackfaceCulled
                 ? Math.Max(0.0, epsilon - bestMin)
@@ -423,8 +420,8 @@ public static class DecalConditioning
             // on a zero-thickness wing) must lift TOWARD THE EYE, which only the renderer knows per
             // frame and only applies on the per-record path (SceneRenderer flips the record offset on
             // a back-facing view; per-vertex offsets are baked in model space). Without this the
-            // FW-190's white vertical bar went under the wing and the top view showed "= =" instead
-            // of the hollowed cross.
+            // FW-190's white vertical bar goes under the wing and the top view loses the cross's
+            // vertical bars.
             if (!faces[i].BackfaceCulled)
             {
                 perRecord[i] = true;

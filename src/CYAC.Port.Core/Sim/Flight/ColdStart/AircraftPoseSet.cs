@@ -38,11 +38,11 @@ public readonly record struct AircraftPoseResult(
 /// image@0x22525  cmp [0xEE52],-1 ; je …                     ; only THEN the authored speed seed
 /// </code>
 /// <para>
-/// <c>[0xF0AE]:[0xF0B0]</c> has <b>no writer image-wide</b> (an exhaustive Capstone sweep for every
-/// instruction naming either word finds six reads — <c>image@0x224F8</c>, <c>0x225D5</c>,
+/// <c>[0xF0AE]:[0xF0B0]</c> has <b>no writer image-wide</b> (the instructions naming either word are
+/// six reads — <c>image@0x224F8</c>, <c>0x225D5</c>,
 /// <c>0x22690</c>, <c>0x226DE</c>, <c>0x22995</c>, <c>0x25CC5</c> — and no write) and its static image
 /// value is 0, so the gate reads simply "the spawn is above the ground plane".  A parked Test Flight
-/// (<c>pos_y = 0</c>) skips it (H2 §A3); every airborne mission start runs it.
+/// (<c>pos_y = 0</c>) skips it; every airborne mission start runs it.
 /// </para>
 /// <para>
 /// <b>The airborne arm's airspeed is an ENVELOPE lookup, not authored data</b> (<c>image@0x2A2FC</c>):
@@ -62,7 +62,7 @@ public readonly record struct AircraftPoseResult(
 /// <para>
 /// <b>One byte the port does not model:</b> step 8 zeroes the WORD at <c>master[+0x090]</c>
 /// (<c>image@0x2A3E0</c>), which <see cref="AircraftMasterCodec"/> does not carry.  Every shipped
-/// <c>.fmd</c> already holds 0 there (<c>data/aircraft/*.json</c> <c>tail[0]</c> "0 in all 6"), so the
+/// <c>.fmd</c> already holds 0 there (<c>data/aircraft/*.json</c> <c>tail[0]</c> is 0 in all six), so the
 /// write is a no-op on shipped data; it is named here rather than silently dropped.
 /// </para>
 /// </remarks>
@@ -132,7 +132,7 @@ public static class AircraftPoseSet
         }
 
         // 3. image@0x2A2BF..0x2A2E3 — the ground test.  master[+0x116] is the CLASS's ground
-        //    clearance (H2 §A8), master[+0x10E] the airspeed_a i32; the sum is compared against the
+        //    clearance, master[+0x10E] the airspeed_a i32; the sum is compared against the
         //    object's pos_y as a signed 32-bit value.
         int groundSum = unchecked(aircraft.AirspeedB + aircraft.AirspeedA);
         bool airborne = groundSum < player.Y;

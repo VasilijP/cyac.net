@@ -9,33 +9,28 @@ namespace CYAC.Port.Core.Model.World;
 /// <para>
 /// <b>Where the data is.</b> The 23 records live in the original's DGROUP (base
 /// <c>image@0x3BD60</c>) and are extracted into <c>exe/classes.json</c> by <c>cyac-transform</c>;
-/// <see cref="Load"/> installs them.  That was a law-L1 violation: no original game data may live in
-/// shipped source.  The knowledge — the addresses, the invariants and the two defects below — stays
-/// here; the numbers moved to the data tree, where the transform proves them byte-exact against the
+/// <see cref="Load"/> installs them.  No original game data lives in source: the knowledge — the
+/// addresses, the invariants and the two facts below — stays here; the numbers live in the data tree, where the transform proves them byte-exact against the
 /// image region.
 /// </para>
 /// <para>
-/// <b>Provenance of the extraction.</b> Source of truth, in the project's precedence order: the
-/// <b>bytes</b> of the layer-1 image, cross-checked field for field against and the
-/// <c>g_class_record_*</c> entries in KNOWN_GLOBALS</c>.  The census's own columns
-/// (descriptor near pointer, kind/count, prepare/draw callbacks, filter word, <c>+0x0E</c>)
-/// reproduce exactly, 22/22.
+/// <b>Provenance of the extraction.</b> The <b>bytes</b> of the unpacked image, cross-checked field for
+/// field against the <c>g_class_record_*</c> globals: descriptor near pointer, kind/count,
+/// prepare/draw callbacks, filter word and <c>+0x0E</c> agree for all 22 records.
 /// </para>
 /// <para>
-/// <b>Two report-only findings</b> are facts about this data and are pinned by
-/// <c>ClassRegistryTests</c> rather than smoothed over:
+/// <b>Two facts</b> about this data are kept rather than smoothed over:
 /// </para>
 /// <list type="number">
 /// <item><description><c>mount2</c> and <c>mountain</c> put their render descriptor at
-/// <c>record+0x60</c>, not <c>+0x50</c> — so's
-/// "render descriptor ALWAYS at record+0x50" (and law 6) is wrong for 2 of 22.  The port carries the
+/// <c>record+0x60</c>, not <c>+0x50</c> — so
+/// "the render descriptor is always at record+0x50" is wrong for 2 of 22.  The port carries the
 /// offset as a per-record fact (<see cref="ClassRecord.RenderDescriptorOffsetInRecord"/>), never as
 /// a special case in code.</description></item>
 /// <item><description>The census predicate <c>byte[+0] == 0x80</c> is a <i>filter</i>, not a
 /// structural marker: <c>+0x00</c> is the render-layer priority byte, and at least one further class
 /// record with the identical layout — <c>crater</c> <c>[0x52A2]</c>, priority <c>0x1E</c> — falls
-/// outside it.
-/// owner of the <c>0x0214</c> filter word.  It is kept in <see cref="BeyondCensus"/>, not in
+/// outside it.  It is the record at <c>image@0x41002</c> that owns the <c>0x0214</c> filter word.  It is kept in <see cref="BeyondCensus"/>, not in
 /// <see cref="All"/>, so the census count stays auditable.</description></item>
 /// </list>
 /// <para>
@@ -171,7 +166,7 @@ public static class ClassRegistry
         if (census.Count != CensusCount)
         {
             throw new InvalidDataException(
-                $"{DataPath}: the class census enumerated {CensusCount} class records, this " +
+                $"{DataPath}: the census enumerated {CensusCount} class records, this " +
                 $"document marks {census.Count} of {classes.Count} as census members");
         }
 

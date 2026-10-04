@@ -15,7 +15,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 ///     <c>image@0x04280</c>, <c>0x04286</c>, <c>0x04379</c>, <c>0x043DC</c> and <c>0x0428C</c>
 ///     passes a near pointer that <c>engagement_pos_snapshot_load @image@0x0761A</c> WRITES and
 ///     <c>engagement_evasion_bearing_setup @image@0x0491E</c> READS — and since <c>SS == DS ==
-///     DGROUP</c> (crt0-proven, ``), the callee dereferences it as an ordinary near pointer.  A
+///     DGROUP</c> (set equal by the C runtime start-up), the callee dereferences it as an ordinary near pointer.  A
 ///     value-typed local could not be aliased that way.
 ///   </item>
 ///   <item>

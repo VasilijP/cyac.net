@@ -6,8 +6,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>PROPOSE a rename:</b> <c>engagement_arc_desc_init_and_speed_select</c>. The scanner name says
-/// "heading"; the bytes return a SPEED.  Its two call sites are both in
+/// <b>It answers a SPEED.</b>  Its two call sites are both in
 /// <c>custom_mission_build_from_picks</c>: <c>image@0x28155</c> writes the answer to
 /// <c>g_player_init_speed_seed [0xEE52]</c> — which <c>active_aircraft_load_and_state_reset
 /// @image@0x22525</c> turns, <c>&lt;&lt; 8</c>, into the master's forward velocity — and

@@ -33,14 +33,14 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </para>
 /// <para>
 /// Source of truth: the original's bytes <c>image@0x07F7C..0x0843F</c> (435 instructions, 1,211 of
-/// 1,220 bytes;).
+/// 1,220 bytes).
 /// </para>
 /// </remarks>
 public static class EnemyTargetAcquisition
 {
     /// <summary>The per-slot ammunition/burst counters <c>[0xED66..0xED69]</c>.</summary>
     /// <remarks>
-    /// The brief asked for this table's true layout.  It is FOUR BYTES, indexed 0..3 by the
+    /// The table is FOUR BYTES, indexed 0..3 by the
     /// type-slot index <c>[0xED64]</c>, addressed as <c>[bx - 0x129A]</c> with <c>BX</c> = the index
     /// (<c>image@0x08182</c>, <c>image@0x08279</c>, <c>image@0x08319</c>, <c>image@0x083E3</c>) —
     /// <c>−0x129A</c> is <c>0xED66</c> in 16-bit wraparound.  A zero entry means "this weapon slot
@@ -383,11 +383,11 @@ public static class EnemyTargetAcquisition
         {
             throw new EngagementNodeSeamException(
                 "enemy_target_acquisition_state_machine @image@0x08360 reached "
-                    + "world_grid_frustum_query_and_select @image@0x28540, which is C2b's world "
+                    + "world_grid_frustum_query_and_select @image@0x28540, which is the world "
                     + "grid, and this run did not wire the seam up.");
         }
 
-        // image@0x08339..0x08360, thirteen pushed words in the same order C2's site uses.
+        // image@0x08339..0x08360, thirteen pushed words in the same order the projectile row's query uses.
         GridQueryRequest request = new GridQueryRequest(
             ExcludeRef: registers.Word(0xED56),
             LocalPositionCopy: view.FirePosition,
@@ -488,7 +488,7 @@ public static class EnemyTargetAcquisition
         {
             throw new EngagementNodeSeamException(
                 "enemy_target_acquisition_state_machine @image@0x083CB reached "
-                    + "combat_spawn_slot_alloc_and_film_record @image@0x02423 (C6's AI-fire door), "
+                    + "combat_spawn_slot_alloc_and_film_record @image@0x02423 (the AI-fire door), "
                     + "which this run did not wire up.");
         }
 

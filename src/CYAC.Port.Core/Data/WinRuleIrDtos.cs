@@ -11,7 +11,7 @@ namespace CYAC.Port.Core.Data;
 // (the data-tree rule) — the port models a mission's rules from this document and never opens a
 // `.S`.
 //
-// The IR is trustworthy because the project's synthesizer re-emits the ORIGINAL module bytes from
+// The IR is trustworthy because the transform's synthesizer re-emits the ORIGINAL module bytes from
 // it exactly; the document records that as `irReproducesTheModule`.
 
 /// <summary>One comparison of a win-rule conjunction.</summary>

@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <remarks>
 /// <para>
 /// The original is <c>s_scenario_record</c> (stride <c>0xA4</c>, <c>mov cx,0xA4</c>
-/// @<c>image@0x2472B</c>); the field map is KNOWN_FIELDS["s_scenario_record"]</c>.  This type
+/// @<c>image@0x2472B</c>).  This type
 /// is the port's domain view of one record of <c>&lt;data&gt;/scenarios.json</c>, which the transform
 /// writes and proves byte-exact against the asset.  Re-emitting <c>scenario.bin</c> is the tool's job,
 /// not the runtime's.
@@ -62,7 +62,7 @@ public sealed class MissionEntry
     /// <c>+0x02</c> — the player side's national marking: a frame index into the 4-frame 32×11
     /// <c>INSIG.PIC</c> atlas (source-x = <c>idx &lt;&lt; 5</c>, <c>image@0x256C2</c>).
     /// </summary>
-    [OriginalField("+0x02", "insignia_idx_u8")]
+    [OriginalField("+0x02", "player_side_idx_u8")]
     public int InsigniaIndex => _record.InsigniaIndex;
 
     /// <summary>The insignia's name; the index space is verified, the labels are partial.</summary>

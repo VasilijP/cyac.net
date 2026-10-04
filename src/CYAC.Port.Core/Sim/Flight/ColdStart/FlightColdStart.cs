@@ -61,7 +61,7 @@ public sealed record FlightColdStartRequest
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The chain this ports</b> (step 2;
+/// <b>The chain this ports</b>:
 /// </para>
 /// <list type="number">
 ///   <item><description><c>ui_aircraft_stats_panel</c>'s Fly button commits the aircraft index into
@@ -87,10 +87,10 @@ public sealed record FlightColdStartRequest
 /// </list>
 /// <para>
 /// <b>Deliberately not here.</b> <c>flight_session_start @image@0x301CC</c> is the film/telemetry session
-/// initialiser and writes nothing the kernel reads (*.c</c>);
+/// initialiser and writes nothing the kernel reads;
 /// <c>flight_engine_first_frame_arm</c>'s effects follow the first frame, not precede it; the film ring,
 /// the HUD history fill (<c>hud_orientation_history_init_fill @0x0CF13</c>) and the scene's non-player
-/// objects belong to later steps of the plan.
+/// objects are built elsewhere.
 /// </para>
 /// </remarks>
 public static class FlightColdStart
@@ -118,7 +118,7 @@ public static class FlightColdStart
     /// </remarks>
     public const int CalibrationInFlightShrink = 10;
 
-    /// <summary>DGROUP's base in the layer-1 image: <c>image@0x3BD60</c>.</summary>
+    /// <summary>DGROUP's base in the unpacked image: <c>image@0x3BD60</c>.</summary>
     /// <remarks>The value <c>data/exe/*.json</c> publishes as <c>dgroupImageBase</c>.</remarks>
     public const int DgroupImageBase = 0x3BD60;
 
@@ -147,7 +147,7 @@ public static class FlightColdStart
     /// <summary>The four cfg extremes as the flight model actually sees them.</summary>
     /// <param name="config">The <c>yeager.cfg</c> window (<c>[0xE45E..0xE465]</c> → <c>[0xE47C..]</c>).</param>
     /// <remarks>
-    /// NOT on the runtime's path any more.  The cold starts use <see cref="DefaultConfigCalibration"/>: the
+    /// Not on the runtime's path.  The cold starts use <see cref="DefaultConfigCalibration"/>: the
     /// port has no joystick, so there is nothing to read a calibration for, and the data tree's
     /// <c>config.json</c> is the ORIGINAL's saved state, which the running game no longer reads at all.  Kept
     /// because it is still how a <c>yeager.cfg</c>'s four words are read — by the tools, and by whatever adds
@@ -177,8 +177,8 @@ public static class FlightColdStart
     /// <summary>The pull-up tuning table, from <c>exe/tables/flight_tuning.json</c>.</summary>
     /// <param name="tree">The opened data tree.</param>
     /// <remarks>
-    /// The <c>flight_tuning</c> table landed, so the seven words come from the document like
-    /// everything else and the running port opens no image.
+    /// The seven words come from the document like everything else, so the running port opens no
+    /// image.
     /// </remarks>
     public static PullUpTuningTable PullUpTuning(DataTree tree)
     {

@@ -1,7 +1,7 @@
 namespace CYAC.Port.Core.Sim.Combat.Player;
 
 /// <summary>
-/// <c>target_acquisition_state_machine_step @image@0x02F53</c> — P14 in the trace: the PLAYER's
+/// <c>target_acquisition_state_machine_step @image@0x02F53</c> — the PLAYER's
 /// LOCK-ON, run once per frame from the RENDER phase (<c>polygon_fill_mesh_render_setup
 /// @image@0x14B8B</c>), together with its three selectors and the spawn-table retargeter.
 /// </summary>
@@ -140,8 +140,7 @@ public static class PlayerTargetLock
         // Bit 3 is the RENDER's per-frame "this object was drawn" flag, set at image@0x14AE5 for
         // every object that gets a display-list node and cleared at image@0x14992 / 0x14C1B /
         // 0x15936 — all inside the render call this routine is itself called from.  A CS8-seeded
-        // arena therefore holds the PREVIOUS frame's value, which is exactly what made
-        // session_20260830_130115_det step 63,168 C9's declared residual.  The port asks the
+        // arena therefore holds the PREVIOUS frame's value.  The port asks the
         // render list as well (IPlayerCombatEvents.RenderPhaseFlaggedObject), which is the OR the
         // machine's `or byte es:[bx+2],8` performs.
         ushort last = registers.Word(PlayerCombatOffsets.LastLockedTarget);
@@ -209,10 +208,9 @@ public static class PlayerTargetLock
         registers.SetWord(PlayerCombatOffsets.TargetScreenX, unchecked((ushort)screen.ScreenX));
 
         // BOTH reticle words are stored, unconditionally. Trace format v1.6 widened that window to
-        // `[0xF1B2]+4` (ask G3), so the pair is a COMPARED byte pair on every P14 exit and the
-        // guard's "no window" branch is gone.  The counter survives as a CENSUS of how often the
-        // tail projects at all, which is what `LockOnReticle` already says; an earlier pass measured the skip
-        // count 741 → 0.
+        // `[0xF1B2]+4`, so the pair is a COMPARED byte pair on every lock-on exit.  The counter
+        // survives as a CENSUS of how often the tail projects at all, which is what
+        // `LockOnReticle` already says.
         registers.SetWord(PlayerCombatOffsets.TargetScreenY, unchecked((ushort)screen.ScreenY));
     }
 
@@ -221,14 +219,13 @@ public static class PlayerTargetLock
     /// currently locked object.
     /// </summary>
     /// <remarks>
-    /// C9 correction: this walk is over DGROUP, not the pool arena.  The three instructions carry no
+    /// This walk is over DGROUP, not the pool arena.  The three instructions carry no
     /// segment prefix (<c>mov si,[bp+6]</c>, <c>cmp word [si+0x14],ax</c>, <c>mov si,[si+2]</c>), so
-    /// they run on DS, and the nodes are the RENDERER's sorted display-list records — measured on
-    /// <c>session_20260829_173046_det</c> at DGROUP <c>0xE2FC..0xE446</c>, stride 22, head
-    /// <c>[0xE90A] == 0xE446</c> on all 1,501 frames.  The port used to read them through
-    /// <see cref="PlayerCombatContext.Arena"/>, which is the pool segment <c>[0x0094]</c> — a decode
-    /// error that had never executed because the gate <c>[0x00B8]</c> was not modelled. The walk now
-    /// goes through <see cref="IPlayerCombatEvents.FindInRenderList"/>.
+    /// they run on DS, and the nodes are the RENDERER's sorted display-list records (in a reference
+    /// recording at DGROUP <c>0xE2FC..0xE446</c>, stride 22, head <c>[0xE90A] == 0xE446</c> on all
+    /// 1,501 frames), not the pool segment <c>[0x0094]</c> that
+    /// <see cref="PlayerCombatContext.Arena"/> addresses.  The walk goes through
+    /// <see cref="IPlayerCombatEvents.FindInRenderList"/>.
     /// </remarks>
     private static bool FindInRenderChain(
         PlayerCombatContext context, ushort head, out ushort node)

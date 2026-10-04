@@ -12,12 +12,12 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// Each 4-byte cell entry's FIRST word is a near pointer into the object pool; the build then walks
 /// that object's <c>[+0x04]</c> chain to its end.  The second word is never read by any of the four
 /// consumers (<c>world_grid_recursive_subdivide</c>, <c>grid_2d_cell_best_object_insert</c>,
-/// <c>grid_2d_tallest_obstacle_score_at (ex-grid_2d_object_proximity_score_at)</c>, <c>grid_2d_init_via_alloc_5000</c>).
+/// <c>grid_2d_tallest_obstacle_score_at</c>, <c>grid_2d_init_via_alloc_5000</c>).
 /// </para>
 /// <para>
-/// <b>This array is why C2b cannot verify per P20 call.</b> Its segment word <c>[0x0098]</c> is ONE WORD past the
+/// <b>This array is why a trace alone cannot verify each grid query.</b> Its segment word <c>[0x0098]</c> is ONE WORD past the
 /// end of the combat trace's <c>object_pool_and_grid_segments [0x008A]+14</c> window, and the array itself lives in
-/// that far segment, which nothing dumps.  Measured on the recordings: the pool's whole <c>[+0x04]</c> chain is a SINGLE
+/// that far segment, which nothing dumps.  In the recordings the pool's whole <c>[+0x04]</c> chain is a SINGLE
 /// list (99 entries, 0x4F20 → 0x0002, strictly descending), so the cell heads are pointers INTO one shared chain and
 /// an object's position does not determine where a cell's walk starts.
 /// </para>
@@ -44,7 +44,7 @@ public interface IWorldGridCellIndex
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Correction, byte-proven.</b> The build side of the world-grid quadtree is
+/// <b>Note.</b> The build side of the world-grid quadtree is
 /// NOT <c>grid_2d_cell_best_object_insert @image@0x21AC2</c> — that function builds a different structure
 /// (the 5000-byte proximity buffer <c>g_grid_2d_buffer_ptr [0x1156]</c> that
 /// <see cref="Grid2dProximityScore"/> reads) from the same cell array.  The quadtree is built here, and it
@@ -139,7 +139,7 @@ public static class WorldGridBuilder
             _routingMask = routingMask;
         }
 
-        /// <summary><c>g_world_grid_build_cursor (ex-g_world_grid_alloc_ptr_hi) [0xF13C]</c>.</summary>
+        /// <summary><c>g_world_grid_build_cursor [0xF13C]</c>.</summary>
         public int Cursor { get; private set; }
 
         public ReadOnlySpan<byte> Bytes => _bytes;

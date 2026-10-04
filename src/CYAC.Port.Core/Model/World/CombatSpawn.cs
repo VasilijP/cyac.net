@@ -12,16 +12,15 @@ namespace CYAC.Port.Core.Model.World;
 /// and the status bits all feed mission outcomes.  Widths are the original's on purpose.
 /// </para>
 /// <para>
-/// Source of truth: KNOWN_FIELDS["s_combat_spawn_record"]</c>
-/// as exported into <c>Schema/state_schema.json</c>, plus for the speed envelope.  Producers /
+/// Field map: <c>Schema/state_schema.json</c>.  Producers /
 /// consumers: <c>combat_spawn_slot_alloc_and_film_record @0x02423</c> fills a slot,
 /// <c>combat_object_tick @0x026AB</c> steps it, <c>engagement_slot_fire_handler @0x0BD57</c> resolves
 /// it.
 /// </para>
 /// <para>
 /// <b>Data shape only.</b>  The boost/coast envelope itself (<c>image@0x027DA..0x02885</c>) and the
-/// integration step (<c>pos += speed × dt &gt;&gt; 8</c> @<c>image@0x028CC</c>) belong to a later
-/// type; nothing here computes.
+/// integration step (<c>pos += speed × dt &gt;&gt; 8</c> @<c>image@0x028CC</c>) live in
+/// <c>Combat.ProjectileSpeedEnvelope</c>; nothing here computes.
 /// </para>
 /// </remarks>
 [OriginalStruct("s_combat_spawn_record")]
@@ -32,14 +31,12 @@ public sealed class CombatSpawn
     /// <c>s_weapon_class_desc</c> record.
     /// </summary>
     /// <remarks>
-    /// Kept as an identifier, not a modelled type: the port has no <c>WeaponClass</c> yet, and
-    /// still lists "where do the records <c>[0xED1E]</c> points at live?" as open.  Read back
-    /// as <c>mov bx,[si]; cmp byte [bx+0x1e],0</c> @<c>image@0x027C7</c>.
+    /// Kept as an identifier (the record itself is <c>Combat.WeaponClass</c>).  Read back as <c>mov bx,[si]; cmp byte [bx+0x1e],0</c> @<c>image@0x027C7</c>.
     /// </remarks>
     [OriginalField("+0x00", "weapon_class_nearptr_u16")]
     public int WeaponClassId { get; set; }
 
-    /// <summary><c>+0x02</c> — the pool object that carries this spawn in the scene (P124).</summary>
+    /// <summary><c>+0x02</c> — the pool object that carries this spawn in the scene.</summary>
     [OriginalField("+0x02", "pool_obj_nearptr_u16")]
     public WorldObject? PoolObject { get; set; }
 
@@ -88,7 +85,7 @@ public sealed class CombatSpawn
 
     /// <summary>
     /// <c>+0x12</c> — the frame the boost phase ends: spawn frame + weapon class <c>+0x1E</c>
-    /// (<c>image@0x02502</c>).  Corrected.
+    /// (<c>image@0x02502</c>).
     /// </summary>
     [OriginalField("+0x12", "boost_end_frame_u16")]
     public ushort BoostEndFrame { get; set; }
@@ -102,7 +99,7 @@ public sealed class CombatSpawn
 
     /// <summary>
     /// <c>+0x16</c> — the spawn's own frame-time accumulator: <c>g_frame_time_accum + 0x55</c> at
-    /// spawn (<c>image@0x02537</c>), advanced by <c>0x55</c> per tick (P124).
+    /// spawn (<c>image@0x02537</c>), advanced by <c>0x55</c> per tick.
     /// </summary>
     [OriginalField("+0x16", "next_eligibility_check_i32")]
     public int NextEligibilityCheck { get; set; }

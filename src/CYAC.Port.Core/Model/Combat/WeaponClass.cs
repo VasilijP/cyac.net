@@ -13,8 +13,7 @@ namespace CYAC.Port.Core.Model.Combat;
 /// bookkeeping.  Widths are the original's on purpose.
 /// </para>
 /// <para>
-/// Source of truth: KNOWN_FIELDS["s_weapon_class_desc"]</c> as exported into
-/// <c>Schema/state_schema.json</c>, with the envelope fields byte-cited.  A live projectile points
+/// Field map: <c>Schema/state_schema.json</c>, with the envelope fields byte-cited.  A live projectile points
 /// back at its class through <c>s_combat_spawn_record[+0]</c>
 /// (<see cref="World.CombatSpawn.WeaponClassId"/>); the HUD points at the player's current class
 /// through <c>g_hud_current_weapon_name_ptr [0xED1E]</c>.
@@ -49,7 +48,7 @@ public sealed class WeaponClass
     /// table at DGROUP <c>0x0FBC</c> (<c>mov ax,[si+0xfbc]</c> @<c>image@0x247A4</c>);</item>
     /// <item>its <c>+0x0E/+0x10/+0x12</c> are three weapon-class descriptor near-pointers — the same
     /// slot arithmetic <c>combat_target_qualify_from_globals @0x07DBA</c> uses
-    /// (<c>statblock[slot_idx*2 + 0x0E]</c>, scanner <c>0x07DBA</c>);</item>
+    /// (<c>statblock[slot_idx*2 + 0x0E]</c>);</item>
     /// <item><c>rep movsw cx=0x17</c> @<c>image@0x247B5</c> copies 46 B of that stat block to
     /// <c>g_record_aircraft_data [0xEF22]</c>, so <c>[0xEF30..0xEF35]</c> — the "runtime-populated"
     /// <c>g_hud_weapon_name_table</c> — is simply stat-block <c>+0x0E..+0x13</c> landing inside a
@@ -73,8 +72,7 @@ public sealed class WeaponClass
     /// The image offset of DGROUP: <c>0x3BD60</c> (segment <c>0x4BD6</c>, load base <c>0x1000</c>).
     /// </summary>
     /// <remarks>
-    /// The project's DGROUP base, quoted:1311 ("resolvable via DGROUP base 0x4BD6").  A DGROUP
-    /// offset's <c>image@</c> address is this plus the offset — e.g. the <c>"----"</c> weapon-name
+    /// A DGROUP offset's <c>image@</c> address is this plus the offset — e.g. the <c>"----"</c> weapon-name
     /// fallback at DGROUP <c>0x2E6C</c> is <c>image@0x3EBCC</c>.
     /// </remarks>
     public const int DgroupImageBase = 0x3BD60;
@@ -110,7 +108,7 @@ public sealed class WeaponClass
     /// (<c>image@0x024C1..0x024DE</c>).
     /// </summary>
     /// <remarks>
-    /// Corrected.  The HUD lock box divides the lock distance by this value, which makes it
+    /// The HUD lock box divides the lock distance by this value, which makes it
     /// a time-of-flight, not a range — see <c>hud_target_lock_logic @0x0D0A0</c>.  The schema
     /// descriptor's <c>q8</c> suffix describes the record field it initialises, not this field: the
     /// shipped guns store <c>4400</c> here.
@@ -186,7 +184,7 @@ public sealed class WeaponClass
 
     /// <summary>
     /// <c>+0x2B</c> — the sound-effect tone this weapon fires with
-    /// (<c>sfx_weapon_type_tone_dispatch</c>, P213).
+    /// (<c>sfx_weapon_type_tone_dispatch</c>).
     /// </summary>
     [OriginalField("+0x2B", "fire_tone_u8")]
     public byte FireTone { get; set; }

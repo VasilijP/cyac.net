@@ -10,10 +10,9 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each builder verified its piece with the neighbouring pieces held as SEAMS, fed from the
-/// recording — that is what makes a per-stage verification a proof rather than a coincidence.  The
-/// assembled kernel is the moment those seams get real bodies, and the bridges below are exactly
-/// that substitution, one type per seam, each naming the two sides.
+/// Each piece is verified with the neighbouring pieces held as SEAMS, fed from a recording.  The
+/// assembled kernel gives those seams real bodies, and the bridges below are exactly that
+/// substitution, one type per seam, each naming the two sides.
 /// </para>
 /// <para>
 /// They live in <c>CYAC.Port.Core</c> and not in the test project on purpose: a shipping port needs
@@ -27,25 +26,25 @@ internal static class CombatKernelBridgeNotes
     /// <summary>The seam-to-body table, for a reader here.</summary>
     /// <remarks>
     /// <list type="table">
-    ///   <item><term><c>IEngagementVm</c> (C2)</term><description>C4's <c>EngagementVm</c>.</description></item>
-    ///   <item><term><c>IPlayerDamage</c> (C2)</term><description>C6's <c>PlayerDamageRoulette</c>.</description></item>
-    ///   <item><term><c>IEngagementLifecycle</c> (C2)</term><description>C5's coalition spawn, mission hook and destruction pool.</description></item>
-    ///   <item><term><c>ITargetAcquisition</c> (C2)</term><description>C2b's <c>WorldGridQuery</c> (the caller supplies it: it needs the grid arenas).</description></item>
-    ///   <item><term><c>IEngagementScriptInterpreter</c> (C3b)</term><description>C4's <c>EngagementVmAdapter</c>.</description></item>
-    ///   <item><term><c>ITargetSelection</c> (C3b)</term><description>C6's <c>TargetSelectionCluster</c>.</description></item>
-    ///   <item><term><c>ISpawnSlotAllocator</c> (C3b)</term><description>C6's <c>CombatSpawnSlotAllocator</c>.</description></item>
-    ///   <item><term><c>IObjectSlotPool</c> (C3b)</term><description>C5's <c>ObjectSlotPool</c>.</description></item>
-    ///   <item><term><c>IEngagementNodeMissionHook</c> (C3b)</term><description>C5's <c>MissionModuleDispatch</c>.</description></item>
-    ///   <item><term><c>IEngagementNodePass</c> (C1)</term><description>C3b's <c>EngagementNodePass</c>.</description></item>
-    ///   <item><term><c>IAircraftDamageChannel</c> (C6)</term><description>the <c>Sim/Flight/AircraftDamage</c> — the JOINT run binds it.</description></item>
-    ///   <item><term><c>IMissionModule</c> (C5)</term><description>still a seam: the <c>.S</c> module is native x86 outside the image.</description></item>
+    ///   <item><term><c>IEngagementVm</c> (projectile row)</term><description><c>EngagementVm</c>.</description></item>
+    ///   <item><term><c>IPlayerDamage</c> (projectile row)</term><description><c>PlayerDamageRoulette</c>.</description></item>
+    ///   <item><term><c>IEngagementLifecycle</c> (projectile row)</term><description>the lifecycle's coalition spawn, mission hook and destruction pool.</description></item>
+    ///   <item><term><c>ITargetAcquisition</c> (projectile row)</term><description><c>WorldGridQuery</c> (the caller supplies it: it needs the grid arenas).</description></item>
+    ///   <item><term><c>IEngagementScriptInterpreter</c> (per-node FSM)</term><description><c>EngagementVmAdapter</c>.</description></item>
+    ///   <item><term><c>ITargetSelection</c> (per-node FSM)</term><description><c>TargetSelectionCluster</c>.</description></item>
+    ///   <item><term><c>ISpawnSlotAllocator</c> (per-node FSM)</term><description><c>CombatSpawnSlotAllocator</c>.</description></item>
+    ///   <item><term><c>IObjectSlotPool</c> (per-node FSM)</term><description><c>ObjectSlotPool</c>.</description></item>
+    ///   <item><term><c>IEngagementNodeMissionHook</c> (per-node FSM)</term><description><c>MissionModuleDispatch</c>.</description></item>
+    ///   <item><term><c>IEngagementNodePass</c> (expiry loop)</term><description><c>EngagementNodePass</c>.</description></item>
+    ///   <item><term><c>IAircraftDamageChannel</c> (player side)</term><description>the <c>Sim/Flight/AircraftDamage</c> — the JOINT run binds it.</description></item>
+    ///   <item><term><c>IMissionModule</c> (lifecycle)</term><description>still a seam: the <c>.S</c> module is native x86 outside the image.</description></item>
     /// </list>
     /// </remarks>
     public const string SeamTable = "see the remarks";
 }
 
 /// <summary>
-/// C4's bytecode VM behind C2's <see cref="IEngagementVm"/> seam.
+/// The bytecode VM behind the projectile row's <see cref="IEngagementVm"/> seam.
 /// </summary>
 /// <param name="context">The VM context, sharing the frame's register file and arena.</param>
 public sealed class PortedEngagementVm(EngagementVmContext context) : IEngagementVm
@@ -62,7 +61,7 @@ public sealed class PortedEngagementVm(EngagementVmContext context) : IEngagemen
 }
 
 /// <summary>
-/// C6's player-damage roulette behind C2's <see cref="IPlayerDamage"/> seam.
+/// The player-damage roulette behind the projectile row's <see cref="IPlayerDamage"/> seam.
 /// </summary>
 /// <param name="context">The player-side context, sharing the frame's register file and arena.</param>
 public sealed class PortedPlayerDamage(PlayerCombatContext context) : IPlayerDamage
@@ -76,7 +75,7 @@ public sealed class PortedPlayerDamage(PlayerCombatContext context) : IPlayerDam
 }
 
 /// <summary>
-/// C5's lifecycle behind C2's <see cref="IEngagementLifecycle"/> seam — the three calls the damage
+/// The lifecycle behind the projectile row's <see cref="IEngagementLifecycle"/> seam — the three calls the damage
 /// resolver makes.
 /// </summary>
 /// <param name="context">The lifecycle context, sharing the frame's register file and arena.</param>
@@ -114,7 +113,7 @@ public sealed class PortedEngagementLifecycle(EngagementLifecycleContext context
 }
 
 /// <summary>
-/// C6's target-selection cluster behind C3b's <see cref="ITargetSelection"/> seam.
+/// The target-selection cluster behind the per-node FSM's <see cref="ITargetSelection"/> seam.
 /// </summary>
 /// <param name="context">The player-side context, sharing the frame's register file and arena.</param>
 public sealed class PortedTargetSelection(PlayerCombatContext context) : ITargetSelection
@@ -154,7 +153,7 @@ public sealed class PortedTargetSelection(PlayerCombatContext context) : ITarget
 }
 
 /// <summary>
-/// C6's spawn-slot allocator behind C3b's <see cref="ISpawnSlotAllocator"/> seam — the AI door of
+/// The spawn-slot allocator behind the per-node FSM's <see cref="ISpawnSlotAllocator"/> seam — the AI door of
 /// <c>combat_spawn_slot_alloc_and_film_record @image@0x02423</c> (<c>image@0x083CB</c>).
 /// </summary>
 /// <param name="context">The player-side context, sharing the frame's register file and arena.</param>
@@ -177,7 +176,7 @@ public sealed class PortedSpawnSlotAllocator(PlayerCombatContext context) : ISpa
 }
 
 /// <summary>
-/// C5's destruction/debris pool behind C3b's <see cref="IObjectSlotPool"/> seam.
+/// The destruction/debris pool behind the per-node FSM's <see cref="IObjectSlotPool"/> seam.
 /// </summary>
 /// <param name="context">The lifecycle context, sharing the frame's register file and arena.</param>
 /// <remarks>
@@ -211,7 +210,7 @@ public sealed class PortedObjectSlotPool(EngagementLifecycleContext context) : I
 }
 
 /// <summary>
-/// C5's <c>.S</c>-module dispatcher behind C3b's <see cref="IEngagementNodeMissionHook"/> seam
+/// The <c>.S</c>-module dispatcher behind the per-node FSM's <see cref="IEngagementNodeMissionHook"/> seam
 /// (<c>combat_vtable_slot_fn2_dispatch @image@0x08C72</c>, the kill tally's door
 /// <c>image@0x0874E</c>).
 /// </summary>

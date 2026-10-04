@@ -15,17 +15,15 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// @image@0x2D8E9</c> does to the aircraft: they write <b>1</b> (hidden) or <b>3</b> (drawn) into BSP
 /// paint-tree LEAF TAG bytes that live inside the mesh's own DGROUP data, and <c>mesh_poly_tree_walk
 /// @image@0x1A8A8</c> then skips every leaf whose tag has bit 1 clear (<c>test byte [si],2 / je</c>
-/// @<c>image@0x1A8D6</c>).  Rounds 14c/P587/P588 read the twenty tag bytes as "HUD ownership flags"
-/// (<c>slot_search_set_hud_flags_A/B</c>); the addresses are inside the <c>eject1</c>
-/// (<c>[0x5334]</c>…<c>[0x5570]</c>) and <c>eject4</c> (<c>[0x5618]</c>…<c>[0x5997]</c>) class data
-/// and each is a leaf node of the LOD's paint tree (<c>data/exe/meshes/eject1.json</c>,
-/// <c>eject4.json</c>), so they are part visibility, not HUD state ("the player sits in
-/// a chair then jettisons the chair, but in our case it jettisons the entire player" and "four hands
-/// on the man under the parachute").
+/// @<c>image@0x1A8D6</c>).  The twenty tag bytes (written by
+/// <c>slot_search_set_hud_flags_A/B</c>) are not HUD state: the addresses are inside the
+/// <c>eject1</c> (<c>[0x5334]</c>…<c>[0x5570]</c>) and <c>eject4</c> (<c>[0x5618]</c>…<c>[0x5997]</c>)
+/// class data and each is a leaf node of the LOD's paint tree (<c>data/exe/meshes/eject1.json</c>,
+/// <c>eject4.json</c>), so they are part visibility.
 /// </para>
 /// <para>
 /// <b>eject1 (<c>image@0x2C9F4..0x2CAC5</c>)</b> — the SAME mesh is worn by the PILOT
-/// (<c>slot[+0x04]</c>) and by the SEAT (<c>slot[+0x06]</c>, H7 §0.2).  All ten leaves default to
+/// (<c>slot[+0x04]</c>) and by the SEAT (<c>slot[+0x06]</c>).  All ten leaves default to
 /// drawn (<c>mov al,3</c> + ten stores @<c>image@0x2C9F4..0x2CA11</c>); the slot table is then
 /// searched from <c>[0xBBD6]</c> down for the object being drawn (<c>[0xEA0C]</c>):
 /// </para>
@@ -38,10 +36,8 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// falls alone), or when its state is no longer 0 (<c>image@0x2CA60 jne</c>: the separate seat object
 /// has lit and taken the chair).  A JET pilot (kind set) in state 0 therefore RIDES THE CHAIR, and
 /// only the rocket plume goes, when <c>[0xC332]</c> bit 0 is set or the slot's stamp has been
-/// reached (<c>image@0x2CA66..0x2CA7C</c>).  Reading the <c>je</c> as a <c>jne</c> inverts it; the
-/// bytes' rule is that the P-51 pilot leaves with no seat and no rocket, and the MiG-15 pilot rides
-/// the seat and throws it away.  A "refined" seat style is this rule re-invented for jets and wrong
-/// for props, so there is none.
+/// reached (<c>image@0x2CA66..0x2CA7C</c>).  So the P-51 pilot leaves with no seat and no rocket, and
+/// the MiG-15 pilot rides the seat and throws it away.
 /// Then the HEAD disc is hidden when the object is the player's own ejected pilot
 /// (<c>[0xC38A]</c>) seen from one of the six own-aircraft views (<c>[0xE470]</c>,
 /// <c>image@0x2CA8C..0x2CAA5</c>);</item>
@@ -53,7 +49,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// limb sets (arms + head disc each) and the callback shows exactly one: the slot's <c>+0x03</c>
 /// stage byte picks it (<c>image@0x2CB41</c>: non-zero hides set B, zero hides set A).  A slot in
 /// state 1 also hides the canopy and both rope groups (<c>image@0x2CB11..0x2CB1F</c>; dormant on
-/// shipped data — the pilot wears <c>eject1</c> in state 1, H7 §0.3).  The head discs follow the
+/// shipped data — the pilot wears <c>eject1</c> in state 1).  The head discs follow the
 /// same own-view rule as eject1's (<c>image@0x2CB22..0x2CB3E</c>) before the set choice overrides
 /// one of them.
 /// </para>
@@ -96,8 +92,8 @@ public static class EjectionLeafTags
     /// The two palette-15/14 (white/yellow) triangles hanging BELOW the seat on vertices 40/53..56
     /// (leaf <c>image@0x4125F</c>): the ejection seat's ROCKET PLUME.  Drawn only while the slot is
     /// armed and the seat is still under the pilot (until the stamp, <c>image@0x2CA6D</c>), gone
-    /// the moment the seat separates.  Identified from the frames: a white-and-yellow flame under
-    /// the chair during the armed phase. The constant keeps its name; the leaf is the plume.
+    /// the moment the seat separates: a white-and-yellow flame under the chair during the armed
+    /// phase.
     /// </summary>
     public const int Eject1Harness = 0x54FF;
 
@@ -116,7 +112,7 @@ public static class EjectionLeafTags
     /// <summary>The pilot's six-gon at <c>image@0x411AC</c> (leaf <c>image@0x4127E</c>).</summary>
     public const int Eject1Hexagon = 0x551E;
 
-    /// <summary>The pilot's HEAD disc at <c>image@0x41239</c> (leaf <c>image@0x4127A</c>) — ex "g_hud_ownership_indicator".</summary>
+    /// <summary>The pilot's HEAD disc at <c>image@0x41239</c> (leaf <c>image@0x4127A</c>).</summary>
     public const int Eject1Head = 0x551A;
 
     // ── eject4's ten leaf-tag bytes (DGROUP) ─────────────────────────────────────────────────
@@ -139,7 +135,7 @@ public static class EjectionLeafTags
     /// <summary>Limb set A, right arm (leaf <c>image@0x416A4</c>).</summary>
     public const int Eject4SetARightArm = 0x5944;
 
-    /// <summary>Limb set A, head disc at vertex 15 (leaf <c>image@0x416BE</c>) — ex "g_hud_flag_B_595E".</summary>
+    /// <summary>Limb set A, head disc at vertex 15 (leaf <c>image@0x416BE</c>).</summary>
     public const int Eject4SetAHead = 0x595E;
 
     /// <summary>Limb set B, left arm (leaf <c>image@0x41688</c>).</summary>
@@ -148,13 +144,13 @@ public static class EjectionLeafTags
     /// <summary>Limb set B, right arm (leaf <c>image@0x416AA</c>).</summary>
     public const int Eject4SetBRightArm = 0x594A;
 
-    /// <summary>Limb set B, head disc at vertex 48 (leaf <c>image@0x416C2</c>) — ex "g_hud_B_ownership_or_lock".</summary>
+    /// <summary>Limb set B, head disc at vertex 48 (leaf <c>image@0x416C2</c>).</summary>
     public const int Eject4SetBHead = 0x5962;
 
     /// <summary>
     /// Whether the current view is one of the six OWN-AIRCRAFT views (F1..F6, view modes 0..5) —
     /// the meaning of <c>[0xE470]</c>, bit 1 of the per-view flag byte
-    /// (<c>image@0x23878</c>; the table's bit is set on views 0..5 only, H16 §2.4).
+    /// (<c>image@0x23878</c>; the table's bit is set on views 0..5 only).
     /// </summary>
     /// <param name="viewMode">The original's view mode number.</param>
     public static bool IsOwnAircraftView(int viewMode) => viewMode >= 0 && viewMode <= 5;

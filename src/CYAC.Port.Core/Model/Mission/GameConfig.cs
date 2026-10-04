@@ -9,8 +9,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Canonical layout: KNOWN_FIELDS["YeagerCfg"]</c> (as exported into <c>Schema/state_schema.json</c>,
-/// which <c>MissionSchemaLinkTests</c> checks this type against).  The two ends of the round trip in
+/// Canonical layout: the <c>YeagerCfg</c> struct of <c>Schema/state_schema.json</c>.  The two ends of the round trip in
 /// the original are <c>cfg_read_or_init_persistent_blob @image@0x2D2C7</c> (open → magic → scatter
 /// into DGROUP → default-init → argv override → hardware autodetect) and <c>cfg_write_persistent_blob
 /// @image@0x2D6DF</c> (gather 86 globals → <c>file_write_helper</c>).
@@ -21,17 +20,14 @@ namespace CYAC.Port.Core.Model.Mission;
 /// including values outside a documented enum, and including the three bytes above the five
 /// documented <see cref="AudioMuteFlags"/> bits that the shipped file happens to set.  The typed
 /// properties are therefore a <i>view</i> over the persisted bytes rather than a decoded copy; the
-/// port's runtime state will be separate objects that this seeds.
+/// port's runtime state is separate objects that this seeds.
 /// </para>
 /// <para>
-/// <b>Dual-use slots</b> (project memory "CYAC dual-use globals"): <c>cfg@0x0D</c>
-/// <c>[0xE483]</c>, <c>cfg@0x11</c> <c>[0xF108]</c> and <c>cfg@0x1D</c> <c>[0xF1CB]</c> were named in
-/// from their cfg-write context and renamed once their runtime roles were found; the
-/// persisted byte and the live global are one storage location.  The port splits them: the persisted
-/// meaning lives here, the runtime meaning will live in the subsystem that owns it.  <c>cfg@0x0E</c>
-/// is the sharpest case — the same byte is the audio driver index <i>and</i>
-/// <c>g_joystick_mid_axis_hi</c>, and the scanner says outright "Port should split joystick-calib vs
-/// audio-driver-type".
+/// <b>Dual-use slots</b>: for <c>cfg@0x0D</c> <c>[0xE483]</c>, <c>cfg@0x11</c> <c>[0xF108]</c> and
+/// <c>cfg@0x1D</c> <c>[0xF1CB]</c> the persisted byte and a live global with its own runtime role are one
+/// storage location.  The port splits them: the persisted meaning lives here, the runtime meaning in
+/// the subsystem that owns it.  <c>cfg@0x0E</c> is the sharpest case — the same byte is the audio
+/// driver index <i>and</i> <c>g_joystick_mid_axis_hi</c>.
 /// </para>
 /// <para>INT-only: every byte here selects content or behaviour.</para>
 /// </remarks>
@@ -96,9 +92,8 @@ public sealed class GameConfig
     /// same path).
     /// </summary>
     /// <remarks>
-    /// <c>GameConfigTests</c> checks that claim against <c>sources/yeager.cfg</c> byte for byte.  The
-    /// 50 progression bytes deliberately differ: a fresh install unlocks three missions, the shipped
-    /// file is a completed save.
+    /// Apart from the 50 progression bytes it equals the shipped <c>yeager.cfg</c> byte for byte: a
+    /// fresh install unlocks three missions, the shipped file is a completed save.
     /// </remarks>
     public static GameConfig Defaults()
     {
@@ -164,9 +159,9 @@ public sealed class GameConfig
     /// </summary>
     /// <remarks>
     /// The DGROUP global is a u16 but only its low byte persists — the writer's <c>MOV AL,[0x15E]</c>
-    /// @<c>image@0x2D6F2</c>.  Mode dispatch:'s canonical sub_mode→INT10h table @<c>[0x015E]</c>.
-    /// Modes 2 and 3 ship broken (project memory "CYAC is 320×200-only"), which is a data/defect fact
-    /// about the game, not about this byte.
+    /// @<c>image@0x2D6F2</c>.  The sub-mode selects the INT 10h display path.  Modes 2 and 3 ship
+    /// broken (the game is 320×200-only in practice), which is a fact about the game, not about this
+    /// byte.
     /// </remarks>
     [OriginalField("+0x02", "sub_mode_u8")]
     public byte VideoSubMode
@@ -268,7 +263,7 @@ public sealed class GameConfig
 
     /// <summary>
     /// <c>cfg@0x12</c> — <c>g_simple_planes_flag [0xF0FE]</c>: <b>1 = Detailed, 0 = Simple</b>
-    /// (the name reads backwards; the scanner spells the polarity out).  Selects the low-poly
+    /// (the name reads backwards).  Selects the low-poly
     /// aircraft mesh variant.
     /// </summary>
     [OriginalField("+0x12", "simple_planes_flag_u8")]
@@ -366,10 +361,8 @@ public sealed class GameConfig
     /// non-zero.
     /// </summary>
     /// <remarks>
-    /// The shipped <c>sources/yeager.cfg</c> has all four of <c>0x17..0x1A</c> set to 1, which is why
-    /// A recording taken with the cheats ON shows the same byte.  Whether 1 means "cheat armed"
-    /// for every one of them is a runtime question the port should settle before wiring behaviour;
-    /// this property only reports the bytes.
+    /// The shipped <c>yeager.cfg</c> has all four of <c>0x17..0x1A</c> set to 1.  This property only
+    /// reports the bytes.
     /// </remarks>
     public bool AnyCheatByteSet =>
         CheatInvincibleFlag != 0 || CheatUnlimitedAmmoFlag != 0 || CheatEasyAimingFlag != 0

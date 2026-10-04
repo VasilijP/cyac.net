@@ -221,7 +221,7 @@ public static class DeferredEffectPool
             }
 
             // image@0x03C3C — the hi word is compared SIGNED (jg/jl) and the lo word UNSIGNED (ja),
-            // the MSC codegen asymmetry the scanner's own note names.
+            // the usual MSC codegen for a 32-bit compare.
             short deadlineHi = unchecked((short)registers.Word(record + 8));
             short nowHi = unchecked((short)(now >> 16));
             if (deadlineHi > nowHi)

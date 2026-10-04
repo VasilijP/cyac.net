@@ -7,14 +7,13 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Where it is built, and why nobody found it before.</b> The brief and H4 §5 A2 both expected
-/// <c>grid_2d_cell_best_object_insert @image@0x21AC2</c> to FILL this array.  It does not: it READS it
-/// (<c>mov cx,[0x98] / mov es,cx / mov ax,es:[bx]</c> @<c>image@0x21B05..0x21B0B</c>) to build the
-/// 5,000-byte proximity buffer <c>[0x1156]</c>.  An exhaustive Capstone sweep for every instruction
-/// that WRITES <c>[0x008E]</c>, <c>[0x0090]</c>, <c>[0x0092]</c> or <c>[0x0098]</c> finds NONE —
-/// because the four words are written through a pointer, as fields <c>+0x04</c>/<c>+0x06</c>/
+/// <b>Where it is built.</b>  <c>grid_2d_cell_best_object_insert @image@0x21AC2</c> does not fill
+/// this array: it READS it (<c>mov cx,[0x98] / mov es,cx / mov ax,es:[bx]</c>
+/// @<c>image@0x21B05..0x21B0B</c>) to build the 5,000-byte proximity buffer <c>[0x1156]</c>.  No
+/// instruction writes <c>[0x008E]</c>, <c>[0x0090]</c>, <c>[0x0092]</c> or <c>[0x0098]</c> directly —
+/// the four words are written through a pointer, as fields <c>+0x04</c>/<c>+0x06</c>/
 /// <c>+0x08</c>/<c>+0x0E</c> of the pool descriptor at DGROUP <c>0x008A</c>, by
-/// <c>mesh_sort_insert_and_encode @image@0x1C7BA</c> — whose scanner name describes its LATER phases
+/// <c>mesh_sort_insert_and_encode @image@0x1C7BA</c>, whose name describes its LATER phases
 /// (the mesh display-list encode) and hides that its first phase is the world grid's own index.
 /// </para>
 /// <para>
@@ -28,7 +27,7 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// </code>
 /// <para>
 /// so the index is built ONCE, after the containers are parsed and the pool is closed — it is not
-/// incremental, which is what <see cref="WorldGridBuilder"/> already deduced from the other side.
+/// incremental, consistent with <see cref="WorldGridBuilder"/>.
 /// </para>
 /// <para>
 /// <b>The grid's shape</b> (<c>image@0x1C7D8..0x1C80C</c>): <c>dim = hi16(extent + 0xFFFF)</c>,
@@ -49,14 +48,14 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// <para>
 /// <c>cell_list_push_front</c> RE-USES the object's own <c>+0x04</c> link (<c>es:[obj+4]:= old
 /// head</c>), so after the build the pool's sibling chain is no longer one list: it is 25 threads
-/// through the same field.  That is the measured shape — "the pool's whole
-/// <c>[+0x04]</c> chain is a SINGLE list … the cell heads are pointers INTO one shared chain" — the
-/// chain is shared because the cells thread it, not because the cells index it.
+/// through the same field.  That is why the pool's <c>[+0x04]</c> chain reads as a SINGLE list with
+/// the cell heads pointing INTO it — the chain is shared because the cells thread it, not because
+/// the cells index it.
 /// </para>
 /// <para>
 /// <b>The render list is NOT bucketed.</b> The list handed to the build is the ARENA list
 /// (<c>[0xB13C]</c>), and every engage-capable object the parser spawns went onto
-/// <c>g_render_object_list_head [0x0096]</c> instead (<c>pool_child_link_push_front</c>, H4 §0.1), so
+/// <c>g_render_object_list_head [0x0096]</c> instead (<c>pool_child_link_push_front</c>), so
 /// aircraft never enter a cell.  The grid indexes SCENERY only, and the query covers the moving
 /// objects with its own active-target scan.
 /// </para>
@@ -99,7 +98,7 @@ public sealed class WorldGridCellArray : IWorldGridCellIndex
     /// <remarks>
     /// <c>[bp-0xc] := 0 ; add [bp-0xc],2</c> @<c>image@0x1C81F</c>/<c>0x1C82E</c>, then
     /// <c>record[+8] := [bp-0xc]</c> — the same "offset 0 is the null" convention the pool arena uses
-    /// (H4 §0.1: the pool cursor also starts at base + 2).
+    /// (the pool cursor also starts at base + 2).
     /// </remarks>
     public const int BaseOffset = 2;
 

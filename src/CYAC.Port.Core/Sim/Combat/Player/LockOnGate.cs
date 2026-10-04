@@ -11,10 +11,10 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// The chain, byte for byte:
 /// </para>
 /// <code>
-/// 01656 cmp byte [0xE46F],0; the VIEW-mode flag (scanner: g_view_mode_bit0_flag since, ex-g_weapon_fire_active_flag — a misnomer,
+/// 01656  cmp byte [0xE46F],0     ; g_view_mode_bit0_flag, the VIEW-mode flag:
 /// 0165B  je  0x166B              ;   its ONLY writer is publish_view_mode @image@0x23875,
-/// 0165D  cmp byte [0xC31C],0     ;   `[0xE46F] = [0xF12A] &amp; 1`)
-/// 01662 je 0x166B; [0xC31C] = the derived in-flight KEY GATE
+/// 0165D  cmp byte [0xC31C],0     ;   `[0xE46F] = [0xF12A] &amp; 1`
+/// 01662  je  0x166B              ; [0xC31C] = the derived in-flight KEY GATE
 /// 01664  mov byte [0xB8],1
 /// 01669  jmp 0x1670
 /// 0166B  mov byte [0xB8],0
@@ -35,9 +35,8 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// </code>
 /// <para>
 /// Both bytes therefore read 0 on EVERY stage record: CS8's trap is at <c>image@0x0109F</c>, before the chain, and
-/// CS9's at <c>image@0x01708</c>, after the clear.  That is why a driver seeded at CS8 ran the lock-on zero times
-/// while the machine ran it 79,675 times over the recordings — the gate is a WITHIN-FRAME transient and has to be
-/// COMPUTED, never read.
+/// CS9's at <c>image@0x01708</c>, after the clear.  The gate is a WITHIN-FRAME transient, so a driver seeded at CS8
+/// has to COMPUTE it, never read it (the original runs the lock-on 79,675 times over the reference recordings).
 /// </para>
 /// <para>
 /// Neither byte is touched on the SHORT render arm (<c>cmp word [0xc320],0xc / jne</c>
@@ -51,17 +50,16 @@ public static class LockOnGate
     /// <c>[0xE46F]</c> — the first term of both gates (<c>image@0x01656</c>, <c>image@0x01670</c>).
     /// </summary>
     /// <remarks>
-    /// The bytes say otherwise — renamed <c>g_view_mode_bit0_flag</c>. Its SOLE writer image-wide is
+    /// Its SOLE writer image-wide is
     /// <c>publish_view_mode @image@0x23875</c> (<c>mov al,[0xF12A] / and al,1 / mov [0xE46F],al</c>), i.e. it is bit
-    /// 0 of the VIEW-mode flag word <c>[0xF12A]</c>. Reported to the parent; the port does not rename
-    /// a scanner symbol on its own.
+    /// 0 of the VIEW-mode flag word <c>[0xF12A]</c>.
     /// </remarks>
     public const int ViewModeBit0Flag = 0xE46F;
 
     /// <summary>
     /// <c>g_in_flight_key_gate [0xC31C]</c> — the second term, the derived latch
     /// <c>([0xEE58]==0 &amp;&amp; [0xC32F]==0 &amp;&amp; [0xC316]&lt;2)</c> the frame body recomputes at
-    /// <c>image@0x00DE2..0x00DFE</c> (K10; C6 §4.1 row 1).
+    /// <c>image@0x00DE2..0x00DFE</c>.
     /// </summary>
     public const int InFlightKeyGate = 0xC31C;
 
@@ -154,9 +152,9 @@ public static class LockOnGate
     /// The port models the guard's decision ONLY — the value of <c>[0xE46F]</c> the gate then reads.
     /// <c>publish_view_mode</c>'s other effects (the view anchor, <c>[0xC320]</c>, <c>[0xF1B6]</c>, its
     /// jump-table arm and its three <c>lcall</c>s) stay in the render-phase external channel, because
-    /// this file does not own the view subsystem.  Measured over the six reference windows: the guard
-    /// fires on exactly ONE of 9,006 frames (<c>session_20260828_132715_det</c> step 234,895, arm two)
-    /// and turns C9's 9,005 / 9,006 into <b>9,006 / 9,006</b>.
+    /// this file does not own the view subsystem.  Over the six reference windows the guard
+    /// fires on exactly ONE of 9,006 frames (arm two); modelling it makes the gate agree on
+    /// <b>9,006 / 9,006</b>.
     /// </para>
     /// </remarks>
     public static int? ViewGuardRepublish(CombatRegisters registers)

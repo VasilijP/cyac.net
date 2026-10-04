@@ -34,12 +34,10 @@ namespace CYAC.Port.Core.Model.World;
 /// 15 (white), selector 0xFF (solid), radius 8, vertex 0}</c> over the one vertex <c>(0,0,0)</c> — at
 /// <c>scaleShiftExponent 0</c> and <c>renderLayerPriority 0x05</c>, the LOWEST of any shipped class,
 /// so everything paints over it.  At 100 world units it subtends <c>2·atan(8/100)</c> = <b>9.15°</b>,
-/// which is a fat disc when you look up and nothing at all in level flight — which is why it took
-/// until now to notice it was missing.
+/// which is a fat disc when you look up and nothing at all in level flight.
 /// </para>
 /// <para>
-/// There is nothing left to get wrong here: the
-/// position rule is thirteen instructions with no branches and the mesh is one record.  It follows
+/// The position rule is thirteen instructions with no branches and the mesh is one record.  It follows
 /// the CAMERA, not the aircraft, so in the external view it stays over the camera exactly as the
 /// original's does — the anchor IS the camera.
 /// </para>

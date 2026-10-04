@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <para>
 /// Only the three <c>.W</c> theater catalogs carry sites (94 of them: GERMANY 31 / KOREA 34 / VIETNAM 29); a
 /// <c>.S</c> mission has none and refers to them by <b>type</b> through <see cref="MissionPlacementKind.AtSite"/>,
-/// which the engine resolves to a random unvisited site of that type.  Type/subtype semantics.
+/// which the engine resolves to a random unvisited site of that type.
 /// </para>
 /// <para>
 /// Types 2 and 6 additionally register through <c>landing_zone_entry_add @0x090AE</c> — flags 0x40 at

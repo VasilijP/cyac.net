@@ -6,14 +6,14 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only.  The scanner's name is a round-P36 guess: nothing in the image feeds these words to a
+/// INT-only.  Despite the <c>joystick_calib</c> name, nothing in the image feeds these words to a
 /// joystick read.  Every one of the seven is consumed by <c>aircraft_joystick_integrate_active</c>'s
 /// state-3 arm (<c>image@0x2B301..0x2B3DE</c>) and nowhere else in the flight chain, and the arm is
 /// the pull-up / ejection autopilot.  The port names them for what they do and keeps the original
-/// identifier in the attributes.  <b>Report-only</b>: is outside this file's scope.
+/// identifier in the attributes.
 /// </para>
 /// <para>
-/// The table is compile-time read-only (zero writers image-wide,:3657), so this is a <c>readonly
+/// The table is compile-time read-only (zero writers image-wide), so this is a <c>readonly
 /// record struct</c> loaded once per session.
 /// </para>
 /// </remarks>
@@ -54,10 +54,10 @@ public readonly record struct PullUpTuningTable(
     short BlendFloor,
     short PitchRate)
 {
-    /// <summary>Words in the table: 7 (KNOWN_GLOBAL_TYPES [0x35F8] = u16[7]</c>).</summary>
+    /// <summary>Words in the table: 7 (<c>[0x35F8]</c> is <c>u16[7]</c>).</summary>
     public const int Words = 7;
 
-    /// <summary>Reads the table out of a 14-byte little-endian window (a K0 trace global, say).</summary>
+    /// <summary>Reads the table out of a 14-byte little-endian window (a flight-trace global, say).</summary>
     /// <param name="window">At least <see cref="Words"/> × 2 bytes.</param>
     public static PullUpTuningTable FromWords(ReadOnlySpan<byte> window)
     {
@@ -84,7 +84,7 @@ public readonly record struct PullUpTuningTable(
 /// <remarks>
 /// <para>
 /// INT-only.  These are the per-axis extremes the calibration screen wrote (they mirror <c>yeager.cfg</c>
-/// bytes <c>0x05..0x0C</c>,:2702-2712), and <c>joystick_to_control_deflect @image@0x2B94E</c> uses one of
+/// bytes <c>0x05..0x0C</c>), and <c>joystick_to_control_deflect @image@0x2B94E</c> uses one of
 /// them as the <b>divisor</b> of its <c>idiv</c> — so a zero here is a shipped divide fault, not a port bug.
 /// </para>
 /// <para>
@@ -105,8 +105,8 @@ public readonly record struct PullUpTuningTable(
 /// POSITIVE axis, <c>[bp+4] = [0xE480]</c> with the <b>LO</b> bound <c>+0x0A</c> for a negative one
 /// (<c>image@0x2B972</c>/<c>image@0x2B986</c>).  For the pitch block <c>&amp;master+0xD6</c> those two
 /// bounds are <see cref="Aircraft.MaxLoadFactorG"/>/<see cref="Aircraft.MinLoadFactorG"/>, so a positive
-/// axis drives toward maximum G — a pull — dividing by <see cref="YMaximum"/>.  H1's census of the genuine
-/// machine agrees (782 climbs / 0 descents on a positive pitch BAM; 297 / 77 on a positive <c>[0xE47A]</c>),
+/// axis drives toward maximum G — a pull — dividing by <see cref="YMaximum"/>.  The original's runtime behaviour
+/// agrees (782 climbs / 0 descents on a positive pitch BAM; 297 / 77 on a positive <c>[0xE47A]</c>),
 /// as does <c>kbd_numpad_joystick_position_set @image@0x01819</c>, whose numpad-Down arm writes <c>y:=
 /// y_max</c>.
 /// </para>
@@ -114,11 +114,10 @@ public readonly record struct PullUpTuningTable(
 /// <param name="XMinimum"><c>[0xE47C] g_joystick_x_min_i16</c> — the divisor for a LEFT deflection.</param>
 /// <param name="XMaximum"><c>[0xE47E] g_joystick_x_max_i16</c> — the divisor for a RIGHT deflection.</param>
 /// <param name="YMinimum">
-/// <c>[0xE480] g_joystick_y_min_i16</c> — the divisor for a <b>PUSH</b> (+ H2 §A7 — the two words were
-/// swapped).
+/// <c>[0xE480] g_joystick_y_min_i16</c> — the divisor for a <b>PUSH</b>.
 /// </param>
 /// <param name="YMaximum">
-/// <c>[0xE484] g_joystick_y_max_i16</c> — the divisor for a <b>PULL</b> (+ H2 §A7).
+/// <c>[0xE484] g_joystick_y_max_i16</c> — the divisor for a <b>PULL</b>.
 /// </param>
 public readonly record struct JoystickCalibration(
     short XMinimum, short XMaximum, short YMinimum, short YMaximum);
@@ -146,7 +145,7 @@ public readonly record struct JoystickCalibration(
 /// </list>
 /// <para>
 /// The driver seeds the two mirrors from <c>[0xE478]/[0xE47A]</c> before the stage runs
-/// (<c>image@0x2A6AE</c>/<c>image@0x2A6B4</c>) — that is K5's job, not this type's.
+/// (<c>image@0x2A6AE</c>/<c>image@0x2A6B4</c>); that is the driver's job, not this type's.
 /// </para>
 /// </remarks>
 public sealed class FlightInputs
@@ -163,9 +162,8 @@ public sealed class FlightInputs
     /// @image@0x228F6).  Both live in `flight_engine_per_frame_top @image@0x227C7`'s normal path, so
     /// a frame that reaches the chain through its OTHER door — `flight_engine_initial_state_setup
     /// @image@0x22689`, taken when `[0xC316]!= 0` — skips both and leaves the previous frame's grow
-    /// unmatched, permanently widening the window by 10. Measured once in 219,715 verified frames,
-    /// on `session_20260829_123953_det` at step 181,305: (−96, 96, −96, 96) → (−106, 106, −106,
-    /// 106).  The port therefore takes it per frame.
+    /// unmatched, permanently widening the window by 10.  Observed once in 219,715 reference frames:
+    /// (−96, 96, −96, 96) → (−106, 106, −106, 106).  The port therefore takes it per frame.
     /// </remarks>
     public JoystickCalibration Calibration { get; set; }
 
@@ -183,12 +181,11 @@ public sealed class FlightInputs
     public short JoystickY { get; set; }
 
     /// <summary>
-    /// <c>[0xF1C4] g_ground_proximity_margin_flag (ex-g_aircraft_alive_flag)</c> — the byte
+    /// <c>[0xF1C4] g_ground_proximity_margin_flag</c> — the byte
     /// <c>flight_check_alive_or_active @image@0x2C22C</c> returns.
     /// </summary>
     /// <remarks>
-    /// the scanner global is now <c>g_ground_proximity_margin_flag</c>; the 48 bytes say
-    /// <b>ground proximity</b>: the function returns 1 iff <c>AirspeedB + AirspeedA &gt;=
+    /// The 48 bytes say <b>ground proximity</b>: the function returns 1 iff <c>AirspeedB + AirspeedA &gt;=
     /// playerObject.Y</c> as a signed <c>i32</c> (<c>image@0x2C231..0x2C251</c>), i.e. iff the
     /// aircraft is at or below a speed-derived height.
     /// </remarks>
@@ -226,7 +223,7 @@ public sealed class FlightInputs
     /// Two writers, both in this kernel's stages: apply-velocity phase 3 decays it
     /// (<c>image@0x2BDB0</c>/<c>image@0x2BDC8</c>) and <c>damage_or_crash_check</c>'s impact body
     /// arms it from the descent rate (<c>image@0x2C154</c>/<c>image@0x2C15A</c>).  It never moved on
-    /// any of the three recordings — arming it needs a ground impact.
+    /// any of the three reference recordings — arming it needs a ground impact.
     /// </remarks>
     public short WindDriftAccumulator { get; set; }
 }

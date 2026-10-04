@@ -15,7 +15,7 @@
     { "picture": "checker-tail",
       "origin": [0, 12.945, -75.406], "u": [0, -0.047, -0.9989], "v": [0, -0.9989, 0.047], "size": 18,
       "sides": "both", "mirror": "none",
-      "note": "hand-placed 2026-09-11: the 51st FIW checkerboard on the fin (records 48/69), rotated to the fin\u0027s sweep; delete for a 4th FIW scheme and add sabre-fin-stripe instead" },
+      "note": "hand-placed: the 51st FIW checkerboard on the fin (records 48/69), rotated to the fin\u0027s sweep; delete for a 4th FIW scheme and add sabre-fin-stripe instead" },
     { "picture": "usaf-star-bar",
       "origin": [-6.5798, -4.9977, -42.8136], "u": [-0.1102, 0.0631, 0.9919], "v": [0.0071, 0.998, -0.0627], "size": 6,
       "sides": "top", "mirror": "x", "depth": 1,

@@ -11,9 +11,9 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// <para>
 /// INT-only.  Two near callers, both behind the same gate
 /// (<c>mov bx,[0xED54] / test byte [bx+0x0D],2 / je</c>): the per-shot FSM's prologue
-/// (<c>image@0x041A7</c>, C3b) and <c>engagement_arc_desc_init_and_speed_select</c>
-/// (<c>image@0x06E8A</c>).  It is therefore NOT reachable from a P6 probe, and this build
-/// unit-tests it from the bytes rather than verifying it per call.
+/// (<c>image@0x041A7</c>) and <c>engagement_arc_desc_init_and_speed_select</c>
+/// (<c>image@0x06E8A</c>).  No probe record covers it, so it is unit-tested from the bytes rather
+/// than verified per call.
 /// </para>
 /// <para>
 /// <b>The data it reads is an ARC TABLE.</b> <c>[0xED54]</c> is the weapon-descriptor near pointer;
@@ -24,7 +24,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// <c>+0x02</c> word is the key and whose <c>+0x00</c> word points at a variable-length band string
 /// (see <see cref="ArcFloor"/> / <see cref="ArcCeiling"/> / <see cref="ArcTier"/>).  All of it
 /// lives in DGROUP, so the port reads it through <see cref="ICombatStaticData"/> — knowledge, never
-/// embedded bytes.  <b>Transform ask</b>: neither the arc descriptors nor the range tables have a
+/// embedded bytes.  Neither the arc descriptors nor the range tables have a
 /// home in the open-format data tree yet.
 /// </para>
 /// <para>

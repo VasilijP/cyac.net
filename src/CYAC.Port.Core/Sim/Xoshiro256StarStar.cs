@@ -10,10 +10,10 @@ namespace CYAC.Port.Core.Sim;
 /// <remarks>
 /// <para>
 /// FLOAT-only by field class.  It is used for <c>Fx.*</c> and <c>Audio.*</c> only — never for a
-/// decision.  The <c>Sim.*</c> streams keep the shipped <see cref="Primitives.Lfsr16"/> instead
-/// (amendment A2), because the original's rejection sampler makes the number of bits a draw consumes
+/// decision.  The <c>Sim.*</c> streams keep the shipped <see cref="Primitives.Lfsr16"/> instead,
+/// because the original's rejection sampler makes the number of bits a draw consumes
 /// algorithm-dependent, and the port's decisions have to stay verifiable against the patched
-/// emulator twin.
+/// original.
 /// </para>
 /// <para>
 /// The step, verbatim from the reference: <c>result = rotl(s1 * 5, 7) * 9</c>; then

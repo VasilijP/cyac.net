@@ -11,8 +11,8 @@ namespace CYAC.Port.Core.Markings;
 /// <para>
 /// Geometry only: the rule reads the record's outward normal (Newell's, in index order), the
 /// vertices projected into the frame, and the distance off the frame plane.  Records inside the
-/// gear articulation's vertex runs are skipped (articulated parts carry no markings in the
-/// first build — the frame would have to follow the pose).
+/// gear articulation's vertex runs are skipped (articulated parts carry no markings — the
+/// frame would have to follow the pose).
 /// </para>
 /// <para>
 /// The same function serves the library build and the browser's live editing

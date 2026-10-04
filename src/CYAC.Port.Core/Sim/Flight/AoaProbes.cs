@@ -13,9 +13,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// <c>aircraft_joystick_integrate_active @image@0x2B268</c>, so they are reproducible spine.
 /// </para>
 /// <para>
-/// <b>These two have no reference implementation</b> (they stay as the L-range / L-stall
-/// landings), so their source of truth is the bytes: every branch below cites the instruction that
-/// decides it, from a disassembly of <c>[0x2B12A..0x2B268)</c>.
+/// <b>The source of truth is the bytes</b>: every branch below cites the instruction that decides it, from a disassembly of <c>[0x2B12A..0x2B268)</c>.
 /// </para>
 /// <para>
 /// <b>Both probes borrow the aircraft's pitch accumulator and give it back.</b>  The original writes
@@ -30,9 +28,9 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// <b>The original reaches its inputs through globals; the port takes them as parameters.</b>  The
 /// scanner reads <c>g_active_aircraft_master_ptr [0xF1BC]</c> (four times — before, inside and after
 /// its loop), <c>g_master_frame_counter [0xF0C8]</c> and <c>g_briefing_difficulty_idx [0xF10E]</c>.
-/// The master pointer is the aircraft argument (an earlier pass measured the chain player-only: one distinct
-/// master on ~45,000 flight frames), the frame counter comes from the port's tick clock and the
-/// difficulty is an explicit flag — never a global read (brief, deliverable 2).
+/// The master pointer is the aircraft argument (the chain is player-only: one distinct master on
+/// ~45,000 flight frames), the frame counter comes from the port's tick clock and the
+/// difficulty is an explicit flag — never a global read.
 /// </para>
 /// </remarks>
 public static class AoaProbes
@@ -69,8 +67,8 @@ public static class AoaProbes
     /// <param name="altitudeQ8Feet">The player world object's <c>pos_y</c>, Q8 feet.</param>
     /// <param name="frameCounter">
     /// <c>g_master_frame_counter [0xF0C8]</c> — the per-frame cache key.  In the port this comes from
-    /// the tick clock; it is NOT the simulation step (an earlier pass measured the scan doing real work on only
-    /// 385 of 19,684 flight frames on the 060418 reference trace, because the frame counter advances
+    /// the tick clock; it is NOT the simulation step (the scan does real work on only 385 of 19,684 flight
+    /// frames of the 060418 reference trace, because the frame counter advances
     /// more slowly than the det step).
     /// </param>
     /// <param name="easyDifficulty">
@@ -81,7 +79,7 @@ public static class AoaProbes
     /// </param>
     /// <returns>
     /// <see langword="true"/> when the sweep actually ran, <see langword="false"/> when the per-frame
-    /// cache guard short-circuited it.  Report-only — the original returns <c>void</c>.
+    /// cache guard short-circuited it.  Informational only — the original returns <c>void</c>.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -206,10 +204,10 @@ public static class AoaProbes
     /// <returns><see langword="true"/> iff the envelope returned status 1.</returns>
     /// <remarks>
     /// <para>
-    /// Misnomer, corrected P529 — there is no joystick read, no port <c>0x201</c> and no button state
+    /// There is no joystick read, no port <c>0x201</c> and no button state
     /// anywhere in the 106 bytes; the function is an envelope stall probe.  Its three call sites are
     /// all inside <c>aircraft_joystick_integrate_active</c> (<c>image@0x2B43A</c>,
-    /// <c>image@0x2B45B</c>, <c>image@0x2B4A4</c> — note THREE, not two).
+    /// <c>image@0x2B45B</c>, <c>image@0x2B4A4</c>).
     /// </para>
     /// <para>
     /// <b>The clamp is asymmetric and word-wise.</b>  The original tests the two halves of the

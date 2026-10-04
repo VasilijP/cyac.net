@@ -115,7 +115,7 @@ public static class EngagementNodeLeaves
     /// <remarks>
     /// The argument is the candidate's ENGAGEMENT BLOCK far pointer, and the first test compares its
     /// near offset against <c>g_player_engagement_block_off [0xEF1E]</c>
-    /// (<c>image@0x078D6</c>) — the reading C1 §4.7 established.  For the PLAYER the answer is
+    /// (<c>image@0x078D6</c>) — the player's own block.  For the PLAYER the answer is
     /// "off limits" unless the difficulty byte <c>[0xC316]</c> is positive or the damage-suppress
     /// flag <c>[0xC32F]</c> is set; for anyone else, only a block in phase 6.
     /// </remarks>
@@ -183,7 +183,7 @@ public static class EngagementNodeLeaves
     /// <c>0x118</c> (35°).
     /// </para>
     /// <para>
-    /// Between them sits the same straight-up / straight-down ESCAPE an earlier pass measured in
+    /// Between them sits the same straight-up / straight-down ESCAPE found in
     /// <c>combat_bearing_cone_check</c>: an elevation within <c>0x118</c> of <c>0x2D0</c> (UP) or
     /// <c>0x870</c> (DOWN) returns TRUE without testing heading (<c>image@0x0386C..0x0388C</c>).
     /// </para>
@@ -224,7 +224,7 @@ public static class EngagementNodeLeaves
     /// <c>engagement_slot_phase0_range_check @image@0x05026</c> — the idle-phase altitude test.
     /// </summary>
     /// <remarks>
-    /// The C3b brief attributes this to the FSM's case 0.  It is NOT called from the FSM: a
+    /// Despite the name, it is NOT called from the FSM's case 0: a
     /// recursive-descent walk of <c>image@0x0416C..0x048B7</c> lists 51 call sites and
     /// <c>0x05026</c> is not among them, and case 0's body (<c>image@0x041D2..0x041E9</c>) is only
     /// the <c>[0xEDAC] = max(0, [0xED62] − [0xF0C8])</c> countdown.  It is ported here because it
@@ -314,8 +314,8 @@ public static class EngagementNodeLeaves
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The byte there is a <c>0x90</c> alignment pad and the only call site (<c>image@0x047B2</c>)
-    /// targets <c>0x08758</c>.  Extent and entry disagree by one — a report-only scanner note.
+    /// The entry is <c>image@0x08758</c>: the byte at <c>0x08757</c> is a <c>0x90</c> alignment pad
+    /// and the only call site (<c>image@0x047B2</c>) targets <c>0x08758</c>.
     /// </para>
     /// <para>
     /// The proximity test is deliberately COARSE: it compares only the HIGH words of the three
@@ -329,6 +329,14 @@ public static class EngagementNodeLeaves
     {
         ArgumentNullException.ThrowIfNull(context);
         CombatRegisters registers = context.Registers;
+
+        // Under the precise-gunnery "mesh" collision model the module's symmetric collision replaces
+        // this asymmetric kill; in every other case the gate is off and the original's logic runs
+        // unchanged.  The leaf has no side effect before its kill, so skipping it whole is exact.
+        if (context.ProximityKillSuppressed)
+        {
+            return;
+        }
 
         if (registers.Byte(0xE46B) != 0)                                // image@0x08758 cheat gate
         {
@@ -383,7 +391,7 @@ public static class EngagementNodeLeaves
     /// <remarks>
     /// <c>[0xED59]</c> bit6 selects the counter: SET goes to <c>[0xF106]</c> and clear to
     /// <c>[0xF102]</c> (<c>image@0x08738</c>).  Neither counter is inside a PROBE record's window
-    /// set, so a P2 verification CENSUSES this pair rather than comparing it.
+    /// set, so a probe-record verification counts this pair rather than comparing it.
     /// </remarks>
     /// <param name="context">The node context.</param>
     public static void KillTallyAndSlotDispatch(EngagementNodeContext context)

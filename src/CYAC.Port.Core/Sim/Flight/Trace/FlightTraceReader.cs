@@ -8,15 +8,12 @@ namespace CYAC.Port.Core.Sim.Flight.Trace;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Written from alone.</b> That document is explicit that its consumers "must be implementable
-/// from this document alone; the port never references the emulator that writes them, and
-/// this class is the port side of that contract: one JSON header line, then fixed-size records of
+/// One JSON header line, then fixed-size records of
 /// <c>recordLen</c> bytes back to back, every offset taken from the header.  A trailing partial
 /// record means the producer was killed mid-write and is discarded.
 /// </para>
 /// <para>
-/// A trace is a development artefact, not shipped data: it lives under and a checkout need not carry
-/// it.  Tests locate one by walking up from the test assembly and SKIP with a clear message when it
+/// A trace is a development artefact, not shipped data, and a checkout need not carry it.  Tests locate one by walking up from the test assembly and SKIP with a clear message when it
 /// is absent.
 /// </para>
 /// <para>

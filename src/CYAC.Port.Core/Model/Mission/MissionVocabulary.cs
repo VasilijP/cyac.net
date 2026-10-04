@@ -9,7 +9,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <remarks>
 /// <para>
 /// A host installs it once at startup, the way it installs the trig and class-record tables
-/// (the data-tree rule — the runtime carries the KNOWLEDGE of what these tables mean but reads
+/// (the runtime carries the KNOWLEDGE of what these tables mean but reads
 /// their contents from the tree, so the tree stays the one place a modder edits and the two halves
 /// of the transform cannot drift apart).
 /// </para>

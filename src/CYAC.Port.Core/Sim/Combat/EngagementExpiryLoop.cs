@@ -90,12 +90,11 @@ public readonly record struct EngagementExpiryCensus(
 /// <para>
 /// <b>The accumulator is why the list rotates.</b>  Nodes come off in deadline order and go into the
 /// accumulator through an insert that puts an EQUAL key FIRST, so a run of equal deadlines comes back
-/// REVERSED — measured on <c>v11_b2_clear_det</c>, where the same four nodes alternate order every
-/// frame.
+/// REVERSED — in the reference recordings the same four nodes alternate order every frame.
 /// </para>
 /// <para>
-/// <b>The RNG.</b> The only draw the loop itself makes is the post-drain <c>prng_rand8</c>.  C0
-/// measured that CS5→CS6 is one of only two transitions that draw at all, with a modal count of 8
+/// <b>The RNG.</b> The only draw the loop itself makes is the post-drain <c>prng_rand8</c>.
+/// CS5→CS6 is one of only two transitions that draw at all, with a modal count of 8
 /// bits per frame on a recorded sortie — that modal 8 is exactly this draw, and everything above it
 /// belongs to the per-node FSM subtree.
 /// </para>
@@ -104,11 +103,9 @@ public static class EngagementExpiryLoop
 {
     /// <summary>The phase value that selects the dependent-node arm: <c>0x0A</c>.</summary>
     /// <remarks>
-    /// TRIPWIRE — no recorded frame reaches it: 1,501 frames of
-    /// <c>v11_b2_clear_det</c> carry list phases 2, 6, 0x0B and 0x0C only.  The arm is implemented
-    /// from the bytes and unit-tested; a verification run that ever reports a non-zero
-    /// <see cref="EngagementExpiryCensus.DependentSplices"/> has found the first recording that
-    /// exercises it and should be added to the recordings.
+    /// No reference recording reaches it (their list phases are 2, 6, 0x0B and 0x0C only).  The arm
+    /// is implemented from the bytes, and <see cref="EngagementExpiryCensus.DependentSplices"/>
+    /// counts it.
     /// </remarks>
     public const byte DependentNodePhase = 0x0A;
 
@@ -286,7 +283,7 @@ public static class EngagementExpiryLoop
     /// <list type="number">
     /// <item><description>if the object carries an engagement block
     /// (<c>test byte ptr es:[si+3],8</c> @<c>image@0x0746A</c> — the same bit11 test as everywhere
-    /// else), decrement <c>g_engagements_targeting_player (ex-g_scene_word_F122) [0xF122]</c> and <c>g_engagements_locked_on_player (ex-g_scene_word_F128) [0xF128]</c>
+    /// else), decrement <c>g_engagements_targeting_player [0xF122]</c> and <c>g_engagements_locked_on_player [0xF128]</c>
     /// through their two tiny helpers and clear the block's <c>+0x1B</c> acquisition target
     /// (<c>mov word ptr es:[si+0x1b],0</c> @<c>image@0x07486</c>);</description></item>
     /// <item><description>clear the object's ACTIVE bit
@@ -296,8 +293,8 @@ public static class EngagementExpiryLoop
     /// </list>
     /// <para>
     /// The two decrements are <c>engagement_player_F122_decrement @image@0x0C292</c> and
-    /// <c>engagement_player_F128_decrement @image@0x0C2F1</c>; C1 models them as the plain
-    /// decrements their names describe and flags the pair for C5 to verify against P12.
+    /// <c>engagement_player_F128_decrement @image@0x0C2F1</c>, both guarded (see
+    /// <see cref="DecrementPlayerPressureCounters"/>).
     /// </para>
     /// </remarks>
     public static void TargetDeparture(
@@ -346,8 +343,7 @@ public static class EngagementExpiryLoop
     /// <para>
     /// So <c>[0xF122]</c> is "how many engagements are currently targeting the player" and
     /// <c>[0xF128]</c> is "…and have reached acquisition state 3" — the two have matching INCREMENT
-    /// twins at <c>image@0x0C272</c> and <c>image@0x0C2B9</c> with the identical guards.  See the C1
-    /// report's proposed scanner renames.
+    /// twins at <c>image@0x0C272</c> and <c>image@0x0C2B9</c> with the identical guards.
     /// </para>
     /// </remarks>
     public static void DecrementPlayerPressureCounters(

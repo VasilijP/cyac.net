@@ -55,7 +55,7 @@ namespace CYAC.Port.Core.Model.World;
 /// kernels (they never read the mesh).
 /// </para>
 /// <para>
-/// Fleet census (this pass's <see cref="Sheet"/> records, also): at LOD2
+/// Fleet census (this pass's <see cref="Sheet"/> records): at LOD2
 /// the P-51 has 15 twin pairs in 9 sheets, the FW-190 17 in 10, the F-86 14 in 9, the MiG-21 11 in
 /// 10, the Me 262 2 in 1 (its tailplane), the F-4 0 (all lone).
 /// </para>
@@ -725,8 +725,8 @@ public static class SheetInflation
                 // span axis (|x| = 0 for a wing, |y| = 0 for a fin — a
                 // VENTRAL fin, the Me 163's skid fin, hangs below the fuselage: its root is its upper
                 // end).  A sheet that STRADDLES the centreline — the MiG-15's tailplane is ONE
-                // sheet from x = −24 to +24 — has its root in the MIDDLE and a tip at each end; the
-                // human saw one half thick at both ends when the root sat at one tip.
+                // sheet from x = −24 to +24 — has its root in the MIDDLE and a tip at each end (rooted at one
+                // tip, one half would be thick at both ends).
                 sheet.RootV = vmin <= 0.0 && vmax >= 0.0 ? 0.0 : (Math.Abs(vmin) <= Math.Abs(vmax) ? vmin : vmax);
 
                 double spanExtent = Math.Max(1e-6, vmax - vmin);

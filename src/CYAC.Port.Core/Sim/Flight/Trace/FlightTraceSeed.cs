@@ -15,13 +15,12 @@ namespace CYAC.Port.Core.Sim.Flight.Trace;
 /// and the host's normal start is <c>--test-flight</c>.  What survives is this type's real job:
 /// <b>the VERIFICATION seed</b>.  Every closed-loop test and every <c>--replay</c> pass starts from
 /// a genuine record, and a developer who wants to begin mid-sortie asks for a step; neither can be
-/// expressed as a cold start.  The rule is promoted out of
-/// <c>FlightKernelClosedLoopTests.Loop.Seed</c> so it lives in one place.
+/// expressed as a cold start.
 /// </para>
 /// <para>
 /// The record layout this reads is: the 298-byte <c>s_aircraft_master</c>
 /// (<see cref="FlightTraceRecord.Master"/>), the 64-byte world object at <c>master[+0x11A]</c>
-/// (<see cref="FlightTraceRecord.PlayerObject"/>, K0 finding F1) and the named DGROUP windows.
+/// (<see cref="FlightTraceRecord.PlayerObject"/>) and the named DGROUP windows.
 /// </para>
 /// </remarks>
 public static class FlightTraceSeed
@@ -85,7 +84,7 @@ public static class FlightTraceSeed
     /// <param name="pre">The frame's <c>S0</c> record.</param>
     /// <remarks>
     /// The axes, <c>g_master_frame_counter [0xF0C8]</c>, <c>g_briefing_difficulty_idx [0xF10E]</c>
-    /// and <c>g_scene_frame_dt_scaled [0xF11C]</c> — the K5 input set, which is why a closed loop
+    /// and <c>g_scene_frame_dt_scaled [0xF11C]</c> — the kernel's whole input set, which is why a closed loop
     /// over them is a proof and not a transcription.
     /// </remarks>
     public static FlightFrameInputs FrameInputs(in FlightTraceRecord pre)
@@ -167,6 +166,6 @@ public static class FlightTraceSeed
 /// <param name="Pool">
 /// The scene's object pool, with <see cref="FlightKernelState.Player"/> already inserted.  It is
 /// returned rather than discarded because it is the scene's object list and its arena budget: the
-/// steps that add scenery and other aircraft (steps 3 and 4) insert into THIS pool.
+/// steps that add scenery and other aircraft insert into THIS pool.
 /// </param>
 public readonly record struct FlightSeedResult(FlightKernelState State, WorldObjectPool Pool);

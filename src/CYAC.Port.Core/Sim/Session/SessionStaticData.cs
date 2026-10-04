@@ -9,7 +9,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every one of those tables now has an open-format document (<c>exe/tables/engagement.json</c>,
+/// Every one of those tables has an open-format document (<c>exe/tables/engagement.json</c>,
 /// <c>combat_constants.json</c>, <c>aircraft_classes.json</c>, <c>flight_tuning.json</c>, on top of
 /// <c>exe/classes.json</c>, <c>exe/weapons.json</c>, <c>exe/meshes/*.json</c> and the two combat
 /// tables), so this type reads <see cref="DgroupConstants"/> and the running port opens no image at
@@ -27,7 +27,7 @@ public sealed class SessionCombatStaticData : ICombatStaticData
 {
     private readonly DgroupConstants _constants;
 
-    /// <summary>DGROUP's own origin inside the L1 image (SEGMENT_ORIGINS</c>).</summary>
+    /// <summary>DGROUP's own origin inside the unpacked image.</summary>
     public const int DgroupImageBase = DgroupConstants.DgroupImageBase;
 
     /// <summary>Reads the constant surface from the tree's documents.</summary>
@@ -65,7 +65,7 @@ public sealed class SessionCombatStaticData : ICombatStaticData
 /// <c>s_engagement_class_proto</c> records at DGROUP ≈<c>0x1812..0x24E8</c>.
 /// </summary>
 /// <remarks>
-/// Mission-load constants with no writers, so the image IS the source; the same stopgap ruling as
+/// Mission-load constants with no writers, so the image IS the source, as for
 /// <see cref="SessionCombatStaticData"/>.
 /// </remarks>
 /// <param name="staticData">The constant surface the records are read through.</param>

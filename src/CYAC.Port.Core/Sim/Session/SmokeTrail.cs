@@ -18,7 +18,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// <b>Why a layer and not a longer lifetime constant.</b>  A puff's lifetime and the 15-slot pool
 /// live in the ported register file (<c>slot[+6]</c> the expiry, the LRU by <c>slot[+4]</c>;
 /// <see cref="SmokePuffTable"/>), so lengthening either is a SIM change and both recorded replays
-/// would diverge.  The port's rule since H22 (<see cref="GunneryRounds"/>) is the other way round:
+/// would diverge.  The port's rule (as in <see cref="GunneryRounds"/>) is the other way round:
 /// the ported state is the AUTHORITY for what happens, and the port may bear MORE presentation on
 /// top of it, byte-inert.  The sim's puffs therefore stay exactly as they are — they still expire
 /// after 5 / 25 / 45 frame units and still recycle through 15 slots — and this layer shadows every
@@ -27,15 +27,14 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </para>
 /// <para>
 /// <b>Presentation only, by construction.</b>  <see cref="Step"/> READS the combat register file and
-/// the pool arena after <see cref="MissionSession.Step"/> and WRITES neither — asserted byte-for-byte
-/// on every frame of a 1,500-frame sortie by <c>SmokeTrailTests</c>, exactly as H22's acceptance
-/// asserts it for the gunnery trail.  <c>--replay</c> never builds a host session, so the verified
+/// the pool arena after <see cref="MissionSession.Step"/> and WRITES neither, as for the gunnery
+/// trail.  <c>--replay</c> never builds a host session, so the recorded
 /// replays are untouched whether or not this type exists.
 /// </para>
 /// <para>
 /// <b>Detecting a spawn.</b>  Each of the 15 slots is shadowed with what it held last frame:
 /// its object, birth frame (<c>+4</c>), expiry (<c>+6</c>), kind (<c>+8</c>), spread accumulator
-/// (<c>+2</c>) and — the GHOST, H22's trick — where
+/// (<c>+2</c>) and — the GHOST, as in <see cref="GunneryRounds"/> — where
 /// <see cref="SmokePuffTable.PerFrameStep"/> was going to put the puff this frame.  A slot that went
 /// idle → active, changed any of those identity words, had its accumulator RESET (allocation writes
 /// <c>slot[+2] = 0</c>, <c>image@0x0B19A</c>) or whose object is not on its ghost has a NEW puff in
@@ -60,8 +59,8 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </para>
 /// <para>
 /// <b>The deviations, all labelled.</b>  (1) LIFE: a layer puff lives the original's lifetime for its
-/// kind × <see cref="LifeScale"/> (default 3.0 — 5 s → 15 s trail puffs, 25 s → 75 s column puffs,
-/// 45 s → 135 s stationary).  (2) SIZE: H23's growth law runs over the ORIGINAL's own span and then
+/// kind × <see cref="LifeScale"/> (default 4.0 — 5 s → 20 s trail puffs, 25 s → 100 s column puffs,
+/// 45 s → 180 s stationary).  (2) SIZE: the original's growth law runs over the ORIGINAL's own span and then
 /// HOLDS at its 200 / 280 / 240 world units for the rest of the longer life
 /// (<see cref="StretchRamp"/> spreads it over the whole life instead), and <c>--smoke-size</c>
 /// (default 1.3) scales the result.  (3) FADE: <see cref="FadeFraction"/> of the life over which the instance's opacity
@@ -70,21 +69,18 @@ namespace CYAC.Port.Core.Sim.Session;
 /// subtraction in 16 bits (<see cref="SmokePuffState"/>), which cannot represent a stretched span.
 /// </para>
 /// <para>
-/// <b>What is NOT deviated: the emission cadence</b> — except for the ONE case §H28 names below.
+/// <b>What is NOT deviated: the emission cadence</b> — except for the ONE case named below.
 /// The layer invents no puffs — it mirrors the
-/// the kernel's emitters one for one (<see cref="EffectEmitterTable"/>, a row emits every
+/// kernel's emitters one for one (<see cref="EffectEmitterTable"/>, a row emits every
 /// <c>+0x11</c> scaled frames, default <see cref="EffectEmitterTable.DefaultInterval"/> = 0x10 =
 /// 1,024 ticks = 4 master frames ≈ 4 s).  A longer life at the SAME emission rate is precisely what
 /// makes the column long: a wreck's kind-3 column holds
 /// <c>25 s / 4 s = 6</c> puffs in the original and <c>75 s / 4 s = 18</c> here.
 /// </para>
 /// <para>
-/// <b>THE WRECK TRAIL, a second labelled deviation:</b> "once enemy plane (or any plane) is shot down and falling
-/// down it could emit black puffs of smoke.  The game does it at certain level of damage … but it stops after few
-/// puffs, this could be … from the 'shot down' moment (after explosion) so it could fall down nicely with black trail
-/// of smoke.  The emitter ROW, not the pool, caps a damage trail at
-/// four beads 4 s apart, so a hit or a falling bandit leaves beads and not a ribbon.  This is the cure, for that one
-/// case and no other — <see cref="WreckTrail"/> is a LAYER-OWNED EMITTER that fires
+/// <b>THE WRECK TRAIL, a second labelled deviation:</b> a shot-down aircraft trails black smoke all the way
+/// down.  In the original the emitter ROW, not the pool, caps a damage trail at four beads 4 s apart, so a hit or
+/// a falling bandit leaves beads and not a ribbon.  For that one case and no other — <see cref="WreckTrail"/> is a LAYER-OWNED EMITTER that fires
 /// <see cref="WreckIntervalFrameTime"/> apart along a SHOT-DOWN aircraft's path, from the moment it is killed until
 /// it hits the ground, and stops.  It is ADDITIONAL: the kernel's own emitter puffs still spawn and are still
 /// mirrored one for one, so the transition reads as the original's beads followed by the port's ribbon.
@@ -101,9 +97,8 @@ namespace CYAC.Port.Core.Sim.Session;
 ///   <c>image@0x04744</c>); phase 6 is <c>Case6 @image@0x04708</c>, whose body is "allocate the
 ///   destruction slot, and depart at the ground".  The layer also takes the OTHER kill path's
 ///   signature (the crater class + the <c>0x2540</c> prototype
-///   <c>engagement_kill_finalize @image@0x0C36B</c> stamps).  Measured on mission 0 with
-///   <c>--foe-hp 1</c>: living bandits are in phase <c>0x0B</c>/<c>0x0C</c>, the victim enters 6 on
-///   the kill frame and holds it from 10,283 ft to the ground.
+///   <c>engagement_kill_finalize @image@0x0C36B</c> stamps).  Living bandits are in phase
+///   <c>0x0B</c>/<c>0x0C</c>; a victim enters 6 on the kill frame and holds it to the ground.
 ///   </description></item>
 ///   <item><description>
 ///   <b>THE PLAYER.</b>  <see cref="PlayerFate"/>'s <see cref="PlayerFatePhase.Destroyed"/> phase IS
@@ -122,14 +117,14 @@ namespace CYAC.Port.Core.Sim.Session;
 /// have separate capacities (<see cref="Capacity"/> and <see cref="WreckCapacity"/>) over one
 /// birth-ordered list, so a 30-second fall at 0.25 s apart cannot push the wreck COLUMN or the
 /// damage BEADS out of the layer.  A wreck puff lives a kind-1 life (5 s × <see cref="LifeScale"/>),
-/// so one falling aeroplane holds <c>15 s / 0.25 s = 60</c> of them at the defaults and the 512
-/// budget covers eight simultaneous wrecks.
+/// so one falling aeroplane holds <c>20 s / 0.15 s ≈ 133</c> of them at the defaults and the 512
+/// budget covers three simultaneous wrecks.
 /// </para>
 /// </remarks>
 public sealed class SmokeTrail
 {
     /// <summary>The default life multiplier.</summary>
-    public const double DefaultLifeScale = 3.0;
+    public const double DefaultLifeScale = 4.0;
 
     /// <summary>The default trailing fraction of a puff's life spent fading out.</summary>
     public const double DefaultFadeFraction = 0.25;
@@ -149,7 +144,7 @@ public sealed class SmokeTrail
     /// (<c>CYAC.Port.Render.SmokeLook</c>'s labelled port arm).
     /// </summary>
     /// <remarks>
-    /// The colour rides in the kind byte because <see cref="SmokePuffState"/> is the verified
+    /// The colour rides in the kind byte because <see cref="SmokePuffState"/> is the ported
     /// kernel's neighbourhood and <c>SceneInstance</c> carries no per-instance palette, so the whole
     /// addition lives in this file and in <c>SmokeLook</c>.  The original itself leaves every kind
     /// ≥ 5 alone (<c>image@0x0B389</c>), so no shipped puff can reach the arm.
@@ -164,29 +159,19 @@ public sealed class SmokeTrail
     /// (<c>0x2808</c>, kind 1's <c>image@0x0B3BC</c>).
     /// </summary>
     /// <remarks>
-    /// The choice, judged on the same frame at 4× against sky and against ground, between three
-    /// candidates: <b>0</b> (true black, <c>0,0,0</c>), <b>27</b> (the grey
-    /// ramp's <c>15,15,15</c>) and <b>8</b> (the original's own <c>21,21,21</c>).  Against SKY all
-    /// three read as black smoke and 0 is the most striking; against GROUND, 0 and 27 lose the
-    /// plume wherever it crosses a dark scenery face — the puff and the hill become one
-    /// undifferentiated dark mass, and the beads that make it read as SMOKE rather than as a smear
-    /// disappear.  8 keeps them on both backgrounds, is still clearly a dark trail against blue,
-    /// and is the colour the game itself paints a damaged aeroplane's trail (<c>0x2808</c>, kind
-    /// 1).  So 8 is the default and <c>--wreck-smoke-color 0</c> is one flag away for anyone who
-    /// wants it absolutely black.
+    /// Against sky, <b>0</b> (true black, <c>0,0,0</c>), <b>27</b> (the grey ramp's <c>15,15,15</c>)
+    /// and <b>8</b> (the original's own <c>21,21,21</c>) all read as black smoke; against ground, 0
+    /// and 27 merge with a dark scenery face and the beads that make the plume read as SMOKE
+    /// disappear.  8 keeps them on both backgrounds and is the colour the game itself paints a
+    /// damaged aeroplane's trail (<c>0x2808</c>, kind 1).  <c>--wreck-smoke-color 0</c> gives true
+    /// black.
     /// </remarks>
     public const byte DefaultWreckColorIndex = 8;
 
     /// <summary>
-    /// The default wreck-trail cadence in seconds — one puff every 0.12 s.
+    /// The default wreck-trail cadence in seconds — one puff every 0.15 s, 38 frame-time ticks at 256/s.
     /// </summary>
-    /// <remarks>
-    /// The value in their <c>settings.json</c> was 0.05.
-    /// <para>
-    /// Their <c>settings.json</c> holds <b>0.12</b>, which is 31 frame-time ticks at 256/s.
-    /// </para>
-    /// </remarks>
-    public const double DefaultWreckIntervalSeconds = 0.12;
+    public const double DefaultWreckIntervalSeconds = 0.15;
 
     /// <summary>How many falling wrecks the layer will trail at once.</summary>
     public const int MaxWreckTrails = 16;
@@ -216,6 +201,22 @@ public sealed class SmokeTrail
     /// <summary>The prototype word a killed engagement block is re-stamped with (<c>image@0x0C3EA</c>).</summary>
     public const ushort KilledPrototypeRef = 0x2540;
 
+    /// <summary>
+    /// The prototype word of an EJECTED PILOT's block: <c>[0x24E8]</c>, the dropped <c>"Man"</c> record
+    /// (<see cref="CombatSubsystemInit.DroppedManPrototype"/>).  A block carrying it is a 5-byte STUB with
+    /// no phase byte, so <see cref="IsFallingWreck"/> refuses it.
+    /// </summary>
+    /// <remarks>
+    /// <c>object_pool_init_3_slots</c> bears every destruction slot's <c>ext_ptr_a</c> through
+    /// <c>spawn_dispatch_object</c> with this prototype (<c>image@0x2C2DC..0x2C301</c>); Man's
+    /// <c>+0x0C</c> is <c>0x13</c>, bit 3 clear, so <c>test byte [proto+0x0C],8</c>
+    /// (<c>image@0x06FBF</c>) takes the 5-byte arm (<c>image@0x06FF6</c>).  The pilot's flag word still
+    /// carries bit 11, so without this gate <c>block[+0x0D]</c> would read eight bytes past the stub —
+    /// the third byte of the seat's X (<c>ext_ptr_b</c>, the next arena record) — and a pilot in free
+    /// fall or under his chute (<c>image@0x2C849</c>) could be trailed as a falling wreck.
+    /// </remarks>
+    public const ushort EjectedPilotPrototypeRef = CombatSubsystemInit.DroppedManPrototype;
+
     /// <summary><c>g_render_object_list_head [0x0096]</c> — the list the falling wrecks are found on.</summary>
     public const int RenderListHead = 0x0096;
 
@@ -236,6 +237,14 @@ public sealed class SmokeTrail
 
     private readonly SlotShadow[] _shadows = new SlotShadow[SmokePuffTable.SlotCount];
     private readonly WreckEmitter[] _wrecks = new WreckEmitter[MaxWreckTrails];
+
+    // Chimneys: the layer's own STATIC smoke emitters, a test scenario.  Each bears a column puff
+    // (kind 3, the wreck column's grey) at a fixed ground position every ChimneyIntervalSeconds; the
+    // puffs then rise and drift under the original's own step law (FlyPuffs), so the column builds up
+    // exactly as a burning wreck's does.  Placed on the first enabled step on a ring of
+    // ChimneyRadiusFeet around the player's spawn, so any mission can be flown with them.
+    private readonly List<Chimney> _chimneys = [];
+    private bool _chimneysPlaced;
     private readonly List<Puff> _puffs = [];
     private long _serial;
     private int _mirrorLive;
@@ -244,7 +253,7 @@ public sealed class SmokeTrail
     private double _wreckIntervalSeconds = DefaultWreckIntervalSeconds;
     private int _wreckColorIndex = DefaultWreckColorIndex;
 
-    /// <summary>Whether the layer bears anything at all; off is H23's look (the sim's own puffs).</summary>
+    /// <summary>Whether the layer bears anything at all; off shows the sim's own puffs at the original's scale.</summary>
     /// <remarks>
     /// <b>settable while the sortie is flying</b> (the <c>--smoke-trail</c> row of the port settings
     /// dialog, <c>PortSettings</c>).  Switching it OFF stops the layer BEARING: the slot shadows and the
@@ -257,14 +266,13 @@ public sealed class SmokeTrail
 
     /// <summary>
     /// The multiplier on the original's per-kind lifetime
-    /// (<see cref="SmokePuffTable.Lifetime"/>): 1.0 is the original's own duration, 3.0 the default.
+    /// (<see cref="SmokePuffTable.Lifetime"/>): 1.0 is the original's own duration, 4.0 the default.
     /// </summary>
     /// <remarks>
     /// <b>settable while the sortie is flying</b> (<c>--smoke-life</c>).  A puff KEEPS the life it
     /// was born with (<see cref="Puff.SpanFrameTime"/> is stamped at birth); only puffs born after
-    /// the change get the new one.  Re-spanning the live ones was rejected: a puff already older
-    /// than the shortened span would vanish on the spot, which is the one thing a mid-flight change
-    /// must not do ("let the live ones expire").
+    /// the change get the new one.  Live puffs are not re-spanned: a puff already older than a
+    /// shortened span would vanish on the spot.
     /// </remarks>
     public double LifeScale { get; set; } = DefaultLifeScale;
 
@@ -293,27 +301,25 @@ public sealed class SmokeTrail
     public int Capacity { get; init; } = DefaultCapacity;
 
     /// <summary>
-    /// Whether H23's SIZE ramp runs over the stretched life (a slower ramp that still ends at the
+    /// Whether the SIZE ramp runs over the stretched life (a slower ramp that still ends at the
     /// law's own 200 / 280 / 240 world units) or — the DEFAULT — over the ORIGINAL's own span, in
     /// which case a puff reaches full size in the original's own 5 / 25 / 45 s and then HOLDS it for
     /// the rest of its longer life.
     /// </summary>
     /// <remarks>
-    /// <b>Labelled departure.</b> The stretched ramp was the obvious default;
-    /// photographed side by side it makes a puff SMALLER at any given age than the
-    /// original's own would have been — 25 s into a 75-second life is a third of the ramp, not all of
-    /// it — so the layer reads longer but thinner, which is the opposite of "a bit
-    /// bigger".  The original ramp is therefore the default and the stretched one the knob
+    /// The stretched ramp makes a puff SMALLER at any given age than the original's own would have
+    /// been — 25 s into a 75-second life is a third of the ramp, not all of it — so the layer would
+    /// read longer but thinner.  The original ramp is therefore the default and the stretched one the knob
     /// (<c>--smoke-ramp stretched</c>); the LIFE multiplier is unaffected either way, and both end at
     /// the same maximum radii.
     /// </remarks>
     public bool StretchRamp { get; init; }
 
-    // ------------------------------------------------------------------ H28, the wreck trail
+    // ------------------------------------------------------------------ the wreck trail
 
     /// <summary>
     /// Whether a SHOT-DOWN aircraft trails the layer's own dark puffs all the way down
-    /// (<c>--wreck-smoke</c>).  Off leaves H24 exactly as it was: the kernel's emitter beads and
+    /// (<c>--wreck-smoke</c>).  Off leaves the layer mirroring the kernel's emitter beads and
     /// nothing else.
     /// </summary>
     /// <remarks>
@@ -339,12 +345,12 @@ public sealed class SmokeTrail
     /// </summary>
     /// <remarks>
     /// The engagement queue integrates a far object in coarse steps (a held position for ~2 s, then
-    /// a jump of several hundred feet — measured, see <c>CYAC.Port.Render.PoseSmoother</c>), and the
+    /// a jump of several hundred feet; see <c>CYAC.Port.Render.PoseSmoother</c>), and the
     /// wreck emitter samples the arena every <see cref="WreckIntervalSeconds"/>: without this hook
-    /// every puff of a 2-s hold was borne at ONE point and the column broke into clumps.  The
-    /// renderer dead-reckons the wreck between the sim's updates; the emitter now bears its puffs
+    /// every puff of a 2-s hold is borne at ONE point and the column breaks into clumps.  The
+    /// renderer dead-reckons the wreck between the sim's updates; the emitter bears its puffs
     /// where the wreck is DRAWN, so the trail is continuous.  Null, or a lookup that answers false,
-    /// bears the puff at the sim's position as before.  Presentation-only either way: the layer's
+    /// bears the puff at the sim's position.  Presentation-only either way: the layer's
     /// puffs are on neither kernel surface.
     /// </remarks>
     public PresentedPositionLookup? PresentedPosition { get; set; }
@@ -388,7 +394,7 @@ public sealed class SmokeTrail
     }
 
     /// <summary>
-    /// A multiplier on a wreck puff's grown radii (<c>--wreck-smoke-size</c>, 1 = H24's own ramp).
+    /// A multiplier on a wreck puff's grown radii (<c>--wreck-smoke-size</c>, 1 = the layer's own ramp).
     /// </summary>
     /// <remarks>
     /// The layer only CARRIES it: the renderer's law (<c>SmokeLook</c>) is handed the kind, the age
@@ -406,8 +412,8 @@ public sealed class SmokeTrail
     /// <summary>How many WRECK-TRAIL puffs the layer holds, separately from <see cref="Capacity"/>.</summary>
     /// <remarks>
     /// The two budgets are separate so a long fall can never evict the wreck COLUMN or the damage BEADS the
-    /// layer is mirroring: at the defaults one falling aeroplane holds 15 s / 0.25 s = 60 trail puffs, so 512
-    /// covers eight simultaneous wrecks and the mirror's own 512 is untouched.
+    /// layer is mirroring: at the defaults one falling aeroplane holds 20 s / 0.15 s ≈ 133 trail puffs, so 512
+    /// covers three simultaneous wrecks and the mirror's own 512 is untouched.  Chimney puffs are charged here too.
     /// </remarks>
     public int WreckCapacity { get; init; } = DefaultCapacity;
 
@@ -418,6 +424,34 @@ public sealed class SmokeTrail
     /// test or with <c>--fate off</c>, and the player then simply has no trail.
     /// </summary>
     public PlayerFate? Fate { get; init; }
+
+    /// <summary>How many chimney emitters to place around the player's spawn (0 = none).</summary>
+    public int ChimneyCount { get; init; }
+
+    /// <summary>The ring's radius, in feet.</summary>
+    public double ChimneyRadiusFeet { get; init; } = 4000.0;
+
+    /// <summary>Seconds between a chimney's puffs.</summary>
+    public double ChimneyIntervalSeconds { get; init; } = 0.4;
+
+    /// <summary>The puff kind a chimney bears: 3, the original's grey wreck column.</summary>
+    public byte ChimneyKind { get; init; } = 3;
+
+    /// <summary>The chimneys placed so far (feet).</summary>
+    public IReadOnlyList<Chimney> Chimneys => _chimneys;
+
+    /// <summary>One static smoke generator.</summary>
+    public sealed class Chimney
+    {
+        public double XFeet { get; init; }
+        public double YFeet { get; init; }
+        public double ZFeet { get; init; }
+        public int TicksToNext { get; set; }
+    }
+
+    /// <summary>Adds a chimney at a position in feet (y up).</summary>
+    public void AddChimney(double xFeet, double yFeet, double zFeet) =>
+        _chimneys.Add(new Chimney { XFeet = xFeet, YFeet = yFeet, ZFeet = zFeet, TicksToNext = 0 });
 
     /// <summary>The cadence in the original's frame-time ticks (256 to the second).</summary>
     public int WreckIntervalFrameTime => Math.Max(
@@ -579,7 +613,7 @@ public sealed class SmokeTrail
         // FlyPuffs runs whether the layer is Enabled or not.  Switching the layer off mid-sortie
         // must stop it BEARING, not delete what it has borne: the live puffs go on ageing, fading
         // and expiring exactly as they would have.  With the layer off from cold start the list is
-        // empty and this is a no-op, so `--smoke-trail off` is unchanged.
+        // empty and this is a no-op.
         FlyPuffs(dt);
         if (Enabled)
         {
@@ -589,6 +623,9 @@ public sealed class SmokeTrail
             // last so a wreck puff is the newest thing in the list, which is also what makes the
             // two capacities independent of each other.
             EmitWreckTrails(registers, arena, dt);
+
+            // And the chimneys (a test scenario), on the wreck-trail capacity.
+            EmitChimneys(registers, arena, dt);
         }
         else
         {
@@ -643,9 +680,9 @@ public sealed class SmokeTrail
     ///   @<c>image@0x08AF9</c>) and, when the fire position's altitude has reached the class
     ///   record's own ground clearance, <c>engagement_slot_impact_and_depart @image@0x08BA6</c>".
     ///   So phase 6 IS "dying, and still in the air", it is the phase the ejecting pilot comes out
-    ///   of, and its only exit is the ground.  Measured, mission 0 with <c>--foe-hp 1</c>: every
-    ///   living bandit sits in phase <c>0x0B</c>/<c>0x0C</c>, and the victim goes to 6 on the kill
-    ///   frame and stays there from 10,283 ft down to the ground, ~1,700 frames later.
+    ///   of, and its only exit is the ground.  Every living bandit sits in phase
+    ///   <c>0x0B</c>/<c>0x0C</c>; the victim goes to 6 on the kill frame and stays there down to the
+    ///   ground.
     ///   </description></item>
     ///   <item><description>
     ///   <b><see cref="KilledClassRecord"/> + <see cref="KilledPrototypeRef"/></b> — the OTHER kill
@@ -656,6 +693,11 @@ public sealed class SmokeTrail
     ///   <c>and byte es:[si+3],0xca</c> (<c>image@0x0C3E0</c>) keeps flag bit 11.
     ///   </description></item>
     /// </list>
+    /// <para>
+    /// The ejected pilot is NEVER a wreck: his block is the 5-byte "Man" stub
+    /// (<see cref="EjectedPilotPrototypeRef"/>), whose <c>+0x0D</c> is his seat's X, not a phase.
+    /// The seat and the canopy carry no engagement block at all (flag bit 11 clear).
+    /// </para>
     /// <para>
     /// Both END THEMSELVES: the departure clears the object's ACTIVE bit and takes it out of the
     /// render list, so the trail stops at impact with no altitude test of the layer's own.  And the
@@ -673,6 +715,12 @@ public sealed class SmokeTrail
 
         CombatObjectView view = new CombatObjectView(arena, objectRef);
         if (!view.CarriesEngagement || !arena.Covers(view.EngagementBlockRef, 0x0E))
+        {
+            return false;
+        }
+
+        // The ejected pilot's block is the Man stub: no phase byte.  The aeroplane he left keeps its own full block.
+        if (view.EngagementPrototypeRef == EjectedPilotPrototypeRef)
         {
             return false;
         }
@@ -830,7 +878,7 @@ public sealed class SmokeTrail
         Evict(wreck: false, Capacity);
     }
 
-    // ------------------------------------------------------------------ H28, the wreck emitter
+    // ------------------------------------------------------------------ the wreck emitter
 
     /// <summary>
     /// Bears one trail puff per falling wreck per <see cref="WreckIntervalFrameTime"/>, and retires
@@ -942,8 +990,72 @@ public sealed class SmokeTrail
         }
     }
 
+    // ------------------------------------------------------------------ the chimneys
+
     /// <summary>
-    /// Bears ONE wreck-trail puff where the wreck is now: the layer's own puff, flying H24's law
+    /// Places the chimney ring around the player on the first step he exists, then bears each
+    /// chimney's puffs at <see cref="ChimneyIntervalSeconds"/>, charged to <see cref="WreckCapacity"/>.
+    /// </summary>
+    private void EmitChimneys(CombatRegisters registers, PoolArena arena, int dt)
+    {
+        if (!_chimneysPlaced && ChimneyCount > 0)
+        {
+            ushort player = registers.PlayerObjectRef;
+            if (player == 0 || !arena.Covers(player, 0x18))
+            {
+                return;                                                  // no player yet — next step
+            }
+
+            CombatPosition at = new CombatObjectView(arena, player).Position;
+            double px = at.X / 256.0, pz = at.Z / 256.0;
+            for (int i = 0; i < ChimneyCount; i++)
+            {
+                double angle = 2.0 * Math.PI * i / ChimneyCount;
+                AddChimney(px + (ChimneyRadiusFeet * Math.Cos(angle)), 0.0, pz + (ChimneyRadiusFeet * Math.Sin(angle)));
+            }
+
+            _chimneysPlaced = true;
+        }
+
+        if (_chimneys.Count == 0)
+        {
+            return;
+        }
+
+        int interval = Math.Max(1, (int)Math.Round(Math.Max(0.0, ChimneyIntervalSeconds) * FrameTimeTicksPerSecond));
+        int span = SpanFrameTime(ChimneyKind, LifeScale);
+        foreach (Chimney chimney in _chimneys)
+        {
+            chimney.TicksToNext -= dt;
+            for (int burst = 0; burst < MaxPuffsPerStep && chimney.TicksToNext <= 0; burst++)
+            {
+                _puffs.Add(new Puff(
+                    chimney.XFeet * 256.0,
+                    chimney.YFeet * 256.0,
+                    chimney.ZFeet * 256.0,
+                    SpreadAccumulator: 0,
+                    HeadingBam: 0,
+                    PitchBam: 0,
+                    RollBam: 0,
+                    ChimneyKind,
+                    AgeFrameTime: 0,
+                    span,
+                    RampSpanFrameTime: StretchRamp ? span : SpanFrameTime(ChimneyKind, 1.0),
+                    Opacity: FadeOpacity(0, span, FadeFraction),
+                    SlotOffset: -1,
+                    ++_serial,
+                    IsWreckTrail: true));
+                _wreckLive++;
+                Census.WreckPuffsBorn++;
+                chimney.TicksToNext += interval;
+            }
+        }
+
+        Evict(wreck: true, WreckCapacity);
+    }
+
+    /// <summary>
+    /// Bears ONE wreck-trail puff where the wreck is now: the layer's own puff, flying the layer's law
     /// with a kind-1 life and the wreck kind byte's palette index
     /// (<see cref="WreckTrailKindBase"/>).
     /// </summary>
@@ -1017,7 +1129,7 @@ public sealed class SmokeTrail
         }
     }
 
-    // ------------------------------------------------------ M2b, the live-change re-stamps
+    // ------------------------------------------------------ the live-change re-stamps
 
     /// <summary>
     /// Recomputes every live puff's <see cref="Puff.Opacity"/> for the fade fraction now in force —

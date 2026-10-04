@@ -6,7 +6,7 @@ namespace CYAC.Port.Core.Model.World;
 /// marking lift.  Ratios are scale-free, so one set serves a P-51 and a B-52 alike; per-class exceptions go through
 /// <see cref="Overrides"/>.
 /// </summary>
-/// <param name="Enabled">Whether the pass generates anything (the census is always taken).</param>
+/// <param name="Enabled">Whether the pass generates anything (the sheets are always found).</param>
 /// <param name="WingRootThicknessRatio">Main wing max thickness / chord at the root (a P-51's is ≈ 0.16 by the book; 0.12 reads right at the polygon budget).</param>
 /// <param name="WingTipThicknessRatio">… at the tip.</param>
 /// <param name="TailRootThicknessRatio">Tailplane ratio at the root.</param>
@@ -51,7 +51,7 @@ public readonly record struct SheetInflationOptions(
         LoneSheetMinArea: 150.0,
         Stations: DefaultStations);
 
-    /// <summary>The pass off; the census still runs.</summary>
+    /// <summary>The pass off; the sheets are still found.</summary>
     public static SheetInflationOptions Off { get; } = Default with { Enabled = false };
 
     /// <summary>Every thickness ratio and the slab fraction multiplied by one factor (a tuning knob).</summary>
@@ -69,8 +69,7 @@ public readonly record struct SheetInflationOptions(
 
     /// <summary>
     /// Per-class exceptions, keyed by mesh basename: a function from the fleet-wide options to the
-    /// class's own.  KNOWLEDGE added after looking at a model in a mesh viewer's
-    /// "Enhanced models" tab — numbers, never geometry.  Empty until a class needs one.
+    /// class's own.  KNOWLEDGE — numbers, never geometry.  Empty until a class needs one.
     /// </summary>
     public static IReadOnlyDictionary<string, Func<SheetInflationOptions, SheetInflationOptions>> Overrides { get; } =
         new Dictionary<string, Func<SheetInflationOptions, SheetInflationOptions>>(StringComparer.OrdinalIgnoreCase)

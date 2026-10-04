@@ -14,7 +14,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// </para>
 /// <para>
 /// The words are kept as raw <c>ushort</c>s (not <c>short</c>s) because that is what the DGROUP
-/// scratch <c>mat3_vec3_scratch [0x0CD8]</c> holds and what the K0 trace verifies against; the
+/// scratch <c>mat3_vec3_scratch [0x0CD8]</c> holds and what the flight trace records; the
 /// arithmetic re-reads them as signed.
 /// </para>
 /// </remarks>
@@ -47,7 +47,7 @@ public sealed class Mat3Q14
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only, and INT-class by the port's own ruling: <b>despite the name, nothing here is
+/// INT-only: <b>despite the name, nothing here is
 /// render-only.</b> Its three outputs land in the world object's position
 /// (<c>image@0x2BFED..0x2C019</c>), in <c>g_vertical_speed_i32 [0xF1C0]</c> (which
 /// <c>crash_conditions_valid</c> reads) and in the phase-10/12 altitude clamps — i.e. every one of
@@ -74,7 +74,7 @@ public static class BodyVelocityProjection
     /// The trig calls go through the <c>angle_sin_x4</c>/<c>angle_cos_x4</c> shells, but each result
     /// is immediately divided by four again (<c>sar dx,1 ; rcr ax,1</c> twice), so what is STORED is
     /// the raw quarter-table word — hence <see cref="TrigTables.NavSin"/>/<see cref="TrigTables.NavCos"/>
-    /// here rather than the ×4 variants (<c>RotMat3Lift</c>'s "the ×4 and the ÷4 cancel").
+    /// here rather than the ×4 variants (the ×4 and the ÷4 cancel).
     /// </remarks>
     public static Mat3Q14 RotationFromEuler(Angle rollAngle, Angle pitchAngle, Angle headingAngle)
     {
@@ -211,8 +211,7 @@ public static class BodyVelocityProjection
     /// <param name="pitchAngle">The <c>[bp+6]</c> argument, from master <c>+0x70</c>.</param>
     /// <param name="headingAngle">The <c>[bp+4]</c> argument, from <c>0x10 − master[+0x80]</c>.</param>
     /// <remarks>
-    /// The row-to-slot routing is a genuine permutation the bytes force and the naive reading gets
-    /// wrong.  The extractor stages the three blocks into the vector as <c>slot0 = +0x10</c>, <c>slot1
+    /// The row-to-slot routing is a genuine permutation the bytes force.  The extractor stages the three blocks into the vector as <c>slot0 = +0x10</c>, <c>slot1
     /// = −(+0x20)</c>, <c>slot2 = +0x00</c> (<c>image@0x2BAE6..0x2BB25</c>); the multiply overwrites
     /// slot <i>k</i> with <c>row_k · v</c>; and the extraction step then re-reads the slots by their
     /// ORIGINAL frame offsets, so <c>row2</c> lands in <c>output[+0]</c>, <c>row0</c> in

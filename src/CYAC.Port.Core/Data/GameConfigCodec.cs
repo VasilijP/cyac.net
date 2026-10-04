@@ -8,8 +8,8 @@ namespace CYAC.Port.Core.Data;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The RUNTIME reads <c>config.json</c>, and
-/// this is the same reasoning T5 used for <see cref="AircraftDataCodec"/>.  <c>ConfigTransform</c>
+/// The RUNTIME reads <c>config.json</c>, so its codec lives here, as
+/// <see cref="AircraftDataCodec"/> does.  <c>ConfigTransform</c>
 /// delegates to this one implementation, so the loader and the tool's inverse cannot drift.
 /// </para>
 /// <para>
@@ -33,7 +33,6 @@ public static class GameConfigCodec
             Format = "cyac.config/1",
             About =
                 "yeager.cfg, 86 bytes — the game's only persistent state (there is no pilot roster). " +
-                "Layout: / KNOWN_FIELDS[\"YeagerCfg\"]. " +
                 "Flag bytes are 0/1 as the original stores them.",
             InitFlagD = config.InitFlagD,
             VideoSubMode = config.VideoSubMode,

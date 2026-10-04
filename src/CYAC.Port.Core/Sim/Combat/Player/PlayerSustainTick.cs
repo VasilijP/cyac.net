@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// <para>
 /// One call per frame from <c>mission_state_machine @image@0x01095</c>, between the engagement
 /// expiry loop and the admitter — so between CS6 and CS7 the frame body makes exactly ONE call, and
-/// the whole combat register file is a comparable surface (the shape C5 used for CS7 → CS8).
+/// the whole combat register file is a comparable surface (the same shape as CS7 → CS8).
 /// </para>
 /// <para>
 /// <b>The odd-frame gate.</b>  Everything above <c>image@0x0FEEF</c> runs only when the master frame
@@ -19,9 +19,9 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// the frame rate.  The burst-mode shake and the tail below it run every frame.
 /// </para>
 /// <para>
-/// <b>Report-only brief correction.</b> The C6 brief says the tick does a "boundary clamp via
-/// <c>world_extents_pos_clamp @image@0x0B8F5</c>".  It does not — a recursive-descent disassembly of
-/// <c>[0x0FC51, 0x0FFCA)</c> finds no call to <c>0x0B8F5</c> at all.  What is there is
+/// <b>No boundary clamp.</b>  The tick does not call <c>world_extents_pos_clamp
+/// @image@0x0B8F5</c> — there is no call to <c>0x0B8F5</c> in <c>[0x0FC51, 0x0FFCA)</c>.  What is
+/// there is
 /// <see cref="DegradeControlAuthority"/>: the four control-authority bounds
 /// <c>[0xC30C]/[0xC310]/[0xC314]/[0xC318]</c> are rewritten every odd frame as <c>meter · bound /
 /// 100</c> from the ORIGINALS at <c>[0xE47C..0xE485]</c> (<c>image@0x0FDC8..0x0FE11</c>), so
@@ -82,9 +82,8 @@ public static class PlayerSustainTick
         PlayerCombatCensus census = context.Census;
         IPlayerCombatEvents events = context.Events;
 
-        // image@0x0FC91..0x0FCB6 — the fuel leak.  [0xF1CE] is an i32 LEAK RATE, not a score (the
-        // P62 scanner name g_combat_score_lo was a misnomer; an earlier pass proved the leak rate and the
-        // scanner now carries g_fuel_leak_rate_lo — RENAMED R1).
+        // image@0x0FC91..0x0FCB6 — the fuel leak.  [0xF1CE] is an i32 LEAK RATE, not a score
+        // (g_fuel_leak_rate_lo).
         if (registers.Byte(PlayerCombatOffsets.FuelLeakFlag) != 0)
         {
             census.SustainFuelDrains++;

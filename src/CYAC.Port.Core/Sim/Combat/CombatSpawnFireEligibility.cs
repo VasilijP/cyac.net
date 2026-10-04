@@ -15,9 +15,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </para>
 /// <para>
 /// The whole cluster — the altitude window, its <c>prng_rand8</c> and the tracking phase — is
-/// taken from the bytes.  Gate 1 rejecting 15,419 of 15,419 calls is a measurement of ONE
-/// recording, not a law — the census here counts
-/// the draws.
+/// taken from the bytes; the census counts the draws.
 /// </para>
 /// </remarks>
 public static class CombatSpawnFireEligibility

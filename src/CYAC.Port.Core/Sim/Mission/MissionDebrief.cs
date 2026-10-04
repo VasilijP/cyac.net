@@ -146,7 +146,7 @@ public readonly record struct MissionDebrief(
 /// <remarks>
 /// The values are the CALLER's, not this type's: the original takes them from the game's own shared
 /// PRNG, whose state after a whole sortie the port does not reproduce (the same
-/// <c>(open)</c> as the cloud-deck draw, <c>FlightSession.ResolveCloudAltitude</c>).  A host that
+/// open question as the cloud-deck draw, <c>FlightSession.ResolveCloudAltitude</c>).  A host that
 /// wants a repeatable debrief derives them from something repeatable and says so.
 /// </remarks>
 public readonly record struct DeathBlurbDraw(int DeathLine, int AdviceGate, int AdviceLine)

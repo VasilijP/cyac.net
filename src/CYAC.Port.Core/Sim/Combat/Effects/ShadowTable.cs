@@ -8,14 +8,13 @@ namespace CYAC.Port.Core.Sim.Combat.Effects;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>H8 finding — this is what calls "subsystem4x04", the "detail-level-gated LOD enemy-object
-/// tracker" / "proxy" family.</b> It is not an LOD tracker and the objects are not proxies:
+/// <b>This is the family named "subsystem4x04" (once read as a "detail-level-gated LOD
+/// enemy-object tracker" / "proxy").</b> It is not an LOD tracker and the objects are not proxies:
 /// <c>subsystem4x04_type_to_resource_lookup @image@0x0B6CA</c> maps an aircraft's class record to its
 /// <c>*sh</c> SHADOW class (<c>p51 → p51sh</c>, <c>b17 → b17sh</c>, …
 /// <c>data/exe/tables/combat_constants.json → typeResources</c>), and the per-frame pass copies the
 /// owner's X, Z and HEADING into the tracked object while never touching its Y — a mesh pinned to the
-/// ground plane under the aeroplane.  The names are left alone here (they are H6a's landing zone);
-/// the rename is proposed in the project's own notes.
+/// ground plane under the aeroplane.  The function names keep their <c>subsystem4x04</c> prefix.
 /// </para>
 /// <para>
 /// The five slots live at <c>g_subsystem4x04_table [0xB93A..0xB94D]</c>, stride 4:
@@ -50,7 +49,7 @@ public static class ShadowTable
     /// <summary>One slot's stride: 4 bytes.</summary>
     public const int SlotBytes = 4;
 
-    /// <summary>How many slots there are: 5 (closed in P59).</summary>
+    /// <summary>How many slots there are: 5.</summary>
     public const int SlotCount = ((LastSlot - FirstSlot) / SlotBytes) + 1;
 
     /// <summary><c>+0x00</c> — the SHADOW object's pool near offset (allocated once, never freed).</summary>
@@ -270,15 +269,15 @@ public static class ShadowTable
     /// <remarks>
     /// <b>A deliberate deviation, and the only one in this file.</b> The original measures from
     /// <c>s_view_anchor [0xD88E]</c> through <c>object_range_from_view_anchor @image@0x24448</c>
-    /// (<c>image@0x0B756</c> / <c>image@0x0B7D1</c>).  The port does not publish that anchor: the kernel
-    /// measured <c>PortedPlayerCombatEvents.RangeFromViewAnchor</c>'s saturated <c>0xFFFF</c> as the
-    /// value the recordings agree with, so writing a real anchor into <c>[0xD88E]</c> would move
-    /// a VERIFIED path (the AI shot's muzzle gate, <c>cmp ax,0x7d0 / jae</c> @<c>image@0x03960</c>).
+    /// (<c>image@0x0B756</c> / <c>image@0x0B7D1</c>).  The port does not publish that anchor:
+    /// <c>PortedPlayerCombatEvents.RangeFromViewAnchor</c> returns a saturated <c>0xFFFF</c>, the
+    /// value the recordings agree with, so writing a real anchor into <c>[0xD88E]</c> would change
+    /// a verified path (the AI shot's muzzle gate, <c>cmp ax,0x7d0 / jae</c> @<c>image@0x03960</c>).
     /// The anchor is therefore taken from the PLAYER's own object when <c>[0xD88E]</c> is still zero —
     /// which is where the original's anchor sits for the cockpit view and within a chase distance of it
-    /// for the external ones, and the test it feeds is a 13,000-unit cull.  <c>(open)</c>: publishing
-    /// the real anchor is the right answer once the muzzle gate is re-verified against a trace that
-    /// carries <c>[0xD88E]</c>.
+    /// for the external ones, and the test it feeds is a 13,000-unit cull.  Publishing
+    /// the real anchor needs the muzzle gate re-checked against a trace that carries
+    /// <c>[0xD88E]</c>.
     /// </remarks>
     public static CombatPosition RangeAnchor(EngagementLifecycleContext context)
     {

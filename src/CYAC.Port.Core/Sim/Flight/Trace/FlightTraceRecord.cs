@@ -73,7 +73,7 @@ public readonly struct FlightTraceRecord
 
     /// <summary>The trap this record was taken at, or null when the header does not name that id.</summary>
     /// <remarks>
-    /// An unknown id is skipped rather than fatal ("the tables are the enumeration").
+    /// An unknown id is skipped rather than fatal: the header's tables are the enumeration.
     /// </remarks>
     public FlightTraceTrap? Trap =>
         (IsProbe ? Header.Probes : Header.Stages).TryGetValue(Id, out FlightTraceTrap trap) ? trap : null;
@@ -92,7 +92,7 @@ public readonly struct FlightTraceRecord
         _buffer.AsSpan(Header.Field("master"), Header.MasterLength);
 
     /// <summary>
-    /// The head of the player world-object block master <c>+0x11A</c> points at (K0 finding F1: it is
+    /// The head of the player world-object block master <c>+0x11A</c> points at (it is
     /// <c>g_alt_object_farptr [0x00C0]</c>, the player's <c>WorldObject</c>, NOT an FMD copy).
     /// </summary>
     public ReadOnlySpan<byte> PlayerObject => _buffer.AsSpan(Header.Field("alt"), Header.AltLength);

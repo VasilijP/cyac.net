@@ -119,7 +119,7 @@ public sealed record GearArticulation(
     /// </summary>
     /// <remarks>
     /// The SENSE is settled by two facts read together: the reset writes 0 at aircraft load, and the
-    /// Test Flight's cold start is parked with the gear DOWN (H2 §D).  So 0 is extended and
+    /// Test Flight's cold start is parked with the gear DOWN.  So 0 is extended and
     /// <c>0x2D0</c> is retracted — <c>g_gear_deploy_angle_bam</c> is really a RETRACTION angle.
     /// That also makes <c>flight_gear_angle_step</c>'s sign right: it negates the step when the gear
     /// bit <c>[0xF0BC] &amp; 4</c> ("gear down commanded") is set, walking the angle back to 0.
@@ -148,10 +148,9 @@ public sealed record GearArticulation(
     /// </para>
     /// <para>
     /// What a rule holds is what the CODE says — which leaf, which Euler slot, whether the angle is
-    /// mirrored, and the threshold above which the leaf is skipped.  `cyac-transform` now publishes
+    /// mirrored, and the threshold above which the leaf is skipped.  <c>cyac-transform</c> publishes
     /// them as <c>lods[N].paintTree[].articulation</c>, so the pivot and the vertex run are READ FROM
-    /// THE DOCUMENT by <see cref="Resolve"/> and no original byte is left in this source. Full
-    /// derivation and per-row citations.
+    /// THE DOCUMENT by <see cref="Resolve"/> and no original byte is left in this source.
     /// </para>
     /// </remarks>
     public static IReadOnlyDictionary<string, GearRuleSet> Rules { get; } =

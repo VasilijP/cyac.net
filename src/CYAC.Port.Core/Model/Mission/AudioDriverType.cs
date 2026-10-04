@@ -6,16 +6,13 @@ namespace CYAC.Port.Core.Model.Mission;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The enum is byte-proven by the <c>.DRV</c> near-pointer table @<c>image@0x3F1CE</c>
-/// (KNOWN_GLOBALS[0xE482]</c>: index 3 → <c>tnddrive.drv</c>, index 4 → <c>cmsdrive.drv</c> —
-/// which corrected the earlier "3=CMS/4=Tandy" reading).  It keys
-/// <c>audio_sng_asset_load_if_needed</c>'s <c>.SNG</c> filename table;
+/// The enum follows the <c>.DRV</c> near-pointer table @<c>image@0x3F1CE</c> (index 3 →
+/// <c>tnddrive.drv</c>, index 4 → <c>cmsdrive.drv</c>).  It keys
+/// <c>audio_sng_asset_load_if_needed</c>'s <c>.SNG</c> filename table.
 /// </para>
 /// <para>
-/// <b>Dual-use slot</b> (P477): the same DGROUP byte is <c>g_joystick_mid_axis_hi</c>.  The scanner
-/// says it outright — "Port should split joystick-calib vs audio-driver-type" — so the port keeps the
-/// persisted byte here (it is what the file means) and will carry the joystick mid-axis separately
-/// when the input path is wired up.
+/// <b>Dual-use slot</b>: the same DGROUP byte is <c>g_joystick_mid_axis_hi</c>.  The port keeps the
+/// persisted byte here (it is what the file means) and treats the joystick mid-axis as a separate value.
 /// </para>
 /// </remarks>
 public enum AudioDriverType

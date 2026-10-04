@@ -6,14 +6,13 @@ namespace CYAC.Port.Core.Model.Mission;
 /// </summary>
 /// <remarks>
 /// <para>
-/// byte-verified speech DEVICE index:
-/// the autodetect probe arms write 1/6/2/7 through <c>C6 06 0E C3 imm8</c> @<c>image@0x2D699</c> /
+/// A speech DEVICE index: the autodetect probe arms write 1/6/2/7 through <c>C6 06 0E C3 imm8</c> @<c>image@0x2D699</c> /
 /// <c>0x2D6A7</c> / <c>0x2D6B5</c> / <c>0x2D6C3</c>, and the value is compared against 5 (Covox)
-/// @<c>image@0x2D6C8</c> and 6 (TandyTL) @<c>image@0x25429</c>.  Source:
+/// @<c>image@0x2D6C8</c> and 6 (TandyTL) @<c>image@0x25429</c>.
 /// </para>
 /// <para>
 /// Value 4 has no assignment in the image; value 3 names an unshipped Tandy-extended bank.  The
-/// enum lists exactly what the scanner documents and nothing else.
+/// enum lists exactly the known values and nothing else.
 /// </para>
 /// </remarks>
 public enum SpeechDevice

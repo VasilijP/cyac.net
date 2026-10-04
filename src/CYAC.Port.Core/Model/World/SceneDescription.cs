@@ -19,7 +19,7 @@ namespace CYAC.Port.Core.Model.World;
 /// <param name="PitchDegrees">Nose-up positive; 0 for the theater's scenery.</param>
 /// <param name="RollDegrees">Right-wing-down positive; 0 for the theater's scenery.</param>
 /// <remarks>
-/// The unit choice is deliberate: the SIM keeps positions as <c>world &lt;&lt; 8</c> (H2 §A2) and the
+/// The unit choice is deliberate: the SIM keeps positions as <c>world &lt;&lt; 8</c> and the
 /// renderer works in world units, which are the same units a mesh's vertices are in once multiplied
 /// by <see cref="MeshModel.WorldScale"/>.  Converting once, here, keeps the shift
 /// out of the geometry.
@@ -47,7 +47,7 @@ namespace CYAC.Port.Core.Model.World;
 /// Build one with the constructor, never <c>new SceneInstance</c>: a record struct's implicit
 /// parameterless constructor does not run the primary constructor, so the defaults above would not
 /// apply and the instance would be a fully transparent null-mesh (the same trap
-/// <see cref="SceneSnapshot"/>'s siblings carry a note about; it cost H3 a debugging round).
+/// <see cref="SceneSnapshot"/>'s siblings carry a note about).
 /// </remarks>
 /// <param name="EffectAgeFrameTime">
 /// The AGE of the deferred-effect record this instance belongs to, in frame-time units of its
@@ -117,7 +117,7 @@ public readonly record struct SceneInstance(
 /// <remarks>
 /// <para>
 /// The <c>.W</c> catalogs place scenery with position tag 1 (<c>ground</c>: x/z only, y = 0 — CYAC's
-/// terrain is a flat plane with named meshes on it, <c>project_terrain_resolved</c>) plus, on most
+/// terrain is a flat plane with named meshes on it) plus, on most
 /// instances, attr <c>0x80</c> <c>aux0_heading</c> in ⅛° (2,880 to the circle).  This type is the
 /// port's read of that layer; it is IMMUTABLE and shared, and the renderer only reads it.
 /// </para>
@@ -221,7 +221,7 @@ public sealed class WorldScene
 /// </summary>
 /// <remarks>
 /// The sim side WRITES this (through <see cref="BeginFrame"/> / <see cref="Add"/>) and the renderer
-/// only READS it, "a renderer must never write back into sim state".  The dynamic list is reused
+/// only READS it — a renderer never writes back into sim state.  The dynamic list is reused
 /// between frames so a steady-state frame allocates nothing.
 /// </remarks>
 public sealed class SceneSnapshot

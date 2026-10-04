@@ -8,11 +8,7 @@ namespace CYAC.Port.Core.Data;
 // account for every byte of the original, so its DTOs carry the layout fields that make a document
 // invertible (stored pitches, declared sizes, residue spans).  The port needs the CONTENT — the
 // colours, the pixels and their palette binding, the vertices — so these declare that, and
-// System.Text.Json ignores the rest.  The tests read the tool's real output through these, which is
-// what keeps the two halves honest.
-//
-// (Consolidating the two sides into one set of wire formats, as T5 did for the exe tables and T7 did
-// for scenarios and audio, is a cheap follow-up)
+// System.Text.Json ignores the rest.
 
 /// <summary>Read view of <c>palettes/&lt;name&gt;.json</c>.</summary>
 public sealed class PaletteDocumentDto
@@ -105,8 +101,7 @@ public sealed class ImageDocumentDto
     /// documents' <c>"colorKey"</c>; <c>data/images/exp.json</c> says 224).
     /// </summary>
     /// <remarks>
-    /// The field was already in the documents the transform writes (<c>RleTransform</c>); it was
-    /// simply not read back, so a consumer had to hardcode the number.  Additive and read-only.
+    /// Written by the transform (<c>RleTransform</c>); read-only here.
     /// </remarks>
     [JsonPropertyName("colorKey")]
     public int? ColorKey { get; init; }
@@ -117,7 +112,7 @@ public sealed class PntLodDocumentDto
 {
     /// <summary>
     /// The LOD's index, 0..2.  Index 0 is the FARTHEST / COARSEST:
-    /// <c>CYAC.Formats/Mesh/SceneryFootprint.cs</c> §2 "WHICH LOD — the COARSEST, not the densest …
+    /// <c>CYAC.Formats/Mesh/SceneryFootprint.cs</c>: "WHICH LOD — the COARSEST, not the densest …
     /// index 0 is the FARTHEST", and the shipped data says the same (<c>p51</c> LOD0 = 8 vertices /
     /// 3 records, LOD2 = 106 vertices / 76 records).
     /// </summary>

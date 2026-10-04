@@ -22,9 +22,8 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// A port RUNTIME never needs this seam to be oracle-fed: it builds its own arenas with
 /// <see cref="WorldGridBuilder"/> from its own object pool, exactly as the original does at scene
 /// start (<c>world_grid_init_pair @image@0x28404</c>).  The seam exists so that a VERIFICATION can
-/// be handed the original's arenas which it now does; and <c>WorldGridBuilderReproductionTests</c>
-/// shows the two agree: the ported build reproduces BOTH captured arenas BYTE-IDENTICALLY on all
-/// six windows, 12 of 12.
+/// be handed the original's arenas.  The two agree: the ported build reproduces BOTH captured
+/// arenas BYTE-IDENTICALLY on all six reference windows, 12 of 12.
 /// </para>
 /// </remarks>
 public interface IWorldGridIndex
@@ -52,7 +51,7 @@ public readonly record struct WorldGridIndex(WorldGridArena? Lo, WorldGridArena?
 /// The tripwire world-grid index: every access throws, naming the arm and the oracle that is missing.
 /// </summary>
 /// <remarks>
-/// The K5/C2/C3a convention — "the subsystem did not run" is a visible decision, never a silent
+/// The convention: "the subsystem did not run" is a visible decision, never a silent
 /// default.  A verification catches this and counts the call as unverifiable rather than passing.
 /// </remarks>
 public sealed class UnavailableWorldGridIndex : IWorldGridIndex
@@ -77,7 +76,7 @@ public sealed class UnavailableWorldGridIndex : IWorldGridIndex
 /// <summary>The 2-D proximity grid buffer <c>g_grid_2d_buffer_ptr [0x1156]</c>.</summary>
 /// <remarks>
 /// Built by <c>grid_2d_init_via_alloc_5000 @image@0x21A60</c> from the SAME un-dumped cell-head
-/// array as the world-grid quadtree, and read by <c>grid_2d_tallest_obstacle_score_at (ex-grid_2d_object_proximity_score_at)
+/// array as the world-grid quadtree, and read by <c>grid_2d_tallest_obstacle_score_at
 /// @image@0x21CEB</c> (<see cref="Grid2dProximityScore"/>).  A far heap segment, so it is a seam for
 /// exactly the same measured reason as <see cref="IWorldGridIndex"/>.
 /// </remarks>
@@ -98,8 +97,8 @@ public sealed class UnavailableGrid2dCellBuffer : IGrid2dCellBuffer
     public ushort Word(int byteOffset) => throw new WorldGridSeamException(
         "grid_2d_tallest_obstacle_score_at @image@0x21CEB read the 2-D grid buffer "
             + "g_grid_2d_buffer_ptr [0x1156], a far heap segment no trace window carries "
-            + ".  This arm fired 0 times in 27,177 traced P6 calls; "
-            + "the tripwire has now fired, so the buffer oracle must be wired up.");
+            + ".  This arm never fired in the reference recordings; "
+            + "it has fired now, so the buffer oracle must be wired up.");
 }
 
 /// <summary>A world-grid seam the kernel needed and did not have.</summary>
@@ -136,7 +135,7 @@ public sealed class WorldGridCounters
 
     /// <summary>
     /// Query calls that took the D1 "neither mask" fall-through (<c>jne 0x2872E</c>
-    /// <c>image@0x286FE</c>) — the arm the emulator lift declined.
+    /// <c>image@0x286FE</c>).
     /// </summary>
     public long DispatchNeither { get; set; }
 
@@ -155,7 +154,7 @@ public sealed class WorldGridCounters
     /// <summary>The engagement scan hit (frustum accept) and returned the object.</summary>
     public long EngagementScanHit { get; set; }
 
-    /// <summary>The <c>[bp+0xA]</c> gate was on, so <c>world_object_ground_plane_intersect (ex-world_object_range_project)</c> ran.</summary>
+    /// <summary>The <c>[bp+0xA]</c> gate was on, so <c>world_object_ground_plane_intersect</c> ran.</summary>
     public long GroundPlaneIntersect { get; set; }
 
     /// <summary>Range-project reported blocked (CF=1) and the query returned <c>0xFFFF</c>.</summary>

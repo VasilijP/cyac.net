@@ -15,12 +15,12 @@ namespace CYAC.Port.Core.Sim.Session;
 /// @image@0x146B8</c> clears <c>g_engagement_object_list_head [0xE90A]</c> (<c>image@0x147A1</c>),
 /// bump-allocates a 22-byte node DOWN from <c>[0xEA00]</c> per object it puts on screen
 /// (<c>sub word [0xEA00],0x16</c> @<c>image@0x16EDD</c>) and sets that object's flag bit 3 as the
-/// "was drawn this frame" mark (C10: <c>or byte es:[bx+2],8</c> @<c>image@0x14AE5</c>).
+/// "was drawn this frame" mark (<c>or byte es:[bx+2],8</c> @<c>image@0x14AE5</c>).
 /// <c>target_acquisition_state_machine_step</c> then walks the result.
 /// </para>
 /// <para>
-/// <b>The port cannot take it from its renderer</b>: "a renderer must never write back into sim
-/// state", and the port's renderer works in <c>double</c> at host resolution while the verified
+/// <b>The port cannot take it from its renderer</b>: a renderer never writes back into sim
+/// state, and the port's renderer works in <c>double</c> at host resolution while the verified
 /// lock-on is integer arithmetic on 320×200 screen coordinates.  So the SIM builds the list, in
 /// integers, and the renderer reads the pool independently.  The two agree because they use the same
 /// camera basis: <c>M = R_z·(R_y·R_x)</c> from
@@ -32,8 +32,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// The node's three projector inputs are then EXACTLY what the verified
 /// <see cref="ObjectScreenProjection"/> expects: <c>+0x06</c> camera X, <c>+0x08</c> camera Y and
 /// <c>+0x0A</c> the depth divisor, all in WORLD units, with the shift <c>[0xD8A2] + [0xD8A0] =
-/// 7</c>.  Seven is not a guess: H3 derived the emitted projector's horizontal field of view as
-/// 102.68°, and <c>160 / tan(51.34°) = 128.03 = 2^7</c>.
+/// 7</c>.  The emitted projector's horizontal field of view is 102.68°, and <c>160 / tan(51.34°) = 128.03 = 2^7</c>.
 /// </para>
 /// </remarks>
 public static class RenderListBuilder
@@ -41,7 +40,7 @@ public static class RenderListBuilder
     /// <summary><c>[0xEA00]</c> — the node bump cursor (<c>image@0x147B0</c>).</summary>
     public const int NodeCursor = 0xEA00;
 
-    /// <summary>The pool flag bit the render sets on every object it lists: bit 3 (C10).</summary>
+    /// <summary>The pool flag bit the render sets on every object it lists: bit 3.</summary>
     public const ushort DrawnThisFrame = 0x0008;
 
     /// <summary>The object flag bits the lock-on's qualifier demands: <c>0x0901</c>.</summary>
@@ -50,7 +49,7 @@ public static class RenderListBuilder
     /// <summary>How far, in world units, an object may be and still get a node.</summary>
     /// <remarks>
     /// A budget, not a rule: the block holds <see cref="RenderSlotNodes.NodeCapacity"/> nodes and
-    /// An earlier pass measured the machine's own maximum at 45, so the port lists the nearest objects rather
+    /// the original's own observed maximum is 45, so the port lists the nearest objects rather
     /// than overflowing.  Scenery beyond this is still DRAWN — the renderer reads the pool, not this
     /// list — it just cannot be locked onto.
     /// </remarks>
@@ -143,7 +142,7 @@ public static class RenderListBuilder
     /// They describe the ORIGINAL's 320×200 screen, not the host's, and deliberately so: the lock-on
     /// is integer arithmetic in that space and the port's renderer draws the box from its
     /// own float projection.  Mixing the two would make the kernel depend on a presentation setting,
-    /// which the V5 detail-level law forbids.
+    /// and no presentation setting may change the simulation.
     /// </remarks>
     public static void PublishCameraConstants(CombatRegisters registers)
     {

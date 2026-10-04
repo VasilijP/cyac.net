@@ -62,7 +62,7 @@ public sealed class MissionModule
 
     /// <summary>
     /// The briefing text export 0 copies out, recovered from its own <c>mov si</c>/<c>mov cx</c> +
-    /// <c>rep movsb</c> immediates (P4 §5.1 — works for 50 of the 51 shipped modules; FREE.S's slot 0
+    /// <c>rep movsb</c> immediates (this works for 50 of the 51 shipped modules; FREE.S's slot 0
     /// is a no-op).  <see langword="null"/> when the pattern is not there.
     /// </summary>
     public string? BriefingText => _document.Briefing?.Text;

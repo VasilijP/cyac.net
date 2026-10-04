@@ -96,7 +96,7 @@ public sealed record CyevImport(
 /// </para>
 /// <para>
 /// <b>What the import deliberately discards:</b> the <c>tick</c> field (an emulated instruction
-/// count — exactly the kind of stamp forbids in a replay), and the emulator-side scenario stamps
+/// count — exactly the kind of stamp a replay must never depend on), and the emulator-side scenario stamps
 /// (semantics / lodBoost / policy / soundArms), which describe an emulator configuration the port
 /// has no equivalent of.
 /// </para>
@@ -113,8 +113,8 @@ public static class CyevReader
     /// <summary>The newest version this reader knows.</summary>
     public const int MaxFormatVersion = 9;
 
-    /// <summary>The det era's original idle-watchdog threshold, in emulator instructions
-    /// (<c>DetPolicy.IdleInstrLegacy</c>).  Every pre-v9 recording ran at this value, which is why a
+    /// <summary>The det era's original idle-watchdog threshold, in emulator instructions.
+    /// Every pre-v9 recording ran at this value, which is why a
     /// missing stamp is not "unknown" but a known number.</summary>
     public const uint LegacyIdleInstr = 4_000_000;
 
@@ -180,7 +180,7 @@ public static class CyevReader
             throw new InvalidDataException(
                 $"CYEV version {version}: the port imports v{MinFormatVersion}..v{MaxFormatVersion}. "
                     + "Older versions carry no step index and a tick-indexed replay cannot be "
-                    + "re-simulated (contract §3.3); a newer one carries era fields this build does "
+                    + "re-simulated; a newer one carries era fields this build does "
                     + "not know, and guessing at an era is how a replay silently means something else.");
         }
 

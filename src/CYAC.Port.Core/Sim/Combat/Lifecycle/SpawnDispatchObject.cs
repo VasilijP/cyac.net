@@ -28,14 +28,13 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// (<c>image@0x06FAA</c>) — the insert routines read the flags, the world does not keep them.
 /// </para>
 /// <para>
-/// <b>Two different tier tests, and conflates them.</b> The flag-clear arm is <c>tier &lt; 2</c>
+/// <b>Two different tier tests.</b> The flag-clear arm is <c>tier &lt; 2</c>
 /// (<c>cmp al,2 / jge</c> @<c>image@0x06F6E</c>) but the random-priority narrowing is <c>tier ==
 /// 0</c> (<c>cmp cx,1 / sbb cx,cx / and cl,0xf4 / add cx,0xf</c> @<c>image@0x07019</c>, which yields
-/// mask 3 for tier 0 and mask 15 otherwise).  The scanner entry says "tier&lt;2 … narrows engagement
-/// priority rand 0..3 vs 0..15"; the bytes say the two gates differ.  Reported here, not changed.
+/// mask 3 for tier 0 and mask 15 otherwise) — the two gates differ.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes, read against.
+/// Source of truth: the original's bytes.
 /// </para>
 /// </remarks>
 public static class SpawnDispatchObject

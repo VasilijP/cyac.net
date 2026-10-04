@@ -90,8 +90,7 @@ public static class FlightEnvelopeQueries
     /// <remarks>
     /// The original spells it as an 11-instruction byte-shuffle plus three <c>sar dx,1 / rcr ax,1</c>
     /// pairs, in three identical copies (<c>image@0x2ABC6</c>, <c>image@0x2A90E</c>,
-    /// <c>image@0x2A9DE</c>); a 500,000-case bit simulation proved the closed form exact for all
-    /// 2^32 inputs.  <b>DX is the true high word</b> of the
+    /// <c>image@0x2A9DE</c>); the closed form is exact for all 2^32 inputs.  <b>DX is the true high word</b> of the
     /// shifted <c>i32</c>, not a sign extension of the low word — which is what the altitude
     /// dispatch at <c>image@0x2ABF4</c> branches on.
     /// </remarks>
@@ -141,7 +140,7 @@ public static class FlightEnvelopeQueries
     /// <para>
     /// The original also caches its <c>BX</c> argument into
     /// <c>g_active_aircraft_master_ptr [0xF1BC]</c> (<c>image@0x2A773</c>) — a standing convention of
-    /// this cluster and the only DGROUP write the flight-advisor tree makes inside K0's trace window;
+    /// this cluster and the only DGROUP write the flight-advisor tree makes inside the flight-trace window;
     /// it writes the value already there.  The port has no such global, so the write has no analogue.
     /// </para>
     /// </remarks>
@@ -199,8 +198,8 @@ public static class FlightEnvelopeQueries
     /// <param name="aircraft">The aircraft (read: <see cref="Aircraft.StatusFlags"/> only).</param>
     /// <param name="altitudeQ8Feet">
     /// The player world object's <c>pos_y</c> (<c>WorldObject +0x0A</c>, Q8 feet) — the original
-    /// reaches it through master <c>+0x11A</c> (K0 finding F1: that far pointer is the player object,
-    /// not an FMD copy).
+    /// reaches it through master <c>+0x11A</c> (that far pointer is the player object, not an FMD
+    /// copy).
     /// </param>
     /// <param name="curve">The curve to interpolate (the original is handed its far pointer).</param>
     /// <param name="path">Report-only: which of the three paths ran.</param>
@@ -253,7 +252,7 @@ public static class FlightEnvelopeQueries
     /// <c>mov ax,[di+1]</c> @<c>image@0x2ABA8</c>) and <c>+0x124</c> the status byte (the gear bit,
     /// on the underrun arm only).  It writes NOTHING.
     /// </param>
-    /// <param name="altitudeQ8Feet">The player world object's <c>pos_y</c>, Q8 feet (see K0 F1).</param>
+    /// <param name="altitudeQ8Feet">The player world object's <c>pos_y</c>, Q8 feet.</param>
     /// <remarks>
     /// <para>
     /// The five arms, in the order the original tries them:
@@ -275,7 +274,7 @@ public static class FlightEnvelopeQueries
     /// UNSIGNED: it returns the RAW LOW BYTE of <c>points[peak].x</c> as the status code — any value
     /// 0..255, not one of {0,1,2,3}.  Reproduced exactly;
     /// <see cref="EnvelopeEvaluation.LowSpeedQuirkFired"/> flags it so a consumer can tell a status from
-    /// a stray airspeed byte.  It fired 0 times in 57,906 evaluations across the two K0 reference
+    /// a stray airspeed byte.  It fired 0 times in 57,906 evaluations across the two reference
     /// traces.
     /// </para>
     /// </remarks>
@@ -338,7 +337,7 @@ public static class FlightEnvelopeQueries
     /// <summary>
     /// <c>fme_envelope_status_eval</c> over the player's world object — the same query, taking the
     /// altitude from <see cref="WorldObject.Y"/> the way the original takes it from
-    /// master <c>+0x11A</c> (K0 finding F1).
+    /// master <c>+0x11A</c>.
     /// </summary>
     /// <param name="aircraft">The aircraft.</param>
     /// <param name="playerObject">The player's scene object.</param>

@@ -9,7 +9,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A build constant with zero writers image-wide (3867), indexed by the phase byte: the engagement node
+/// A build constant with zero writers image-wide, indexed by the phase byte: the engagement node
 /// pass reads bits 0, 1 and 3 of it through the constant DGROUP surface
 /// (<see cref="EngagementNodePass.PhaseAttributeTable"/>), the mesh prepare callback bit 2
 /// (<see cref="EnemyGearState"/>, <c>image@0x2D9C0</c>) and the TARGET window bit 0 (<c>image@0x0A829</c>).  The
@@ -17,8 +17,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </para>
 /// <para>
 /// Like the trig tables and the debris angles, the table is process-wide: <see cref="DataTree.InstallGlobalTables"/>
-/// installs it, and a caller that has its own (tests, tools) hands it over explicitly. Consolidation C1,: the tree
-/// has carried the same table since the tables moved into the data tree.
+/// installs it, and a caller that has its own (tests, tools) hands it over explicitly.
 /// </para>
 /// </remarks>
 public sealed class EngagementPhaseAttributes
@@ -26,7 +25,7 @@ public sealed class EngagementPhaseAttributes
     /// <summary>How many phases the table covers: <c>u8[14]</c>.</summary>
     /// <remarks>
     /// Every static writer of the phase byte writes at most <c>0x0D</c>, and the state machine's default
-    /// arm normalises an out-of-range value to <c>0x0B</c> (3867).
+    /// arm normalises an out-of-range value to <c>0x0B</c>.
     /// </remarks>
     public const int Count = 14;
 

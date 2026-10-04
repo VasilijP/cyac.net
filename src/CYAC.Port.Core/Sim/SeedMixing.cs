@@ -8,7 +8,7 @@ namespace CYAC.Port.Core.Sim;
 /// implemented here from that specification).
 /// </summary>
 /// <remarks>
-/// Its job in the port is <b>seed derivation only</b> (D2-mech): every stream's seed is
+/// Its job in the port is <b>seed derivation only</b>: every stream's seed is
 /// <c>splitmix64(master ^ fnv1a64(stream_name))</c>, so adding a stream never re-seeds the others and
 /// a single stream can be re-seeded alone.  It is deliberately not one of the drawing generators.
 /// </remarks>

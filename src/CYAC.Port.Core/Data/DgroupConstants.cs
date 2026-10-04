@@ -40,7 +40,7 @@ public sealed class DgroupConstants
     public const int Size = 0x10000;
 
     /// <summary>
-    /// DGROUP's own origin inside the L1 image (SEGMENT_ORIGINS</c>) — used only by the dev-side
+    /// DGROUP's own origin inside the L1 image — used only by the dev-side
     /// oracle that diffs this surface against the shipped image.
     /// </summary>
     public const int DgroupImageBase = 0x3BD60;
@@ -106,6 +106,13 @@ public sealed class DgroupConstants
         }
 
         foreach ((int dgroup, byte[] bytes) in DgroupDocumentCodec.CockpitLayout(tree.CockpitLayout))
+        {
+            surface.Define(dgroup, bytes);
+        }
+
+        // The cockpit radio's phrase pointer tables; two overlap by design, and Define checks that
+        // the shared words agree.
+        foreach ((int dgroup, byte[] bytes) in DgroupDocumentCodec.CockpitRadio(tree.CockpitRadio))
         {
             surface.Define(dgroup, bytes);
         }
@@ -326,7 +333,7 @@ public static class DgroupDocumentCodec
             Word(record, 0x02, slot.MeshExtent);
             BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(0x08), slot.RawExtent);
             record[0x0C] = unchecked((byte)(sbyte)slot.ScaleShiftExponent);
-            record[0x0D] = (byte)slot.TargetPanelCameraDistanceSteps;   // named (ex-residue)
+            record[0x0D] = (byte)slot.TargetPanelCameraDistanceSteps;
             List<int> thresholds = slot.LodThresholds ?? [];
             for (int i = 0; i < 3 && i < thresholds.Count; i++)
             {
@@ -353,7 +360,7 @@ public static class DgroupDocumentCodec
             Word(record, 0x26, PortHex.ParseOrDefault(slot.GeometryPointer?.Segment));
             Word(record, 0x48, PortHex.ParseOrDefault(slot.SecondaryFaceDescriptor));
 
-            // Law L4's residue: the bytes inside the record the model does not name, keyed by image
+            // The residue: the bytes inside the record the model does not name, keyed by image
             // offset.  Applying them is what makes this reconstruction byte-exact.
             int slotImage = PortHex.Parse(slot.Image);
             foreach ((string key, string hex) in mesh.Unknown ?? [])
@@ -623,6 +630,27 @@ public static class DgroupDocumentCodec
         byte[] radius = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(radius, document.LandingZoneCaptureRadius);
         yield return (FlightConstantOffsets.CaptureRadius, radius);
+    }
+
+    /// <summary>The cockpit radio's phrase pointer tables, one word run per table.</summary>
+    /// <param name="document">The <c>exe/tables/cockpit_radio.json</c> document.</param>
+    public static IEnumerable<(int Dgroup, byte[] Bytes)> CockpitRadio(CockpitRadioTablesDto document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        foreach (RadioPointerTableDto table in document.Tables ?? [])
+        {
+            List<RadioPointerDto> pointers = table.Pointers
+                ?? throw new InvalidDataException($"{CockpitRadioTablesDto.DataPath}: table {table.Name} has no pointers");
+            byte[] bytes = new byte[pointers.Count * 2];
+            for (int i = 0; i < pointers.Count; i++)
+            {
+                Word(bytes, i * 2, PortHex.Parse(pointers[i].Dgroup
+                    ?? throw new InvalidDataException($"{CockpitRadioTablesDto.DataPath}: {table.Name}[{i}] has no dgroup")));
+            }
+
+            yield return (PortHex.Parse(table.Source?.Dgroup
+                ?? throw new InvalidDataException($"{CockpitRadioTablesDto.DataPath}: table {table.Name} has no source")), bytes);
+        }
     }
 
     /// <summary>

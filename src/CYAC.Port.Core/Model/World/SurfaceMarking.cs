@@ -46,7 +46,7 @@ public readonly record struct SurfaceColor(byte R, byte G, byte B)
 /// Coordinates are the picture's own space (the placement's <c>Size</c> scales it into model
 /// units); the FOOTPRINT is how many picture units one target pixel spans, which is what
 /// anti-aliasing (coverage = distance ÷ footprint) and band-limiting (noise fades as the footprint
-/// grows — the anti-shimmer law, <c>native-port-plan.md</c> §7.6) are stated in.
+/// grows) are stated in.
 /// </para>
 /// </remarks>
 public interface ISurfacePicture

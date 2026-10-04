@@ -6,13 +6,12 @@ namespace CYAC.Port.Core.Model.Mission;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Bit map from KNOWN_GLOBALS[0xF1CB]</c>: the four bits are toggled by Shift-1..Shift-4 and by
+/// The four bits are toggled by Shift-1..Shift-4 and by
 /// the Help menu's Map / Envelope / Target / Yeager Window items, and <c>cockpit_panel_draw_dispatch
-/// @0x0EA65</c> reads the word as the gate over the four cockpit sub-panels — the "PG CONFIRMED" note
-/// in the scanner entry. cfg-context misnomer.
+/// @0x0EA65</c> reads the word as the gate over the four cockpit sub-panels.
 /// </para>
 /// <para>
-/// The third of the three dual-use cfg slots the port must eventually split (the other two are
+/// One of three dual-use cfg slots (the other two are
 /// <see cref="AudioMuteFlags"/> <c>[0xE483]</c> and <see cref="GraphicsDetailLevel"/> <c>[0xF108]</c>):
 /// the persisted byte and the live overlay state are the same storage.
 /// </para>

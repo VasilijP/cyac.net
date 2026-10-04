@@ -25,7 +25,7 @@ namespace CYAC.Port.Core.Model.Flight;
 /// state in flight, the static half lives on <see cref="AircraftDefinition"/> and the runtime half here,
 /// both carrying the same original offset in their attributes: <c>+0xBC</c>
 /// (<see cref="AircraftDefinition.GrossWeightLb"/> ↔ <see cref="MassAccumulator"/>) and the pitch bounds
-/// <c>+0xDE..+0xE4</c>.  both are corrected here.
+/// <c>+0xDE..+0xE4</c>.
 /// </para>
 /// <para>
 /// <b>Unaligned aliases are computed, never stored.</b>  Several "fields" of the original are word
@@ -38,8 +38,8 @@ namespace CYAC.Port.Core.Model.Flight;
 /// <para>
 /// Not modelled: the far pointers at <c>+0x11A..+0x121</c>.  <c>+0x11E/+0x120</c> is the FME far pointer
 /// (the port holds <see cref="Definition"/> instead); <c>+0x11A/+0x11C</c> is NOT the FMD pointer but the
-/// PLAYER WORLD-OBJECT far pointer (<c>s_object_slot</c>, copied from <c>g_alt_object_farptr [0x00C0]</c>;
-/// K0, F1) — the port kernel addresses the player's <c>WorldObject</c> directly.
+/// PLAYER WORLD-OBJECT far pointer (<c>s_object_slot</c>, copied from <c>g_alt_object_farptr [0x00C0]</c>)
+/// — the port kernel addresses the player's <c>WorldObject</c> directly.
 /// </para>
 /// </remarks>
 [OriginalStruct("s_aircraft_master")]
@@ -97,8 +97,8 @@ public sealed class Aircraft
     /// <c>vel_forward_i32</c>'s bytes 1-2, i.e. <c>ForwardVelocity.Value &gt;&gt; 8</c>.
     /// </summary>
     /// <remarks>
-    /// Read on every FME check (<c>image@0x2A9CC</c>/<c>image@0x2ABA8</c>/<c>image@0x2A8FA</c>) and
-    /// confirmed three times (P29 → P706).  Distinct from <see cref="AirspeedA"/>/
+    /// Read on every FME check (<c>image@0x2A9CC</c>/<c>image@0x2ABA8</c>/<c>image@0x2A8FA</c>).
+    /// Distinct from <see cref="AirspeedA"/>/
     /// <see cref="AirspeedB"/>, which are the loader's i32 caps.
     /// </remarks>
     [OriginalField("+0x01", "current_airspeed_fps_u16")]
@@ -135,12 +135,10 @@ public sealed class Aircraft
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The claim is true only of <c>joystick_to_control_deflect</c>, which indeed never targets
-    /// <c>+0x40</c>.  The block IS driven through the same <c>s_ctrl_state_block</c> consumer chain by
+    /// <c>joystick_to_control_deflect</c> never targets <c>+0x40</c>, but the block IS driven through the same <c>s_ctrl_state_block</c> consumer chain by
     /// <c>aircraft_ctrl_axes_relax_per_frame @image@0x2A5A2</c>, whose third call is
     /// <c>ctrl_axis_alive_normalize(&amp;master+0x40)</c> @<c>image@0x2B5C0</c> — it reads the block's
     /// <see cref="ControlAxisState.DirStep"/> at <c>+0x4E</c> and steps <c>+0x40</c> toward zero.
-    /// report-only here.
     /// </para>
     /// <para>
     /// On the active arm the block is not integrated at all: the integrator STORES into it,
@@ -158,8 +156,8 @@ public sealed class Aircraft
     /// <remarks>
     /// Written at <c>image@0x2B543</c>/<c>image@0x2B546</c>.  It is the <c>+0x40</c> block's
     /// <see cref="ControlAxisState.Working"/> slot — the two are the same four bytes, and
-    /// <see cref="Load"/> used to seed this from the <c>.fmd</c> block's <c>+0x00</c> word pair rather
-    /// than its <c>+0x04</c> pair.
+    /// <see cref="Load"/> seeds it from the <c>.fmd</c> block's <c>+0x04</c> word pair, not its
+    /// <c>+0x00</c> pair.
     /// </remarks>
     [OriginalField("+0x44", "state_44_i16")]
     public int HeadingFromAoa
@@ -169,7 +167,7 @@ public sealed class Aircraft
     }
 
     // ---------------------------------------------------------------------------------------
-    // Position (§3: i32 per axis with per-axis wrap bounds; Z negated, left-handed)
+    // Position (i32 per axis with per-axis wrap bounds; Z negated, left-handed)
     // ---------------------------------------------------------------------------------------
 
     /// <summary><c>+0x60</c> — world X, i32 (<c>image@0x2A3C8</c>).</summary>
@@ -192,19 +190,18 @@ public sealed class Aircraft
     public int AttitudeHeading { get; set; }
 
     /// <summary>
-    /// <c>+0x64</c> — the ROLL attitude block's <b>working</b> i32 (ex-"the X position block's"): the second slot of the same
+    /// <c>+0x64</c> — the ROLL attitude block's <b>working</b> i32: the second slot of the same
     /// 16-byte integrator template the control axes use.
     /// </summary>
     /// <remarks>
     /// Its writer is <c>ctrl_axis_step_toward @image@0x2B7AC</c> called with <c>BX = &amp;master+0x60</c> — from the
     /// state-3 pull-up arm (<c>image@0x2B3C2</c>), which stores the pull-up bank target ×256 here and then steps
-    /// <see cref="AttitudeRoll"/> toward it.  An earlier pass measured it moving in the control-integration stage on all three K0
-    /// recordings.
+    /// <see cref="AttitudeRoll"/> toward it.
     /// </remarks>
     [OriginalField("+0x64")]
     public int AttitudeRollWorking { get; set; }
 
-    /// <summary><c>+0x68</c> — X toroidal-wrap upper bound, ×256-scaled (<c>world_wrap_axis @0x2B8DE</c>, P603).</summary>
+    /// <summary><c>+0x68</c> — X toroidal-wrap upper bound, ×256-scaled (<c>world_wrap_axis @0x2B8DE</c>).</summary>
     [OriginalField("+0x68", "attitude_roll_limit_upper_i16")]
     public short AttitudeRollLimitUpper { get; set; }
 
@@ -213,11 +210,11 @@ public sealed class Aircraft
     public short AttitudeRollLimitLower { get; set; }
 
     /// <summary>
-    /// <c>+0x74</c> — the PITCH attitude block's <b>working</b> i32 (ex-"the Y position block's"; the same template slot as
+    /// <c>+0x74</c> — the PITCH attitude block's <b>working</b> i32 (the same template slot as
     /// <see cref="AttitudeRollWorking"/>).
     /// </summary>
     /// <remarks>
-    /// P808 proposed <c>pos_y_working_i32</c> and it was never applied.  Two writers, both
+    /// Two writers, both
     /// <c>ctrl_axis_step_toward</c> with <c>BX = &amp;master+0x70</c>: the relax arm's "park Y at −80 at rate 10"
     /// (<c>image@0x2A5DA</c>) and the state-3 arm's "drive Y toward −90 at the pull-up rate" (<c>image@0x2B367</c>).
     /// </remarks>
@@ -242,14 +239,14 @@ public sealed class Aircraft
 
     /// <summary>
     /// <c>+0x61</c> — an unaligned <c>u16</c> alias of <see cref="AttitudeRoll"/>'s bytes 1-2, read at
-    /// <c>image@0x2B3A4</c> as the bank-angle contribution to the pitch computation (P36).
+    /// <c>image@0x2B3A4</c> as the bank-angle contribution to the pitch computation.
     /// </summary>
     [OriginalField("+0x61", "state_61_u16")]
     public ushort AttitudeRollMidWord => unchecked((ushort)(AttitudeRoll >> 8));
 
     /// <summary>
     /// <c>+0x62</c> — <see cref="AttitudeRoll"/>'s high word, checked for the ejection bank direction
-    /// (<c>image@0x2B375</c>/<c>image@0x2B383</c>, P36).
+    /// (<c>image@0x2B375</c>/<c>image@0x2B383</c>).
     /// </summary>
     [OriginalField("+0x62", "state_62_i16")]
     public short AttitudeRollHighWord => unchecked((short)(AttitudeRoll >> 16));
@@ -309,8 +306,8 @@ public sealed class Aircraft
     /// <see cref="AttitudePitchMidWord"/>).  Shipped: 25 in all six <c>.fmd</c>s.
     /// </summary>
     /// <remarks>
-    /// The bytes disagree: BOTH are read as separate signed BYTES through <c>CBW</c>, and they gate
-    /// different axes.  Report-only.
+    /// This byte and <c>+0x99</c> are separate signed BYTES, both read through <c>CBW</c>, and they
+    /// gate different axes.
     /// </remarks>
     [OriginalField("+0x98", "crash_threshold_d_u16")]
     public sbyte CrashPitchLimitDegrees { get; set; }
@@ -332,7 +329,7 @@ public sealed class Aircraft
     /// nose-up.  <c>damage_recovery_or_tilt @image@0x2C184</c> adds it to the world object's pitch
     /// while the aircraft is on the ground below <c>airspeed_threshold_for_control</c>, and blends
     /// it out linearly between ¾ of that threshold and the threshold itself — i.e. it is the tail
-    /// rising on the take-off roll, not damage. report-only.)
+    /// rising on the take-off roll, not damage.
     /// </remarks>
     [OriginalField("+0x9A", "tilt_damage_factor_u8")]
     public sbyte GroundTiltFactor { get; set; }
@@ -345,22 +342,21 @@ public sealed class Aircraft
     /// <c>+0x9C</c> — the thrust floor, i32; <c>0x6400</c> on the runway or <c>0x0500</c> in the air
     /// (<c>aircraft_pose_set</c>, <c>image@0x2A32F</c>).
     /// </summary>
-    [OriginalField("+0x9C", "throttle_current_lo_i32")]   // Renamed H16 (scanner), schema re-exported H21
+    [OriginalField("+0x9C", "throttle_current_lo_i32")]
     public int ThrustFloor { get; set; }
 
     /// <summary>
     /// <c>+0x9D</c> — an unaligned <c>u16</c> alias of <see cref="ThrustFloor"/>'s bytes 1-2; three
     /// readers, zero writers (<c>image@0x2AD19</c>, <c>image@0x2AC5F</c>, <c>image@0x2A63C</c>).
     /// </summary>
-    [OriginalField("+0x9D", "throttle_pct_u16")]   // Renamed H16 (scanner), schema re-exported H21
+    [OriginalField("+0x9D", "throttle_pct_u16")]
     public ushort ThrustScaled => unchecked((ushort)(ThrustFloor >> 8));
 
     /// <summary>
     /// <c>+0xA0</c> — the throttle target, i32; current thrust steps toward it and a flameout zeroes it
     /// (<c>aircraft_throttle_fuel_step @0x2A5EE</c>).
     /// </summary>
-    /// <remarks>The scanner name is <c>speed_cap_hi_i32</c> (P22); P33's throttle-target reading is the later, more specific one.</remarks>
-    [OriginalField("+0xA0", "throttle_target_lo_i32")]   // Renamed H16 (scanner), schema re-exported H21
+    [OriginalField("+0xA0", "throttle_target_lo_i32")]
     public int ThrottleTarget { get; set; }
 
     /// <summary><c>+0xA8</c> — thrust step-up rate, from the <c>.fmd</c>.</summary>
@@ -371,7 +367,7 @@ public sealed class Aircraft
     [OriginalField("+0xAA", "throttle_decel_rate_i16")]
     public short ThrottleDecelRate { get; set; }
 
-    /// <summary><c>+0xB6</c> — the afterburner yaw-drive scale; read only while <see cref="AircraftStatusFlags.Afterburner"/> is set (P44).</summary>
+    /// <summary><c>+0xB6</c> — the afterburner yaw-drive scale; read only while <see cref="AircraftStatusFlags.Afterburner"/> is set.</summary>
     [OriginalField("+0xB6", "afterburner_scale_i16")]
     public short AfterburnerScale { get; set; }
 
@@ -438,21 +434,19 @@ public sealed class Aircraft
     /// </summary>
     /// <remarks>
     /// <c>aircraft_per_frame_update @0x2A6CC</c>: <c>MOV AX,[BX+0xC1]; CDQ; ADD [BX+0xBC],AX; ADC
-    /// [BX+0xBE],DX</c>.  An earlier reading called this "engine power as heading authority" because the loader
-    /// seeds <c>+0xC0</c> with <c>FMD[+0xC8] &lt;&lt; 8</c> — but that field is the starting <b>fuel
-    /// load</b> and the fuel field is burned down every tick, so what the frame update actually adds
-    /// is the <i>current</i> fuel divided by 256, decaying over the sortie.  Reported in B4 §4; the
-    /// port computes it from live <see cref="Fuel"/>, which is what the bytes do.
-    /// The scanner has no field here — <c>+0xC1</c> was struck in P38 for having no writer.
+    /// [BX+0xBE],DX</c>.  The loader seeds <c>+0xC0</c> with <c>FMD[+0xC8] &lt;&lt; 8</c> — the starting
+    /// <b>fuel load</b> — and the fuel field is burned down every tick, so what the frame update adds
+    /// is the <i>current</i> fuel divided by 256, decaying over the sortie.  The port computes it from
+    /// live <see cref="Fuel"/>, which is what the bytes do; <c>+0xC1</c> has no writer of its own.
     /// </remarks>
     public short HeadingAuthority => unchecked((short)(Fuel >> 8));
 
-    /// <summary><c>+0xCA</c> — the fuel-tick dt accumulator; fires a tick at <c>0x500</c> (P33).</summary>
+    /// <summary><c>+0xCA</c> — the fuel-tick dt accumulator; fires a tick at <c>0x500</c>.</summary>
     [OriginalField("+0xCA", "fuel_tick_accum_i16")]
     public short FuelTickAccumulator { get; set; }
 
-    /// <summary><c>+0xCC</c> — the per-aircraft fuel consumption rate (P33).</summary>
-    [OriginalField("+0xCC", "fuel_rate_u8")]
+    /// <summary><c>+0xCC</c> — the per-aircraft fuel consumption rate.</summary>
+    [OriginalField("+0xCC", "fuel_burn_rate_u16")]
     public byte FuelRate { get; set; }
 
     // ---------------------------------------------------------------------------------------
@@ -461,17 +455,15 @@ public sealed class Aircraft
 
     /// <summary>
     /// <c>+0xBC</c> — the MASS accumulator, i32 (<c>mass_accum_lo_i16</c> plus <c>mass_accum_hi_i16</c> at
-    /// <c>+0xBE</c>; K2 §4.4 / K3 §4.6).
+    /// <c>+0xBE</c>).
     /// </summary>
     /// <remarks>
     /// <b>Dual-use:</b> the same word pair holds <see cref="AircraftDefinition.GrossWeightLb"/> at load time, and
     /// <see cref="Load"/> preserves that — the original starts integrating from the gross weight because the loader
     /// never clears it after reading it in the <see cref="AircraftDefinition.InitialHeadingAngularRate"/> formula
-    /// (<c>image@0x2A1C4</c>). CLOSED K2 §4.4 / K3 §4.6, names applied R1 the per-frame chain is a <i>mass</i> sum,
-    /// not a heading integral: <c>aircraft_per_frame_update</c> saves this pair, adds <see cref="HeadingAuthority"/>
+    /// (<c>image@0x2A1C4</c>).  The per-frame chain is a <i>mass</i> sum, not a heading integral: <c>aircraft_per_frame_update</c> saves this pair, adds <see cref="HeadingAuthority"/>
     /// (= fuel in pounds) into it, derives <see cref="MassDiv32"/> = <c>accum &gt;&gt; 5</c>, then restores the saved
-    /// value at the epilogue — so the derived word is <c>(weight + fuel) / 32</c>, and's "faster engine ⇒ higher
-    /// heading authority" is really "heavier aircraft ⇒ larger divisor".
+    /// value at the epilogue — so the derived word is <c>(weight + fuel) / 32</c>: a heavier aircraft gets a larger divisor.
     /// </remarks>
     [OriginalField("+0xBC", "mass_accum_lo_i16")]
     public int MassAccumulator { get; set; }
@@ -484,7 +476,7 @@ public sealed class Aircraft
     /// <c>+0xD0</c> — the performance limit.
     /// </summary>
     /// <remarks>
-    /// Struck: no runtime writer exists image-wide.  Kept as a read-only view of
+    /// No runtime writer exists image-wide.  Kept as a read-only view of
     /// <see cref="AircraftDefinition.PerformanceLimit"/> so the offset stays mapped without implying
     /// mutable state.
     /// </remarks>
@@ -492,7 +484,7 @@ public sealed class Aircraft
     public short PerformanceLimit => unchecked((short)Definition.PerformanceLimit);
 
     /// <summary>
-    /// <c>+0xD2</c> — the angular-rate scalar for the yaw component (P44); computed by the loader,
+    /// <c>+0xD2</c> — the angular-rate scalar for the yaw component; computed by the loader,
     /// see <see cref="AircraftDefinition.InitialHeadingAngularRate"/>.
     /// </summary>
     [OriginalField("+0xD2", "heading_angular_rate_i16")]
@@ -503,8 +495,8 @@ public sealed class Aircraft
     /// <c>image@0x2A6F5</c> and used as the divisor of every accumulated force.
     /// </summary>
     /// <remarks>
-    /// It IS the mass term: K3 §4.6 predicted it to the unit as <c>(FMD[+0xBC] + FMD[+0xC8]) / 32</c> on
-    /// the P-51 (273), MiG-15 (271) and F-4 (1,212).
+    /// It IS the mass term: <c>(FMD[+0xBC] + FMD[+0xC8]) / 32</c> at load gives 273 for the P-51, 271 for
+    /// the MiG-15 and 1,212 for the F-4.
     /// </remarks>
     [OriginalField("+0xD4", "mass_div32_i16")]
     public short MassDiv32 { get; set; }
@@ -593,7 +585,7 @@ public sealed class Aircraft
 
     /// <summary>
     /// <c>+0xEE</c> — elevator authority; degraded by <see cref="AircraftDamageFlags.Hull"/> hits
-    /// (<c>image@0x2A592</c>) and blended by <c>(0x100 − deflection)</c> in the ejection state (P36).
+    /// (<c>image@0x2A592</c>) and blended by <c>(0x100 − deflection)</c> in the ejection state.
     /// </summary>
     [OriginalField("+0xEE", "ctrl_elevator_i16")]
     public short ElevatorAuthority { get; set; }
@@ -602,7 +594,7 @@ public sealed class Aircraft
     [OriginalField("+0xF0", "roll_gain_i16")]
     public short RollAuthorityGain { get; set; }
 
-    /// <summary><c>+0xF2</c> — the primary heading-control input (P44).</summary>
+    /// <summary><c>+0xF2</c> — the primary heading-control input.</summary>
     [OriginalField("+0xF2", "ctrl_heading_input_i16")]
     public short HeadingInput { get; set; }
 
@@ -636,8 +628,8 @@ public sealed class Aircraft
     /// Read once image-wide: <c>mov di,[bx+0xfe]</c> @<c>image@0x2AD8F</c>, on the arm gated by
     /// bit 2 AND <c>[0xF1C4] == 0</c> (<c>image@0x2AD81</c>/<c>image@0x2AD88</c>) — the only one of
     /// phase D's three arms that is proximity-gated.  102 in both prop <c>.fmd</c>s and 153 in all
-    /// four jets.  It never fired on any of the 86,287 frames, because bit 2 was clear
-    /// on every one of them.
+    /// four jets.  It did not fire on any of the 86,287 frames of the reference recordings: bit 2
+    /// was clear on every one of them.
     /// </remarks>
     [OriginalField("+0xFE", "ctrl_surface_drag_c_i16")]
     public short LandingGearDragCoefficient { get; set; }
@@ -650,9 +642,8 @@ public sealed class Aircraft
     /// <c>mov si,[bx+0x102]; add si,0x100</c> (<c>image@0x2AE33</c>/<c>image@0x2AE37</c>) inside
     /// <c>vel_state10_component_accum</c>: the baseline authority is Q8 1.0 and the gear raises it by
     /// this many 1/256ths.  Sole reference image-wide.  76 in both prop <c>.fmd</c>s and 25 in all
-    /// four jets.  <b> names no field at this offset</b> — reported, not renamed; the
-    /// attribute carries no descriptor and the drift detector's <c>PendingScannerFields</c>
-    /// allow-list records why.
+    /// four jets.  No original field name is known for this offset, so the attribute carries no
+    /// descriptor.
     /// </remarks>
     [OriginalField("+0x102")]
     public short GearControlAuthorityBonusQ8 { get; set; }
@@ -662,7 +653,7 @@ public sealed class Aircraft
     // ---------------------------------------------------------------------------------------
 
     // ---------------------------------------------------------------------------------------
-    // The three-state machine's timers (P36; all read/written by
+    // The three-state machine's timers (all read/written by
     // aircraft_joystick_integrate_active @0x2B268)
     // ---------------------------------------------------------------------------------------
 
@@ -688,19 +679,19 @@ public sealed class Aircraft
     /// <remarks>
     /// Read and written SIGNED: state 2 subtracts <c>dt</c> and tests <c>jns</c>
     /// (<c>image@0x2B48F</c>/<c>image@0x2B493</c>), and the state-3 arm compares it against the
-    /// signed immediate <c>0x9C00</c> = −25600 (<c>jle</c> @<c>image@0x2B42A</c>).  The scanner types
-    /// it <c>state_f8_u16</c>; every observed use is signed.
+    /// signed immediate <c>0x9C00</c> = −25600 (<c>jle</c> @<c>image@0x2B42A</c>).  The field name
+    /// says unsigned (<c>state_f8_u16</c>); every use is signed.
     /// </remarks>
     [OriginalField("+0xF8", "state_f8_u16")]
     public short StateCountdown { get; set; }
 
-    /// <summary><c>+0x104</c> — the reset source for <see cref="HoldAltitudeTimer"/> on a crash (P39).</summary>
+    /// <summary><c>+0x104</c> — the reset source for <see cref="HoldAltitudeTimer"/> on a crash.</summary>
     [OriginalField("+0x104", "hold_altitude_timer_init_u16")]
     public ushort HoldAltitudeTimerInit { get; set; }
 
     /// <summary>
     /// <c>+0x106</c> — while positive, locks the camera Y to the airspeed sum; decremented by dt each
-    /// frame inside <c>aircraft_physics_apply_velocity</c> phase 11 (P37).
+    /// frame inside <c>aircraft_physics_apply_velocity</c> phase 11.
     /// </summary>
     [OriginalField("+0x106", "hold_altitude_timer_u16")]
     public ushort HoldAltitudeTimer { get; set; }
@@ -736,7 +727,7 @@ public sealed class Aircraft
     /// <c>+0x116</c> — the player object's class-record GROUND CLEARANCE, i32.
     /// </summary>
     /// <remarks>
-    /// REFUTED — the loader reads its far-ptr ARG (the player world object),
+    /// The loader reads its far-ptr ARG (the player world object),
     /// dereferences the object's class pointer and takes the CLASS record's <c>+0x2C</c>: <c>mov es,dx
     /// / mov bx,ax / mov bx,es:[bx] / mov ax,[bx+0x2C] / mov [si+0x116],ax</c>
     /// @<c>image@0x2A165..0x2A16F</c>, with <c>[si+0x118]:= 0</c> @<c>image@0x2A173</c>.  That word is
@@ -745,9 +736,7 @@ public sealed class Aircraft
     /// everywhere it is used: <c>flight_check_alive_or_active @image@0x2C22C</c> sets the
     /// ground-proximity flag iff <c>AirspeedB + AirspeedA &gt;= playerObject.Y</c>, and
     /// <c>aircraft_pose_set</c> ORs the gear bit on the same comparison
-    /// (<c>image@0x2A2C3..0x2A2E5</c>).  *(the scanner field is renamed
-    /// <c>class_ground_clearance_i32</c>, so the <c>[OriginalField]</c> citation below follows it —
-    /// <c>FlightSchemaLinkTests</c> asserts the two match.)*
+    /// (<c>image@0x2A2C3..0x2A2E5</c>).
     /// </remarks>
     [OriginalField("+0x116", "class_ground_clearance_i32")]
     public int AirspeedB { get; set; }
@@ -759,17 +748,17 @@ public sealed class Aircraft
     /// <remarks>
     /// <c>mov ax,[bx+0x114]; les si,[bx+0x11a]; cmp es:[si+0xc],ax; jle</c>
     /// (<c>image@0x2B295..0x2B2A1</c>): the compared word is the <b>high word of the player world
-    /// object's <c>pos_y</c></b>, so this is an altitude cut-off. A consequence of K0 finding F1:
+    /// object's <c>pos_y</c></b>, so this is an altitude cut-off:
     /// <c>+0x11A</c> is the player world object, not an FMD copy, so <c>es:[si+0xC]</c> is
     /// <c>pos_y</c>'s high word and not an airspeed; and the zeroed field is <c>+0xF2</c>
-    /// <see cref="HeadingInput"/>, not the roll axis.  Report-only.
+    /// <see cref="HeadingInput"/>, not the roll axis.
     /// </remarks>
-    [OriginalField("+0x114", "state_114_i16")]
+    [OriginalField("+0x114", "service_ceiling_hi_i16")]
     public short AltitudeCutoffForHeadingInput { get; set; }
 
     /// <summary>
     /// <c>+0x122</c> — the active/ejection state: 0 inactive, 1 flying, 2 stall countdown, 3 pull-up
-    /// ejection (P36's three-state machine; the loader writes 1 at <c>image@0x2A19A</c>).
+    /// ejection (the three-state machine; the loader writes 1 at <c>image@0x2A19A</c>).
     /// </summary>
     [OriginalField("+0x122", "active_flag_u8")]
     public byte ActiveState { get; set; }
@@ -794,8 +783,7 @@ public sealed class Aircraft
     /// <remarks>
     /// <c>aircraft_pose_set</c> ORs the bit in when <c>airspeed_a + airspeed_b &gt;=
     /// playerObject.pos_y</c> — the ground-proximity margin — @<c>image@0x2A2D3..0x2A2E5</c> and clears it above it
-    /// @<c>0x2A2F7</c>; the loader sets it @<c>0x2A190</c>; the 'g' key toggles it @<c>0x2A4E9</c>; it read CLEAR on
-    /// every airborne frame observed.
+    /// @<c>0x2A2F7</c>; the loader sets it @<c>0x2A190</c>; the 'g' key toggles it @<c>0x2A4E9</c>.
     /// </remarks>
     public bool IsGearDown => StatusFlags.HasFlag(AircraftStatusFlags.LandingGear);
 
@@ -803,7 +791,7 @@ public sealed class Aircraft
     [OriginalField("+0xA4", "hp_remaining_i16")]
     public short HitPoints { get; set; }
 
-    /// <summary><c>+0xA6</c> — the HP reference / speed-clamp upper bound, set by the damage path (P70).</summary>
+    /// <summary><c>+0xA6</c> — the HP reference / speed-clamp upper bound, set by the damage path.</summary>
     [OriginalField("+0xA6", "hp_reference_i16")]
     public short HitPointReference { get; set; }
 
@@ -872,7 +860,7 @@ public sealed class Aircraft
             GearDragCoefficient = definition.GearDragCoefficient,
             HoldAltitudeTimerInit = definition.HoldAltitudeTimerInit,
 
-            // --- loader overrides (§2's "five post-load overrides") ---
+            // --- the loader's five post-load overrides ---
             Fuel = definition.InitialFuelQ8,
             HeadingAngularRate = definition.InitialHeadingAngularRate,
             // +0x116 is NOT definition.InitialAirspeedB — see the AirspeedB remarks.  It is the
@@ -926,7 +914,7 @@ public sealed class Aircraft
 
     /// <summary>One little-endian <c>i16</c> of the bulk-copied <c>.fmd</c> image.</summary>
     /// <param name="model">The 298-byte flight model.</param>
-    /// <param name="offset">The master-struct offset, which is also the file offset (§2 bulk copy).</param>
+    /// <param name="offset">The master-struct offset, which is also the file offset (the bulk copy is 1:1).</param>
     private static short FlightModelWord(ReadOnlySpan<byte> model, int offset) =>
         unchecked((short)(model[offset] | (model[offset + 1] << 8)));
 

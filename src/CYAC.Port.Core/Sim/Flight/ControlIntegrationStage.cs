@@ -6,7 +6,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 
 /// <summary>Which of the two control-integration arms a frame took.</summary>
 /// <remarks>
-/// The driver chooses on <c>cmp byte [bx+0x122],0; jne</c> at <c>image@0x2A6F9</c>, and the K0 trace
+/// The driver chooses on <c>cmp byte [bx+0x122],0; jne</c> at <c>image@0x2A6F9</c>, and the flight trace
 /// reports the choice in its <c>flags</c> bit1/bit2.
 /// </remarks>
 public enum ControlIntegrationArm
@@ -113,7 +113,7 @@ public record struct ControlIntegrationResult
 /// depends on; they become <see cref="IKernelWorld"/> events.
 /// </para>
 /// <para>
-/// <b>What the stage writes outside the master.</b>  Measured by K0's census over three recordings:
+/// <b>What the stage writes outside the master.</b>  Measured over three reference recordings:
 /// <c>[0xF1BE]</c> (always), <c>[0xF1C4]</c> (always), <c>[0xF1B8]</c>/<c>[0xF1BA]</c> (the speed
 /// gates and the state-3 blend), plus <c>[0xBB40..0xBB4B]</c> — which belongs to the velocity
 /// seam, not to this stage.
@@ -218,8 +218,8 @@ public static class ControlIntegrationStage
     /// <summary>Runs the stage, choosing the arm the way the driver does.</summary>
     /// <param name="aircraft">The aircraft.</param>
     /// <param name="playerAltitudeQ8Feet">
-    /// The player world object's <c>pos_y</c> (K0 finding F1: master <c>+0x11A</c> is the player
-    /// object, not an FMD copy).
+    /// The player world object's <c>pos_y</c> (master <c>+0x11A</c> is the player object, not an
+    /// FMD copy).
     /// </param>
     /// <param name="inputs">The joystick mirrors, calibration and pull-up tuning.</param>
     /// <param name="dt"><c>g_scene_frame_dt_scaled [0xF11C]</c> for this step.</param>
@@ -361,7 +361,7 @@ public static class ControlIntegrationStage
         IKernelRandom random,
         ref ControlIntegrationResult result)
     {
-        // ── §A the prologue (image@0x2B268..0x2B28E) ─────────────────────────────────────────
+        // ── the prologue (image@0x2B268..0x2B28E) ────────────────────────────────────────────
         // The three control-surface words are SAVED on the frame and restored in the epilogue, so
         // everything this function does to them is transient — except on the low-speed-expired arm,
         // which overwrites two of the SAVED copies (image@0x2B5F6 / image@0x2B5FD).
@@ -372,11 +372,11 @@ public static class ControlIntegrationStage
         inputs.GroundProximityFlag = ControlAxisKernel.GroundProximityFlag(aircraft, altitude);   // image@0x2B28B
         result.GroundProximityFlag = inputs.GroundProximityFlag;
 
-        // image@0x2B28E — aoa_range_scanner @0x2B12A, K1's AoaProbes.
+        // image@0x2B28E — aoa_range_scanner @0x2B12A (AoaProbes).
         result.RangeScanRan =
             AoaProbes.ScanValidLoadFactorRange(aircraft, altitude, frameCounter, easyDifficulty);
 
-        // ── §B the altitude cut-off and the two speed gates (image@0x2B291..0x2B2D0) ─────────
+        // ── the altitude cut-off and the two speed gates (image@0x2B291..0x2B2D0) ────────────
         // `cmp es:[si+0xC],ax ; jle` — the compared word is the player object's pos_y HIGH word.
         short altitudeHighWord = unchecked((short)(altitude >> 16));
         if (altitudeHighWord > aircraft.AltitudeCutoffForHeadingInput)
@@ -386,7 +386,7 @@ public static class ControlIntegrationStage
 
         if (inputs.GroundProximityFlag != 0)
         {
-            // image@0x2B2B0 airspeed_threshold_for_control @0x2A76D — K1's query.  Its only side
+            // image@0x2B2B0 airspeed_threshold_for_control @0x2A76D.  Its only side
             // effect is caching BX into [0xF1BC], the value already there.
             short threshold = unchecked((short)FlightEnvelopeQueries.AirspeedThresholdForControl(
                 aircraft.Definition.Envelope));
@@ -432,7 +432,7 @@ public static class ControlIntegrationStage
     }
 
     /// <summary>
-    /// §C..§I / §P..§S — the state-2 gate, the envelope verdict and its four arms.
+    /// The state-2 gate, the envelope verdict and its four arms.
     /// </summary>
     /// <returns>The advisory class to dispatch, or −1.</returns>
     private static int RunEnvelopeDispatch(
@@ -444,7 +444,7 @@ public static class ControlIntegrationStage
         ref short savedElevator,
         ref short savedHeadingInput)
     {
-        // ── §C the state-2 gate (image@0x2B454) ──────────────────────────────────────────────
+        // ── the state-2 gate (image@0x2B454) ─────────────────────────────────────────────────
         if (aircraft.ActiveState == 2)
         {
             // image@0x2B45B — aoa_stall_probe @0x2B1FE.
@@ -452,7 +452,7 @@ public static class ControlIntegrationStage
             {
                 result.Stalled = true;
 
-                // ── §H the countdown arm (image@0x2B488) ─────────────────────────────────────
+                // ── the countdown arm (image@0x2B488) ────────────────────────────────────────
                 short countdown = unchecked((short)(aircraft.StateCountdown - dt));
                 aircraft.StateCountdown = countdown;
                 if (countdown >= 0)
@@ -469,15 +469,15 @@ public static class ControlIntegrationStage
             aircraft.ActiveState = 1;                            // image@0x2B466
         }
 
-        // ── the envelope call (image@0x2B46C) — K1's fme_envelope_status_eval ────────────────
+        // ── the envelope call (image@0x2B46C) — fme_envelope_status_eval ──────────────────────
         byte status = FlightEnvelopeQueries.EvaluateStatus(aircraft, altitude).Status;
         result.EnvelopeStatus = status;
 
-        // ── §E the four-way switch (image@0x2B46F..0x2B484) ──────────────────────────────────
+        // ── the four-way switch (image@0x2B46F..0x2B484) ─────────────────────────────────────
         switch (status)
         {
             case 1:
-                // §F/§G — image@0x2B4A4 aoa_stall_probe again.
+                // — image@0x2B4A4 aoa_stall_probe again.
                 if (!AoaProbes.StallProbe(aircraft, altitude))
                 {
                     return -1;                                   // straight to the shared tail
@@ -485,7 +485,7 @@ public static class ControlIntegrationStage
 
                 result.Stalled = true;
 
-                // §I the state-2 arm (image@0x2B590)
+                // the state-2 arm (image@0x2B590)
                 aircraft.ActiveState = 2;
                 aircraft.StateCountdown = aircraft.StallCountdownReload;
                 aircraft.LowSpeedElapsed = 0;                    // image@0x2B5A1
@@ -505,7 +505,7 @@ public static class ControlIntegrationStage
         }
     }
 
-    /// <summary>§P/§Q — status 2, overspeed at altitude (<c>image@0x2B5AA</c>).</summary>
+    /// <summary>Status 2, overspeed at altitude (<c>image@0x2B5AA</c>).</summary>
     private static int RunOverspeedArm(
         Aircraft aircraft, IKernelWorld world, ref ControlIntegrationResult result)
     {
@@ -520,7 +520,7 @@ public static class ControlIntegrationStage
         return OverspeedAdvisoryClass;
     }
 
-    /// <summary>§R/§S — status 3, below minimum speed (<c>image@0x2B5DA</c>).</summary>
+    /// <summary>Status 3, below minimum speed (<c>image@0x2B5DA</c>).</summary>
     private static int RunLowSpeedArm(
         Aircraft aircraft,
         int dt,
@@ -561,7 +561,7 @@ public static class ControlIntegrationStage
     }
 
     /// <summary>
-    /// §K..§O — the shared tail every arm joins at <c>image@0x2B4AE</c>: the two deflections, the
+    /// The shared tail every arm joins at <c>image@0x2B4AE</c>: the two deflections, the
     /// heading-from-AoA interpolation, the physics seam and the epilogue.
     /// </summary>
     private static void RunSharedTail(
@@ -620,7 +620,7 @@ public static class ControlIntegrationStage
         // ── the roll deflection: which block depends on the ground-proximity flag ────────────
         if (inputs.GroundProximityFlag != 0)
         {
-            // §L image@0x2B563 — the +0x50 block, with the X axis and BOTH calibration bounds
+            // image@0x2B563 — the +0x50 block, with the X axis and BOTH calibration bounds
             // NEGATED (three `neg ax`), then the +0x30 block decayed toward zero.
             result.RollDeflect = ControlAxisKernel.JoystickToControlDeflect(
                 aircraft,
@@ -635,7 +635,7 @@ public static class ControlIntegrationStage
         }
         else
         {
-            // §M image@0x2B634 — the +0x30 block, un-negated, then +0x50 zeroed outright.
+            // image@0x2B634 — the +0x30 block, un-negated, then +0x50 zeroed outright.
             result.RollDeflect = ControlAxisKernel.JoystickToControlDeflect(
                 aircraft,
                 MasterBlock.RollDead,
@@ -651,7 +651,7 @@ public static class ControlIntegrationStage
             aircraft.RollAliveAxis.Working = 0;                  // image@0x2B66A/0x2B66D
         }
 
-        // ── §N the physics seam (image@0x2B670..0x2B695) ─────────────────────────────────────
+        // ── the physics seam (image@0x2B670..0x2B695) ────────────────────────────────────────
         int savedPitchCurrent = 0;
         bool pitchParked = aircraft.ActiveState == 3;
         if (pitchParked)
@@ -661,10 +661,10 @@ public static class ControlIntegrationStage
         }
 
         // The two ambient values the subtree reads are taken AT the call: [0xF1C4] may have
-        // been rewritten by the prologue (image@0x2B28B) and by §K's force-to-1 above.
+        // been rewritten by the prologue (image@0x2B28B) and by the low-altitude force-to-1 above.
         result.VelocityTick = velocity.Tick(aircraft, dt, altitude, inputs.GroundProximityFlag);  // image@0x2B695
 
-        // ── §O the epilogue (image@0x2B698..0x2B743) ─────────────────────────────────────────
+        // ── the epilogue (image@0x2B698..0x2B743) ────────────────────────────────────────────
         // The restore is gated on the state as it stands AFTER the physics tick, not on the
         // `pitchParked` decision — the two can disagree if the tick moves +0x122.
         if (aircraft.ActiveState == 3)
@@ -715,7 +715,7 @@ public static class ControlIntegrationStage
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════════
-    // §D-state3 — the pull-up / ejection autopilot, image@0x2B2DA..0x2B44A (~380 B).
+    // State 3 — the pull-up / ejection autopilot, image@0x2B2DA..0x2B44A (~380 B).
     // Ported straight from the BYTES.
     // ═════════════════════════════════════════════════════════════════════════════════════════
     private static void RunPullUpArm(

@@ -13,7 +13,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// implementation is the WinRule-IR evaluator a mission-logic layer supplies.
 /// </para>
 /// <para>
-/// Sources: the original's bytes and /*.c</c>.
+/// Source of truth: the original's bytes.
 /// </para>
 /// </remarks>
 public static class MissionModuleDispatch
@@ -24,8 +24,8 @@ public static class MissionModuleDispatch
     /// hook runs once every FOUR counter units.
     /// </summary>
     /// <remarks>
-    /// That is NOT once every four det steps.  <c>[0xF0C8]</c> is a SCALED counter, and MEASURED
-    /// over C5's six 1,501-frame windows the hook fires 43 times — about one frame in 210.
+    /// That is NOT once every four det steps.  <c>[0xF0C8]</c> is a SCALED counter, and over the
+    /// six 1,501-frame reference windows the hook fires 43 times — about one frame in 210.
     /// </remarks>
     public const int PerFrameHookInterval = 4;
 
@@ -77,7 +77,7 @@ public static class MissionModuleDispatch
 
         MissionHookArgs args = new MissionHookArgs(
             AdvisoryFlagAddress: LifecycleOffsets.MissionHookAdvisoryFlag,      // image@0x08C25
-            ActorRecordTableB: LifecycleOffsets.SlotNearPtrTableEnd,            // image@0x08C29
+            NamedPlaceTable: LifecycleOffsets.SlotNearPtrTableEnd,              // image@0x08C29 — g_named_place_coord_table [0xEE74]
             SlotNearPtrTable: LifecycleOffsets.SlotNearPtrTable,                // image@0x08C2D
             PoolSegment: r.PoolSegment,                                         // image@0x08C31
             FrameCounter: r.MasterFrameCounter,                                 // image@0x08C35
@@ -101,7 +101,7 @@ public static class MissionModuleDispatch
 
     /// <summary>
     /// <c>combat_vtable_slot_fn2_dispatch @image@0x08C72</c> — the module's
-    /// <c>on_slot_destroyed(slotIndex)</c> hook.  Probe P19.
+    /// <c>on_slot_destroyed(slotIndex)</c> hook.
     /// </summary>
     /// <param name="context">The lifecycle context.</param>
     /// <param name="slotNearPtr">
@@ -191,8 +191,8 @@ public static class MissionModuleDispatch
     /// <remarks>
     /// A no-prologue FAR leaf: <c>test byte ptr [0xed59],0x40</c> chooses the ENEMY tally
     /// <c>[0xF106]</c> over the FRIENDLY one <c>[0xF102]</c> (<c>image@0x08738..0x08746</c>), then
-    /// it pushes <c>[0xED56]</c> and dispatches.  C3b already ports this leaf as part of the FSM's
-    /// leaf set; this overload exists so the LIFECYCLE side can run the real dispatch behind it
+    /// it pushes <c>[0xED56]</c> and dispatches.  The per-node FSM ports the same leaf in
+    /// <see cref="EngagementNodeLeaves"/>; this overload exists so the LIFECYCLE side can run the real dispatch behind it
     /// rather than a counting seam.
     /// </remarks>
     public static void KillTallyAndSlotDispatch(EngagementLifecycleContext context)

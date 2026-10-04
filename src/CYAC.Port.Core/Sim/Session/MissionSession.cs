@@ -10,7 +10,9 @@ using CYAC.Port.Core.Sim.Combat.Player;
 using CYAC.Port.Core.Sim.Combat.Lifecycle;
 using CYAC.Port.Core.Sim.Combat.Vm;
 using CYAC.Port.Core.Sim.Flight;
+using CYAC.Port.Core.Sim.Flight.Float;
 using CYAC.Port.Core.Sim.Mission;
+using CYAC.Port.Core.Sim.Recording;
 
 namespace CYAC.Port.Core.Sim.Session;
 
@@ -20,16 +22,16 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>CombatKernelJointRunTests</c> proved the binding against the machine: the combat driver's
+/// The binding against a recording of the original: the combat driver's
 /// CS2 → CS3 channel IS <c>FlightKernel.Step</c>, the pose it computes is written into the arena
-/// object <c>g_alt_object_farptr [0x00C0]</c> names, the K9 damage channel runs the other way, and
-/// <c>master[+0x122]</c> ≡ <c>[0xF0BA]</c> flows COMBAT → FLIGHT.  This type is that binding with the
-/// oracle removed: the same four exchanges, seeded from <see cref="CombatColdStart"/> and
+/// object <c>g_alt_object_farptr [0x00C0]</c> names, the damage channel runs the other way, and
+/// <c>master[+0x122]</c> ≡ <c>[0xF0BA]</c> flows COMBAT → FLIGHT.  This type is that binding without the
+/// recording: the same four exchanges, seeded from <see cref="CombatColdStart"/> and
 /// <see cref="Flight.ColdStart.FlightColdStart"/> instead of from a trace's first record.
 /// </para>
 /// <para>
-/// Nothing in the integer kernel changed to make this work — the whole host lives on the
-/// <see cref="ICombatFrameChannels"/> surface the combat kernel declares.
+/// The whole host lives on the <see cref="ICombatFrameChannels"/> surface the combat kernel
+/// declares; the integer kernel itself is unmodified.
 /// </para>
 /// </remarks>
 public sealed class MissionSession : ICombatFrameChannels
@@ -41,6 +43,7 @@ public sealed class MissionSession : ICombatFrameChannels
     private readonly IKernelRandom _flightRandom;
     private readonly List<CombatLadderKey> _keys = [];
     private readonly SessionWorldGridAcquisition _acquisition;
+    private readonly Gunnery.GunneryAcquisitionGate _gunneryGate;
     private readonly SessionPlayerCombatEvents _playerEvents;
     private readonly RenderSlotNodes _nodes;
     private int _seenCockpitTexts;
@@ -70,15 +73,15 @@ public sealed class MissionSession : ICombatFrameChannels
     /// keeps two kernels, so the flight side must hand the word over, and the direction is FLIGHT →
     /// COMBAT because the flight side is the sole writer: <c>aircraft_pose_set</c> installs
     /// <c>0x00006400</c> (<c>image@0x2A32F</c>) and <c>aircraft_throttle_fuel_step</c> steps it toward
-    /// the target every frame (<c>image@0x2A5F3..0x2A61A</c>).  F035 abs</c> finds six reads and zero
-    /// writes — the writer goes through the master pointer, which is why a displacement scan cannot see
-    /// it, and why the word reads as an engagement flag.
+    /// the target every frame (<c>image@0x2A5F3..0x2A61A</c>).  Direct-addressed accesses to <c>[0xF035]</c>
+    /// are six reads and no writes — the writer goes through the master pointer, which is why the
+    /// word looks like an engagement flag.
     /// </para>
     /// <para>
     /// Its combat-side readers are <c>PlayerSustainTick</c>&#8217;s ENGINE-meter arm
     /// (<c>image@0x0FD52</c>: climb while the engine is making power, otherwise decay) and the
     /// engine-out test (<c>image@0x0FF95</c>).  Without the publish both read a permanent zero, so a
-    /// damaged engine never failed.  Behaviour on an UNDAMAGED sortie is unchanged by construction:
+    /// damaged engine never fails.  Behaviour on an UNDAMAGED sortie is unchanged by construction:
     /// the climb rate <c>[0xF1DB]</c> is 0 unless damage has set it (<c>image@0x0F718</c> zeroes it
     /// at cold start; only <c>image@0x0FB0B</c>/<c>0x0FCF2</c> raise it), and the decay arm floors the
     /// meter at 0 — which is where it already sat.
@@ -98,7 +101,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <param name="flight">The flight kernel's state.</param>
     /// <param name="clock">The port's tick clock.</param>
     /// <param name="world">The flight kernel's world seam (landing zones, HUD, advisor).</param>
-    /// <param name="flightRandom">The flight kernel's own RNG seam (K2: it never draws).</param>
+    /// <param name="flightRandom">The flight kernel's own RNG seam (it never draws).</param>
     public MissionSession(
         CombatSessionState combat,
         FlightKernelState flight,
@@ -119,19 +122,28 @@ public sealed class MissionSession : ICombatFrameChannels
         _flightRandom = flightRandom;
         _acquisition = new SessionWorldGridAcquisition(
             combat.WorldGrid, combat.Registers, combat.Arena, combat.StaticData);
+
+        // The kernel's acquisition goes through a decorator that is a pure pass-through until a precise
+        // gunnery module is attached; the lock-on's fifth gate below keeps the raw query.
+        _gunneryGate = new Gunnery.GunneryAcquisitionGate(_acquisition, combat.Registers, combat.StaticData);
         Damage = new FlightDamageChannel(flight.Aircraft, this);
 
         // THE MISSION'S RULES.  The `.S` trailer module is what decides whether the sortie was a
-        // success, and the port now RUNS it: `WinRuleEvaluator` interprets the IR whose
-        // synthesiser re-emits the shipped module byte for byte.  Five of the 51 missions have no
+        // success, and the port runs it: `WinRuleEvaluator` interprets an IR that re-emits the
+        // shipped module byte for byte.  Five of the 51 missions have no
         // model (ALONE / BOLO / GAUNTLET / INSTR / MOOLAH) and get a stub that is installed,
         // counts and never wins.
         WinRuleEvaluator? evaluator = combat.Mission.WinRules is { } winRules
             ? new WinRuleEvaluator(winRules, combat.Registers, combat.Arena)
             : null;
         Module = evaluator;
-        IMissionModule? module = (IMissionModule?)evaluator
-                                 ?? (UnmodelledMissions.Contains(combat.Mission.AssetName)
+        Bespoke = evaluator is null
+            ? BespokeMissionModule.TryCreate(combat.Mission, combat.Registers, combat.Arena, combat.Prototypes)
+            : null;
+        ScoredModule = (IScoredMissionModule?)evaluator ?? Bespoke;
+        IMissionModule? module = (IMissionModule?)ScoredModule
+                                 ?? (combat.Mission.Module is not null
+                                     || UnmodelledMissions.Contains(combat.Mission.AssetName)
                                      ? new NullMissionModule(combat.Mission.AssetName)
                                      : null);
         UnmodelledModule = module as NullMissionModule;
@@ -142,7 +154,7 @@ public sealed class MissionSession : ICombatFrameChannels
             combat.StaticData,
             combat.Prototypes,
             this,
-            _acquisition,
+            _gunneryGate,
             combat.ScriptHeap,
             Damage,
             module: module,
@@ -166,7 +178,7 @@ public sealed class MissionSession : ICombatFrameChannels
         _playerEvents = (SessionPlayerCombatEvents)Context.Player.Events;
         _nodes = new RenderSlotNodes(combat.Registers);
 
-        // K8's channel is ONE byte with two homes — master[+0x122] and its DGROUP alias
+        // The flight-end channel is ONE byte with two homes — master[+0x122] and its DGROUP alias
         // g_text_string_mode [0xF0BA].  The port keeps a copy in each, so the combat side has to be
         // SEEDED from the flight side once; after that the flow is combat → flight, every frame.
         combat.Registers.SetByte(FlightEndChannel, flight.Aircraft.ActiveState);
@@ -185,9 +197,8 @@ public sealed class MissionSession : ICombatFrameChannels
         // THE MODULE IS INSTALLED.  `wld_or_s_asset_parser`'s trailer handler publishes the
         // module's far pointer at load (`mov [0xFB8],0` @image@0x0A322 / `mov [0xFBA],ax`
         // @image@0x0A328), and all three combat dispatch sites refuse to call anything while
-        // [0x0FBA] is 0 (image@0x08C08 / 0x08C79 / the fn2 site).  The port had never published it,
-        // so the mission hook was dead on every sortie; the segment word is the evaluator's own
-        // synthetic one, because the original's is whatever `far_heap_alloc` returned.
+        // [0x0FBA] is 0 (image@0x08C08 / 0x08C79 / the fn2 site), so without the publish the mission
+        // hook is dead on every sortie.  The segment word is the evaluator's own synthetic one, because the original's is whatever `far_heap_alloc` returned.
         if (module is not null)
         {
             combat.Registers.SetWord(
@@ -201,6 +212,18 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <see langword="null"/> when this mission is one of the five with no model.
     /// </summary>
     public WinRuleEvaluator? Module { get; }
+
+    /// <summary>
+    /// The hand-transcribed module of one of the five bespoke missions (ALONE / BOLO /
+    /// GAUNTLET / INSTR / MOOLAH), or <see langword="null"/>.
+    /// </summary>
+    public BespokeMissionModule? Bespoke { get; }
+
+    /// <summary>
+    /// The module the host scores the sortie with — <see cref="Module"/> or <see cref="Bespoke"/> —
+    /// or <see langword="null"/> when neither applies.
+    /// </summary>
+    public IScoredMissionModule? ScoredModule { get; }
 
     /// <summary>
     /// The stub that stands in for an UNMODELLED mission's rules (ALONE / BOLO / GAUNTLET / INSTR /
@@ -218,7 +241,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// does not need one — it raises the advisory each time and the DEBRIEF asks the module again at
     /// the end — but a host that wants to say "objective complete" in flight does.
     /// </remarks>
-    public bool MissionWon => Module?.HasWon ?? false;
+    public bool MissionWon => ScoredModule?.HasWon ?? false;
 
     /// <summary>The simulated second the objective was first met, or −1.</summary>
     public double MissionWonAtSeconds { get; private set; } = -1.0;
@@ -266,6 +289,47 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <summary>How many radio calls this sortie has heard.</summary>
     public int RadioMessagesPosted { get; private set; }
 
+    /// <summary>
+    /// The cockpit RADIO (<see cref="CockpitRadio"/>): the wingmen's calls, the script's lines, the player's damage
+    /// texts and the fire notices, in the original's single slot.  Attached by the host; when null those sources stay
+    /// census counts.
+    /// </summary>
+    public CockpitRadio? Radio
+    {
+        get => _combat.VmEffects.Radio;
+        set => _combat.VmEffects.Radio = value;
+    }
+
+    private int _drainedCockpitTexts;
+    private int _drainedCombatEvents;
+
+    /// <summary>
+    /// Combat era <c>det_v1.1</c>: the fuel words <c>[0xF058]</c>/<c>[0xF05A]</c>/<c>[0xF060]</c> are published from
+    /// the flight kernel every frame and the sustain tick's leak written back.  False is <c>det_v1</c> (the combat
+    /// side's copy stays 0), which a replay of an older log runs so its checkpoints still match.
+    /// </summary>
+    public bool FuelMirror { get; set; } = true;
+
+    /// <summary>
+    /// Combat era <c>det_v1.2</c>: the explosion deadline is live
+    /// (<see cref="SessionPlayerCombatEvents.DeadlineDoors"/>).  False is <c>det_v1.1</c> and older, which a replay of such
+    /// a log runs.
+    /// </summary>
+    public bool ExplosionDeadline
+    {
+        get => _playerEvents.DeadlineDoors;
+        set => _playerEvents.DeadlineDoors = value;
+    }
+
+    /// <summary>
+    /// The combat era this session runs: <see cref="CombatKernelEra.Current"/>; <c>det_v1.1</c> without the explosion
+    /// deadline; <c>det_v1</c> without the fuel mirror.
+    /// </summary>
+    public CombatKernelEra CombatEra =>
+        !FuelMirror ? CombatKernelEra.Current with { Era = CombatKernelEra.CombatEraV1 }
+        : !ExplosionDeadline ? CombatKernelEra.Current with { Era = CombatKernelEra.CombatEraV11 }
+        : CombatKernelEra.Current;
+
     /// <summary>The wired kernel context.</summary>
     public CombatKernelContext Context { get; }
 
@@ -282,9 +346,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <remarks>
     /// A replay harness needs the same <see cref="Flight.Trace.FlightSeedResult"/> a trace seed produces, and it
     /// must be THIS one: a host that built its own would be verifying a different cold start from
-    /// the one it flies.  (H5a addendum: the host's <c>--replay --cold-start</c> used to build a
-    /// Test-Flight cold start unconditionally, which seeded a historic mission's replay with a
-    /// PARKED aeroplane.)
+    /// the one it flies.
     /// </remarks>
     public Flight.Trace.FlightSeedResult? FlightSeed { get; init; }
 
@@ -313,7 +375,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <summary>The flight kernel's state.</summary>
     public FlightKernelState Flight => _flight;
 
-    /// <summary>The K9 damage channel bound to the flight kernel's own aircraft.</summary>
+    /// <summary>The damage channel bound to the flight kernel's own aircraft.</summary>
     public IAircraftDamageChannel Damage { get; }
 
     /// <summary>How many combat frames have run.</summary>
@@ -330,6 +392,13 @@ public sealed class MissionSession : ICombatFrameChannels
     /// (<c>flight_engine_per_frame_top</c> Path A → <c>flight_session_end @image@0x30328</c>).
     /// </remarks>
     public bool FlightStepSuppressed { get; set; }
+
+    /// <summary>
+    /// The player's flight-kernel driver: the Classic / Float engine switch.  Classic by default; a switch is requested with
+    /// <see cref="FlightKernelDriver.Request"/> and applied at the next step boundary.  Replaceable
+    /// (before the first step) so a test or lab can install a driver with lab options.
+    /// </summary>
+    public FlightKernelDriver FlightKernelDriver { get; set; } = new();
 
     /// <summary>
     /// What <see cref="DamageCheckStage.CheckCrash"/> did on the last flight step, so the fate
@@ -366,7 +435,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <summary>The terrain-proximity seam, answered as the flat plane the game actually has.</summary>
     public SessionTerrainProximity Terrain { get; } = new();
 
-    /// <summary>The session's world-grid query — H4's permissive seam, replaced by the real index.</summary>
+    /// <summary>The session's world-grid query, answered from the real index.</summary>
     public SessionWorldGridAcquisition Acquisition => _acquisition;
 
     /// <summary>How many world-grid queries the session answered.</summary>
@@ -395,11 +464,446 @@ public sealed class MissionSession : ICombatFrameChannels
     /// </remarks>
     public SessionPlayerCombatEvents PlayerEvents => _playerEvents;
 
+    /// <summary>
+    /// The session flight recorder's tap (<see cref="IMissionInputTap"/>), or null.  It is told
+    /// what the host handed the simulation and it only READS: attaching one changes no step.
+    /// </summary>
+    public IMissionInputTap? InputTap { get; set; }
+
+    /// <summary>
+    /// The precise gunnery module (<see cref="Gunnery.GunneryModule"/>), or null in
+    /// <see cref="Gunnery.GunneryMode.Classic"/>, where nothing of it exists and the original's law runs.
+    /// </summary>
+    public Gunnery.GunneryModule? PreciseGunnery { get; private set; }
+
+    /// <summary>The gunnery law in force.</summary>
+    public Gunnery.GunneryMode GunneryMode =>
+        PreciseGunnery is null ? Gunnery.GunneryMode.Classic : Gunnery.GunneryMode.Precise;
+
+    /// <summary>The acquisition decorator (armed while <see cref="PreciseGunnery"/> exists).</summary>
+    public Gunnery.GunneryAcquisitionGate GunneryGate => _gunneryGate;
+
+    /// <summary>The precise module's calibration knobs (kept while classic, applied when a module is attached).</summary>
+    public Gunnery.GunneryKnobs GunneryKnobs { get; private set; } = Gunnery.GunneryKnobs.Default;
+
+    /// <summary>The hit-region knobs (kept while classic, applied when a module is attached).</summary>
+    public Gunnery.GunneryRegionKnobs GunneryRegionKnobs { get; private set; } = Gunnery.GunneryRegionKnobs.Default;
+
+    /// <summary>
+    /// The hit-model law a precise module is built with (propellers excluded by default; a replay of an older log
+    /// sets <see cref="Gunnery.HitModelLaw.PropellersAsSurfaces"/>).  Set at open, before the module is installed;
+    /// it is a header value, not a live knob.
+    /// </summary>
+    public Gunnery.HitModelLaw GunneryHitModel { get; set; } = Gunnery.HitModelLaws.Current;
+
+    /// <summary>
+    /// The AI ammunition factor, ‰ (<see cref="Gunnery.GunneryModule.AiAmmoFactorPermille"/>; default 3000), kept
+    /// while classic and applied when a module is attached; null = no factor (a replay of an older log).
+    /// </summary>
+    public int? AiAmmoFactorPermille { get; private set; } = Gunnery.GunneryModule.DefaultAiAmmoFactorPermille;
+
+    /// <summary>
+    /// Sets the AI ammunition factor between steps.  A change after the recorder attached is recorded
+    /// (<see cref="ControlKind.AiAmmoFactor"/>); null (no factor) is set only by a replay's opener and never recorded.
+    /// </summary>
+    /// <param name="permille">The factor, ‰, or null.</param>
+    public void SetAiAmmoFactor(int? permille)
+    {
+        int? next = permille is int p ? Math.Max(0, p) : null;
+        if (next == AiAmmoFactorPermille)
+        {
+            return;
+        }
+
+        AiAmmoFactorPermille = next;
+        PreciseGunnery?.SetAiAmmoFactor(next);
+        if (next is int value)
+        {
+            InputTap?.OnControl(ControlKind.AiAmmoFactor, value);
+        }
+    }
+
+    /// <summary>
+    /// The <c>prop-toughness</c> knob, ‰ (<see cref="Gunnery.GunneryModule.PropToughnessPermille"/>): the factor on
+    /// bullet damage dealt TO the WW2 prop-era prototypes.  Starts NEUTRAL (1000); the host opens a live
+    /// sortie at <see cref="Gunnery.GunneryModule.DefaultPropToughnessPermille"/> (0.5).  Kept while classic and applied
+    /// when a module is attached.
+    /// </summary>
+    public int PropToughnessPermille { get; private set; } = Gunnery.GunneryModule.NeutralToughnessPermille;
+
+    /// <summary>
+    /// Sets the prop-era toughness between steps.  A change after the recorder attached is recorded
+    /// (<see cref="ControlKind.PropToughness"/>); the opening value is the session header's <c>propToughnessPermille</c>.
+    /// </summary>
+    /// <param name="permille">The factor, ‰ (clamped ≥ 0).</param>
+    public void SetPropToughness(int permille)
+    {
+        int next = Math.Max(0, permille);
+        if (next == PropToughnessPermille)
+        {
+            return;
+        }
+
+        PropToughnessPermille = next;
+        if (PreciseGunnery is { } module)
+        {
+            module.PropToughnessPermille = next;
+        }
+
+        InputTap?.OnControl(ControlKind.PropToughness, next);
+    }
+
+    /// <summary>
+    /// The AI-aim law (<see cref="Gunnery.AiAimLaw"/>; the header's <c>aiAim</c>): a Core session starts
+    /// <see cref="Gunnery.AiAimLaw.Unscaled"/> (older logs); the host opens a live sortie at
+    /// <see cref="Gunnery.AiAimLaws.Current"/> (<see cref="Gunnery.AiAimLaw.Lead"/>).
+    /// A header value set at open, not a live knob.
+    /// </summary>
+    public Gunnery.AiAimLaw AiAimLaw
+    {
+        get => _aiAimLaw;
+        set
+        {
+            _aiAimLaw = value;
+            if (PreciseGunnery is { } module)
+            {
+                module.AiAim = value;
+            }
+        }
+    }
+
+    private Gunnery.AiAimLaw _aiAimLaw = Gunnery.AiAimLaw.Unscaled;
+
+    /// <summary>The AI-aim law's exponent k, ‰ (the header's <c>aiAimScaleExponentPermille</c>; default 1000).</summary>
+    public int AiAimScaleExponentPermille
+    {
+        get => _aiAimExponent;
+        set
+        {
+            _aiAimExponent = value;
+            if (PreciseGunnery is { } module)
+            {
+                module.AiAimScaleExponentPermille = _aiAimExponent;
+            }
+        }
+    }
+
+    private int _aiAimExponent = Gunnery.AiAimLaws.DefaultExponentPermille;
+
+    /// <summary>
+    /// The <c>model-scale</c> knob, ‰ (<see cref="Model.World.ModelScale"/>; default 1000 = the shipped size):
+    /// every class in <see cref="ModelScaleClasses"/> is drawn and (in precise) hit at its mesh's scale × this factor
+    /// about its own origin.  Classic gunnery ignores it (the original's class box is the law there), so in classic it is
+    /// render-only.  Kept on the session (not the module) so the renderer and a module installed later read one value.
+    /// </summary>
+    public int ModelScalePermille { get; private set; } = Model.World.ModelScale.DefaultPermille;
+
+    /// <summary>The classes the model scale applies to (the engagement prototypes' class records); null = none.</summary>
+    public Model.World.ModelScaleClasses? ModelScaleClasses
+    {
+        get => _modelScaleClasses;
+        set
+        {
+            _modelScaleClasses = value;
+            if (PreciseGunnery is { } module)
+            {
+                module.ModelScaleClasses = value;
+            }
+        }
+    }
+
+    private Model.World.ModelScaleClasses? _modelScaleClasses;
+
+    /// <summary>The model scale as a factor (exactly 1.0 at the default).</summary>
+    public double ModelScaleFactor => Model.World.ModelScale.Factor(ModelScalePermille);
+
+    /// <summary>
+    /// Where a scaled model pivots: <see cref="Model.World.ModelScaleLaw.GroundFade"/> for every new session (own
+    /// origin + a world-space ground shift), <see cref="Model.World.ModelScaleLaw.BodyPivot"/> for the replay of a log that
+    /// names no law.  A header value set at open, not a live knob; the renderer reads it too.
+    /// </summary>
+    public Model.World.ModelScaleLaw ModelScaleLaw
+    {
+        get => _modelScaleLaw;
+        set
+        {
+            _modelScaleLaw = value;
+            if (PreciseGunnery is { } module)
+            {
+                module.ModelScaleLaw = value;
+            }
+        }
+    }
+
+    private Model.World.ModelScaleLaw _modelScaleLaw = Model.World.ModelScaleLaw.GroundFade;
+
+    /// <summary>
+    /// The world-space vertical shift (world units, positive = down) a scaled object's model takes at the
+    /// session's current state: <see cref="Model.World.ModelScale.WorldDown"/> of its class clearance and its pool Y — the
+    /// value the precise module poses the hit model and the muzzles with this step.  0 at the default, under the body-pivot
+    /// law, and for an unscaled class.
+    /// </summary>
+    /// <param name="classRecord">The object's class record.</param>
+    /// <param name="objectYQ8">Its pool Y, Q8.</param>
+    public double ModelGroundDown(ushort classRecord, long objectYQ8)
+    {
+        double factor = ModelScaleFactor;
+        if (factor == 1.0 || _modelScaleClasses is not { } classes || !classes.Contains(classRecord))
+        {
+            return 0.0;
+        }
+
+        return Model.World.ModelScale.WorldDown(
+            _modelScaleLaw, factor, Combat.StaticData.Word(classRecord + Model.World.ModelScale.GroundClearanceOffset), objectYQ8);
+    }
+
+    /// <summary>
+    /// Sets the model scale between steps (clamped to <see cref="Model.World.ModelScale.MinPermille"/> …
+    /// <see cref="Model.World.ModelScale.MaxPermille"/>).  A change after the recorder attached is recorded
+    /// (<see cref="ControlKind.ModelScale"/>); the opening value is the session header's <c>modelScalePermille</c>.
+    /// </summary>
+    /// <param name="permille">The factor, ‰.</param>
+    public void SetModelScale(int permille)
+    {
+        int next = Model.World.ModelScale.Clamp(permille);
+        if (next == ModelScalePermille)
+        {
+            return;
+        }
+
+        ModelScalePermille = next;
+        if (PreciseGunnery is { } module)
+        {
+            module.ModelScalePermille = next;
+        }
+
+        InputTap?.OnControl(ControlKind.ModelScale, next);
+    }
+
+    /// <summary>Sets the hit-region knobs between steps; each changed value is recorded.</summary>
+    /// <param name="knobs">The knobs.</param>
+    public void SetGunneryRegionKnobs(Gunnery.GunneryRegionKnobs knobs)
+    {
+        ArgumentNullException.ThrowIfNull(knobs);
+        Gunnery.GunneryRegionKnobs old = GunneryRegionKnobs;
+        GunneryRegionKnobs = knobs;
+        if (PreciseGunnery is { } module)
+        {
+            module.RegionKnobs = knobs;
+        }
+
+        for (int i = 0; i < Gunnery.GunneryRegionKnobs.ValueCount; i++)
+        {
+            if (old.Values[i] != knobs.Values[i])
+            {
+                InputTap?.OnControl(ControlKind.GunneryRegion, Gunnery.GunneryRegionKnobs.Encode(i, knobs.Values[i]));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The collision law precise gunnery flies (<see cref="Gunnery.CollisionLaw"/>): a Core session
+    /// starts at <see cref="Gunnery.CollisionLaw.Original"/> (the original's asymmetric proximity kill); the host sets
+    /// <see cref="Gunnery.CollisionLaw.Mesh"/> for a live sortie and the header's word for a replay (absent = original).
+    /// Set at open, before the module is installed.  Irrelevant in classic, which always flies the original's law.
+    /// </summary>
+    public Gunnery.CollisionLaw CollisionLaw
+    {
+        get => _collisionLaw;
+        set
+        {
+            _collisionLaw = value;
+            if (PreciseGunnery is { } module)
+            {
+                module.Collision = value;
+            }
+
+            RefreshProximityLaw();
+        }
+    }
+
+    private Gunnery.CollisionLaw _collisionLaw = Gunnery.CollisionLaw.Original;
+
+    /// <summary>The <c>collision-scenery</c> knob (mesh law only): aircraft die against solid scenery.  Default on.</summary>
+    public bool SceneryCollisions { get; private set; } = true;
+
+    /// <summary>
+    /// Sets the <c>collision-scenery</c> knob between steps; a change after the recorder attached is recorded
+    /// (<see cref="ControlKind.CollisionScenery"/>, value 1 on / 0 off); the opening value is the header's <c>collisionScenery</c>.
+    /// </summary>
+    /// <param name="enabled">On or off.</param>
+    public void SetSceneryCollisions(bool enabled)
+    {
+        if (enabled == SceneryCollisions)
+        {
+            return;
+        }
+
+        SceneryCollisions = enabled;
+        if (PreciseGunnery is { } module)
+        {
+            module.SceneryCollisions = enabled;
+        }
+
+        InputTap?.OnControl(ControlKind.CollisionScenery, enabled ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The <c>collision-ai-ai</c> knob (mesh law only): ON (the default) an AI ↔ AI collision kills both; OFF it
+    /// is counted and kills neither.  Player ↔ AI and AI ↔ scenery are unchanged.
+    /// </summary>
+    public bool AiAiCollisions { get; private set; } = true;
+
+    /// <summary>
+    /// Sets the <c>collision-ai-ai</c> knob between steps; a change after the recorder attached is recorded
+    /// (<see cref="ControlKind.CollisionAiAi"/>, value 1 on / 0 off); the opening value is the header's <c>collisionAiAi</c>.
+    /// </summary>
+    /// <param name="enabled">On or off.</param>
+    public void SetAiAiCollisions(bool enabled)
+    {
+        if (enabled == AiAiCollisions)
+        {
+            return;
+        }
+
+        AiAiCollisions = enabled;
+        if (PreciseGunnery is { } module)
+        {
+            module.AiAiCollisions = enabled;
+        }
+
+        InputTap?.OnControl(ControlKind.CollisionAiAi, enabled ? 1 : 0);
+    }
+
+    /// <summary>The theater's solid scenery as collision volumes (set by the host at open), or null.</summary>
+    public Gunnery.CollisionScenery? CollisionScenery
+    {
+        get => _collisionScenery;
+        set
+        {
+            _collisionScenery = value;
+            if (PreciseGunnery is { } module)
+            {
+                module.Scenery = value;
+            }
+        }
+    }
+
+    private Gunnery.CollisionScenery? _collisionScenery;
+
+    /// <summary>
+    /// The original's asymmetric proximity kill (<c>image@0x08758</c>) runs unless a precise module flies the
+    /// mesh law, which replaces it.
+    /// </summary>
+    private void RefreshProximityLaw() =>
+        Context.Node.ProximityKillSuppressed = PreciseGunnery is not null && _collisionLaw == Gunnery.CollisionLaw.Mesh;
+
+    /// <summary>
+    /// Builds a precise module bound to this session's kernel (its kill sink is <see cref="Gunnery.KernelGunnerySink"/>
+    /// over <see cref="Context"/>).  It is not installed; <see cref="SetPreciseGunnery"/> does that.
+    /// </summary>
+    /// <param name="world">The gun table, prototype names and hit meshes.</param>
+    /// <param name="playerAircraftKey">The player's aircraft key (the table alias).</param>
+    /// <param name="masterSeed">The session seed the module's <c>Gunnery</c> stream derives from.</param>
+    public Gunnery.GunneryModule CreatePreciseGunnery(Gunnery.GunneryWorld world, string? playerAircraftKey, ulong masterSeed) =>
+        new(world, playerAircraftKey, masterSeed, new Gunnery.KernelGunnerySink(Context));
+
+    /// <summary>
+    /// Installs (or, with null, removes) the precise module BETWEEN steps — the <c>gunnery</c> switch.  A change after
+    /// the recorder attached is recorded (<see cref="ControlKind.Gunnery"/>), so a replay flies the same law.
+    /// </summary>
+    /// <param name="module">The module, or null for classic.</param>
+    public void SetPreciseGunnery(Gunnery.GunneryModule? module)
+    {
+        if (ReferenceEquals(module, PreciseGunnery) || (module is null && PreciseGunnery is null))
+        {
+            return;
+        }
+
+        bool wasPrecise = PreciseGunnery is not null;
+        PreciseGunnery = module;
+        _gunneryGate.Armed = module is not null;
+        if (module is not null)
+        {
+            module.Knobs = GunneryKnobs;
+            module.RegionKnobs = GunneryRegionKnobs;
+            module.HitModel = GunneryHitModel;
+            module.SetAiAmmoFactor(AiAmmoFactorPermille);
+            module.PropToughnessPermille = PropToughnessPermille;
+            module.AiAim = AiAimLaw;
+            module.AiAimScaleExponentPermille = AiAimScaleExponentPermille;
+            module.ModelScalePermille = ModelScalePermille;
+            module.ModelScaleLaw = ModelScaleLaw;
+            module.ModelScaleClasses = ModelScaleClasses;
+            module.Collision = CollisionLaw;
+            module.SceneryCollisions = SceneryCollisions;
+            module.AiAiCollisions = AiAiCollisions;
+            module.Scenery = CollisionScenery;
+            module.Attach(this);
+        }
+
+        RefreshProximityLaw();
+
+        if (wasPrecise != (module is not null))
+        {
+            InputTap?.OnControl(ControlKind.Gunnery, module is null ? 0 : 1);
+        }
+    }
+
+    /// <summary>Sets the precise module's knobs between steps; each changed knob is recorded.</summary>
+    /// <param name="knobs">The quantized knobs.</param>
+    public void SetGunneryKnobs(Gunnery.GunneryKnobs knobs)
+    {
+        Gunnery.GunneryKnobs old = GunneryKnobs;
+        GunneryKnobs = knobs;
+        if (PreciseGunnery is { } module)
+        {
+            module.Knobs = knobs;
+        }
+
+        if (old.BulletRadiusMilliFeet != knobs.BulletRadiusMilliFeet)
+        {
+            InputTap?.OnControl(ControlKind.BulletRadius, knobs.BulletRadiusMilliFeet);
+        }
+
+        if (old.BulletPowerPermille != knobs.BulletPowerPermille)
+        {
+            InputTap?.OnControl(ControlKind.BulletPower, knobs.BulletPowerPermille);
+        }
+
+        if (old.ArmourKappaMilli != knobs.ArmourKappaMilli)
+        {
+            InputTap?.OnControl(ControlKind.ArmourKappa, knobs.ArmourKappaMilli);
+        }
+
+        // The AI difficulty tables, one event per changed level (level << 24 | value).
+        for (int level = 0; level < Gunnery.DifficultyTable.LevelCount; level++)
+        {
+            if (old.AiAimSigmaMilliMrad[level] != knobs.AiAimSigmaMilliMrad[level])
+            {
+                InputTap?.OnControl(ControlKind.AiAimSigma, Gunnery.DifficultyTable.Encode(level, knobs.AiAimSigmaMilliMrad[level]));
+            }
+
+            if (old.AiLeadFractionMilli[level] != knobs.AiLeadFractionMilli[level])
+            {
+                InputTap?.OnControl(ControlKind.AiLeadFraction, Gunnery.DifficultyTable.Encode(level, knobs.AiLeadFractionMilli[level]));
+            }
+        }
+    }
+
     /// <summary>Selects the next weapon slot (<c>weapon_slot_next @image@0x03419</c>).</summary>
-    public void SelectNextWeapon() => WeaponLoadout.SelectNext(_combat.Registers);
+    public void SelectNextWeapon()
+    {
+        InputTap?.OnControl(ControlKind.Weapon, +1);
+        WeaponLoadout.SelectNext(_combat.Registers);
+    }
 
     /// <summary>Selects the previous slot (<c>weapon_slot_prev @image@0x03406</c>).</summary>
-    public void SelectPreviousWeapon() => WeaponLoadout.SelectPrevious(_combat.Registers);
+    public void SelectPreviousWeapon()
+    {
+        InputTap?.OnControl(ControlKind.Weapon, -1);
+        WeaponLoadout.SelectPrevious(_combat.Registers);
+    }
 
     /// <summary>The selected weapon slot's rounds remaining.</summary>
     public int RoundsRemaining =>
@@ -421,15 +925,18 @@ public sealed class MissionSession : ICombatFrameChannels
     /// HIT are <c>g_gun_rounds_hit [0xED36]</c>, credited by <c>engagement_slot_fire_handler
     /// @image@0x0BDE1..0x0BE0B</c> and read as the numerator by <c>performance_rating_classifier</c> from
     /// <c>mission_stats_screen @image@0x25F2D</c>, <c>[0xF106]</c> is the kill tally,
-    /// <c>[0xF1D8]/[0xF1D9]</c> are the player's two hull meters and <c>[0xBD08]/[0xBD14]</c> are the
+    /// <c>[0xF1D8]/[0xF1D9]</c> are the hydraulic and oil pressure meters, <c>[0xF1CC]</c> against
+    /// <c>[0xF1DE]</c> is the plane's damage, and <c>[0xBD08]/[0xBD14]</c> are the
     /// hit-percentage accumulators <c>engagement_hit_pct_compute @image@0x031CB</c> divides.
     /// </remarks>
     public HitCensus Hits => new(
         RoundsFired,
-        _combat.Registers.Word(EngagementFireResolver.GunRoundsDgroupOffset),   // [0xED36] — F3 correction
+        _combat.Registers.Word(EngagementFireResolver.GunRoundsDgroupOffset),   // [0xED36]
         _combat.Registers.Word(0xF106),
-        _combat.Registers.Byte(0xF1D8),
-        _combat.Registers.Byte(0xF1D9),
+        unchecked((sbyte)_combat.Registers.Byte(0xF1D8)),                 // g_hydraulic_pressure_pct (i8)
+        unchecked((sbyte)_combat.Registers.Byte(0xF1D9)),                 // g_oil_pressure_pct (i8)
+        _combat.Registers.Word(PlayerCombatOffsets.PlayerDamageAccum),   // g_player_damage_accum [0xF1CC]
+        _combat.Registers.Word(0xF1DE),                                   // g_engagement_ceiling
         DamageApplications,
         _combat.Registers.Byte(0xBD08),
         _combat.Registers.Byte(0xBD14),
@@ -440,7 +947,7 @@ public sealed class MissionSession : ICombatFrameChannels
 
     /// <summary>Every live engagement object's remaining hit points, in list order.</summary>
     /// <remarks>
-    /// A list NODE <b>is</b> an <c>s_engagement_state</c> (C1: the 55-byte record has two homes, the
+    /// A list NODE <b>is</b> an <c>s_engagement_state</c> (the 55-byte record has two homes, the
     /// object's embedded block and the list node), and <c>+0x04</c> is its hit points
     /// (<see cref="Model.Combat.EngagementState.HitPoints"/>).
     /// </remarks>
@@ -466,7 +973,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// It is an INITIAL-STATE edit and nothing else: every step downstream — the armour subtraction,
     /// the half-hit-point damage-smoke threshold, <c>Killed</c>, <c>engagement_kill_finalize</c>,
     /// the death phase, the destruction slot, the ejection, the ground impact and the crater — is
-    /// the integer kernel's own, unmodified.  It exists because the crude headless test pilot
+    /// the integer kernel's own, unmodified.  It exists because a scripted test pilot
     /// cannot take an 80-hit-point Me-109 down in a reasonable sortie, and
     /// a kill has to be PHOTOGRAPHED, not asserted.
     /// </para>
@@ -495,12 +1002,23 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <returns>The kernel's running census.</returns>
     public CombatKernelCensus Step()
     {
+        // The recorder sees exactly what this step applies: the stick words, the trigger and the
+        // queued keys, whoever produced them.  Read-only.
+        InputTap?.OnStepTop(StickX, StickY, Trigger, _keys);
         int ammoBefore = RoundsRemaining;
         // Frame body step 0 (image@0x00B43): the scene clock, which makes dt AND the master frame
         // counter every deadline in the kernel is armed against.
         SceneFrameTimer.Advance(_combat.Registers, TickClock.StepTicks);
         _combat.Registers.SetByte(0x32ED, Trigger ? (byte)1 : (byte)0);
         CombatKernelCensus census = CombatKernel.StepFrame(Context);
+        PublishFuelDrain();
+        DrainPlayerTexts();
+
+        // The precise gunnery module steps here, at the fixed point right after the combat frame, so every
+        // path that steps the mission runs it and a recording replays it without recording it; it mirrors
+        // the real magazines into the ammunition words before the rounds-fired tally below reads them.
+        // Null in classic.
+        PreciseGunnery?.Step(this);
         int ammoAfter = RoundsRemaining;
         if (ammoAfter < ammoBefore)
         {
@@ -525,7 +1043,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// </remarks>
     private void DrainMissionModule()
     {
-        if (Module is not { } module)
+        if (ScoredModule is not { } module)
         {
             return;
         }
@@ -575,6 +1093,11 @@ public sealed class MissionSession : ICombatFrameChannels
     /// </remarks>
     public string? CycleNavWaypoint(int step)
     {
+        // The NAV key changes the combat state's nav selection between steps: recorded.
+        if (step != 0)
+        {
+            InputTap?.OnControl(ControlKind.Nav, step > 0 ? +1 : -1);
+        }
         string? label = step switch
         {
             > 0 => Nav.CycleNext(),
@@ -642,7 +1165,11 @@ public sealed class MissionSession : ICombatFrameChannels
         {
             FlightFrameInputs inputs = new FlightFrameInputs(
                 StickX, StickY, registers.Word(MasterFrameCounter), EasyDifficulty, dt);
-            LastCrashCheck = FlightKernel.Step(
+            // Through the session's engine switch.  In Classic (the default) the driver makes exactly
+            // this call with no observer; in Float it runs the integer kernel on the projection and
+            // overwrites the DUAL set with the float kernel's projection BEFORE the mirror below reads
+            // the pose — so the AI shoots at what is drawn.
+            LastCrashCheck = FlightKernelDriver.Step(
                 _flight,
                 inputs,
                 FlightKernel.ResolveDt(DtPolicy.TickClock, _flight, _clock, dt),
@@ -650,10 +1177,14 @@ public sealed class MissionSession : ICombatFrameChannels
                 _world,
                 VelocityDynamics.Instance).CrashCheck;
         }
+        else
+        {
+            FlightKernelDriver.NoteIdleBoundary();
+        }
 
         PublishPlayerPose();
 
-        // K8's channel, [0xF0BA] ≡ master[+0x122].  The JOINT RUN copies it COMBAT → FLIGHT
+        // The flight-end channel, [0xF0BA] ≡ master[+0x122].  The JOINT RUN copies it COMBAT → FLIGHT
         // because there the RECORDING is authoritative — the machine's scene really did write the
         // byte and the port must consume it.  A LIVE host is the other case: the only writer outside
         // the flight chain is `mov byte [0xF0BA],0` @image@0x2265A inside
@@ -661,8 +1192,8 @@ public sealed class MissionSession : ICombatFrameChannels
         // scene changes the FLIGHT kernel is the byte's sole writer — and what it writes there is
         // the CRASH VERDICT (`DamageCheckStage.CheckCrash` sets ActiveState = 0).
         //
-        // Copying combat → flight here would therefore ERASE the crash: measured, a mission sortie
-        // flown into the ground kept master[+0x122] = 1 for ever, because the stale DGROUP copy was
+        // Copying combat → flight here would therefore ERASE the crash: a sortie flown into the
+        // ground would keep master[+0x122] = 1 for ever, because the stale DGROUP copy would be
         // written back over the kernel's own verdict every frame.  The live binding is the mirror.
         registers.SetByte(FlightEndChannel, _flight.Aircraft.ActiveState);
 
@@ -671,6 +1202,77 @@ public sealed class MissionSession : ICombatFrameChannels
         // image@0x2A5F3..0x2A61A) and the combat side only reads it, so the publish belongs here,
         // beside the pose, and it publishes the CURRENT throttle, not the target.
         registers.SetWord(ThrottlePercentChannel, _flight.Aircraft.ThrustScaled);
+
+        // The FUEL, the third shared alias (combat era det_v1.1).  master[+0xC0] ≡ [0xF058]/[0xF05A]
+        // (0xEF98 + 0xC0) and master[+0xC8] ≡ [0xF060] g_fuel_capacity_lb: the flight side burns the word
+        // (aircraft_throttle_fuel_step @image@0x2A5EE) and the combat side reads it — the sustain tick's
+        // dry-tank message (image@0x0FCB6) and the fuel-tank-damage arm's leak-rate gain (2 × capacity,
+        // image@0x0F91B).  In the original the word starts at fuel_initial_lb << 8 (0x7F800 for the
+        // MiG-15) and falls; without the mirror the combat copy stays 0, "OUT OF FUEL" posts at 1.0 s and
+        // FUEL TANK DAMAGED leaks nothing.  The sustain tick's leak drain is written back after the frame
+        // (PublishFuelDrain), which makes the two copies behave as the original's single word.
+        if (!FuelMirror)
+        {
+            return;
+        }
+
+        int fuel = _flight.Aircraft.Fuel;
+        registers.SetWord(PlayerCombatOffsets.Fuel, unchecked((ushort)fuel));
+        registers.SetWord(PlayerCombatOffsets.Fuel + 2, unchecked((ushort)(fuel >> 16)));
+        registers.SetWord(PlayerCombatOffsets.FuelCapacity, _flight.Aircraft.Definition.InitialFuelUnits);
+    }
+
+    /// <summary>
+    /// The player's own cockpit texts this frame: the damage roulette's and the sustain tick's
+    /// <c>show_cockpit_text_string(0x453D:id)</c> ids (<see cref="CountingPlayerCombatEvents.CockpitText"/>) and
+    /// <c>combat_event_notify</c>'s codes (<see cref="CountingPlayerCombatEvents.CombatEvents"/>), handed to the radio.
+    /// </summary>
+    private void DrainPlayerTexts()
+    {
+        if (Radio is not { } radio)
+        {
+            return;
+        }
+
+        radio.Step = Frames + 1;
+        List<ushort> texts = _playerEvents.CockpitText;
+        for (; _drainedCockpitTexts < texts.Count; _drainedCockpitTexts++)
+        {
+            // Under det_v1 (no fuel mirror) the sustain tick reads a fuel word that is 0 for the whole sortie and
+            // posts "OUT OF FUEL" (0x1DF, image@0x0FCB6) one second in — the artefact the mirror repairs; not shown.
+            if (!FuelMirror && texts[_drainedCockpitTexts] == 0x1DF)
+            {
+                continue;
+            }
+
+            radio.PostHudMessage(texts[_drainedCockpitTexts]);
+        }
+
+        List<byte> events = _playerEvents.CombatEvents;
+        for (; _drainedCombatEvents < events.Count; _drainedCombatEvents++)
+        {
+            radio.CombatEvent(events[_drainedCombatEvents]);
+        }
+    }
+
+    /// <summary>
+    /// The sustain tick's fuel LEAK (<c>image@0x0FC9F..0x0FCB3</c>) drained the mirrored word; hand the
+    /// drain to the flight side, which owns the fuel, so the gauge, the flameout and the next burn see it.
+    /// </summary>
+    private void PublishFuelDrain()
+    {
+        if (!FuelMirror)
+        {
+            return;
+        }
+
+        CombatRegisters registers = _combat.Registers;
+        int mirrored = unchecked(
+            (int)(registers.Word(PlayerCombatOffsets.Fuel) | ((uint)registers.Word(PlayerCombatOffsets.Fuel + 2) << 16)));
+        if (mirrored != _flight.Aircraft.Fuel)
+        {
+            _flight.Aircraft.Fuel = mirrored;
+        }
     }
 
     /// <inheritdoc/>
@@ -687,7 +1289,7 @@ public sealed class MissionSession : ICombatFrameChannels
         ArgumentNullException.ThrowIfNull(context);
 
         // image@0x01229 — the ladder arm that OPENS the lock-on's LIST mode: `mov byte [0xBB],1 /
-        // mov byte [0xBA],1` on cooked key 0x27 (C10's key-ladder correction; It is not the combat
+        // mov byte [0xBA],1` on cooked key 0x27.  It is not the combat
         // kernel's own arm — the port models it here because it is two stores and it is the ONLY
         // way a player ever acquires a target.
         if (key.CookedKey is TargetCycleKey or CombatKeyLadder.LockOnListModeKey)
@@ -789,7 +1391,7 @@ public sealed class MissionSession : ICombatFrameChannels
         _combat.Arena.SetWord((ushort)(playerRef + 0x16), _flight.Player.Roll.Units);
     }
 
-    /// <summary>K9's damage channel bound to the flight kernel's own aircraft.</summary>
+    /// <summary>The damage channel bound to the flight kernel's own aircraft.</summary>
     private sealed class FlightDamageChannel(Model.Flight.Aircraft aircraft, MissionSession session)
         : IAircraftDamageChannel
     {
@@ -818,8 +1420,7 @@ public sealed class MissionSession : ICombatFrameChannels
 /// <c>grid_2d_tallest_obstacle_score_at @image@0x21CEB</c> scores the tallest obstacle around a
 /// ground-plane point, and <c>engagement_shot_angle_select_by_range @image@0x04D29</c> compares it
 /// UNSIGNED against the clipped range: a bigger score means "there is a hill between me and the
-/// shot".  CYAC's terrain is a flat plane with named meshes standing on it
-/// (<c>project_terrain_resolved</c>, runtime-proven), so 0 — "flat ground here" — is the truthful
+/// shot".  CYAC's terrain is a flat plane with named meshes standing on it, so 0 — "flat ground here" — is the truthful
 /// answer for everything except the handful of <c>mountain</c> / <c>mount2</c> instances, and it is
 /// the answer the six reference recordings never needed at all (the arm fired 0 times in 27,177
 /// calls).  Closing it properly needs the 2-D cell buckets <c>grid_2d_cell_best_object_insert
@@ -861,7 +1462,7 @@ public sealed class EffectTickCensus
 }
 
 /// <summary>
-/// The world-grid seam, answered PERMISSIVELY — the H4 stopgap for the spatial index the port does
+/// The world-grid seam, answered PERMISSIVELY — a stopgap for the spatial index the port does
 /// not build yet.
 /// </summary>
 /// <remarks>
@@ -872,7 +1473,7 @@ public sealed class EffectTickCensus
 /// <c>or ax,ax / je</c> (<c>image@0x08365</c>) and the lock-on's fifth frustum gate qualifies a
 /// candidate only when the answer is 0 (<c>image@0x031B4</c>).  Answering 0 therefore means
 /// "line of sight is clear", which is what a scene with no terrain occlusion actually is — the port
-/// draws a flat plane with named meshes on it (<c>project_terrain_resolved</c>).
+/// draws a flat plane with named meshes on it.
 /// </para>
 /// <para>
 /// What it COSTS, precisely: a projectile's target RE-acquisition
@@ -912,12 +1513,12 @@ public sealed class SessionTargetAcquisition : ITargetAcquisition, ILockOnGridQu
 /// <param name="prototypes">The engagement class prototypes.</param>
 /// <param name="gridQuery">The world-grid seam the fifth frustum gate consults.</param>
 /// <param name="countermeasures">
-/// H16 seam 2 — the five countermeasure slots (<c>g_countermeasure_table_BASE [0xB82E]</c>
+/// The five countermeasure slots (<c>g_countermeasure_table_BASE [0xB82E]</c>
 /// descending to <c>[0xB7BE]</c>).  Null leaves <see cref="SpawnCountermeasureCloud"/> on the base
 /// class's counting body, which is what every non-session harness wants.
 /// </param>
 /// <param name="clock">
-/// H16 seam 2 — the register file the three cloud stamps are taken from (<c>g_frame_time_accum
+/// The register file the three cloud stamps are taken from (<c>g_frame_time_accum
 /// [0xF0D2:0xF0D4]</c>, <c>image@0x0AC85</c>).
 /// </param>
 public sealed class SessionPlayerCombatEvents(
@@ -941,20 +1542,77 @@ public sealed class SessionPlayerCombatEvents(
     /// <summary>How many frames the lock-on ran a candidate walk on.</summary>
     public int LockOnWalks { get; private set; }
 
+    /// <summary>
+    /// Combat era <c>det_v1.2</c>: the two DEADLINE DOORS run their bodies instead of only being counted: <see cref="ScheduleWeaponTimer"/> (<c>schedule_weapon_timer @image@0x1003C</c>) and
+    /// <see cref="ArmDestroyedFlagDeadline"/> (<c>destroyed_flag_set_and_frame_deadline_arm @image@0x1004A</c>).  Without
+    /// them the explosion timer that the fuel-fire arm 0 (<c>image@0x0F8AA</c>), the explosion arm 23
+    /// (<c>image@0x0FBC2</c>) and the sustain tick's engine-fire arm (<c>image@0x0FDB7</c>) schedule is never written,
+    /// and a burning or exploding aeroplane flies on for ever.  False runs the older era
+    /// (<see cref="MissionSession.ExplosionDeadline"/>), so replays of older logs still match.
+    /// </summary>
+    public bool DeadlineDoors { get; set; } = true;
+
+    /// <summary>How many explosion-timer requests the doors applied (instrumentation only).</summary>
+    public int ExplosionTimersApplied { get; private set; }
+
+    /// <summary>
+    /// <c>schedule_weapon_timer @image@0x1003C</c> — a NEAR helper, <c>AX</c> = frames:
+    /// <code>
+    /// 1003C  add ax,[0xf0c8]        ; + the master frame counter
+    /// 10040  cmp ax,[0xbd0c] / jae  ; only ever brings the deadline FORWARD
+    /// 10046  mov [0xbd0c],ax
+    /// 10049  ret
+    /// </code>
+    /// <c>[0xBD0C]</c> is written nowhere else but the cold start's <c>0x1FFC</c> (<c>image@0x0F710</c>), and the sustain
+    /// tick fires it at <c>image@0x0FE14..0x0FE28</c> (<c>destroyed_flag_set_and_frame_deadline_arm</c> then
+    /// <c>scene_setup_or_camera_reset(0)</c>) — it is the EXPLOSION deadline, and nothing ever cancels it (an
+    /// extinguished fire, <c>image@0x0FE7E..0x0FEB0</c>, resets only the severity ratchet).
+    /// </summary>
+    /// <param name="frames">The original's <c>AX</c>.</param>
+    public override void ScheduleWeaponTimer(short frames)
+    {
+        base.ScheduleWeaponTimer(frames);
+        if (!DeadlineDoors || _clock is null)
+        {
+            return;
+        }
+
+        ushort deadline = unchecked((ushort)(frames + _clock.Word(PlayerCombatOffsets.MasterFrameCounter)));   // image@0x1003C
+        if (deadline < _clock.Word(PlayerCombatOffsets.AbortDeadlineFrame))                                     // image@0x10040 (unsigned)
+        {
+            _clock.SetWord(PlayerCombatOffsets.AbortDeadlineFrame, deadline);                                    // image@0x10046
+            ExplosionTimersApplied++;
+        }
+    }
+
+    /// <summary>
+    /// <c>destroyed_flag_set_and_frame_deadline_arm @image@0x1004A</c> — the ported body
+    /// (<see cref="PlayerEject.ArmDestroyedFlagDeadline"/>): gated on <c>[0xC32F] == 0</c>, then
+    /// <c>[0xEE58] := 1</c> and <c>[0xC390] := frame + 4</c> — the flag <see cref="PlayerFate"/> reads as SHOT DOWN.
+    /// </summary>
+    public override void ArmDestroyedFlagDeadline()
+    {
+        base.ArmDestroyedFlagDeadline();
+        if (DeadlineDoors && _clock is not null)
+        {
+            PlayerEject.ArmDestroyedFlagDeadline(_clock);
+        }
+    }
+
     /// <summary>How many chaff/flare clouds this session actually dispensed.</summary>
     public int CountermeasureCloudsSpawned { get; private set; }
 
     /// <summary>
-    /// H16 seam 2 — <c>countermeasure_cloud_spawn @image@0x0ABC3</c>, for real.
+    /// <c>countermeasure_cloud_spawn @image@0x0ABC3</c>, for real.
     /// </summary>
     /// <param name="kind">1 = chaff, 2 = flare.</param>
     /// <param name="heading">The wrapped launch heading.</param>
     /// <param name="origin">The player object's <c>+6</c> — the position triple.</param>
     /// <returns>The cloud's pool near offset, or 0 when every slot is busy.</returns>
     /// <remarks>
-    /// The base class only recorded the request and answered 0, which made
-    /// <c>Countermeasures.Deploy</c> take its pool-full arm (<c>image@0x0AF9F</c>): the stock was
-    /// never decremented, no decoy window opened and the cockpit's counters stayed at 15/15.
+    /// The base class only records the request and answers 0, which makes
+    /// <c>Countermeasures.Deploy</c> take its pool-full arm (<c>image@0x0AF9F</c>): the stock is
+    /// never decremented, no decoy window opens and the cockpit's counters stay at 15/15.
     /// <see cref="Combat.Effects.CountermeasurePool.Spawn"/> is the ported body; the base's
     /// <c>CountermeasureClouds</c> list keeps recording every request, spawned or not.
     /// </remarks>
@@ -1133,7 +1791,7 @@ public static class CombatSceneObjects
         ArgumentNullException.ThrowIfNull(arena);
 
         ushort player = registers.PlayerObjectRef;
-        byte engagementMode = registers.Byte(0xF28A);   // g_model_preview_mode_flag (ex g_engagement_mode_flag) — 0 in flight
+        byte engagementMode = registers.Byte(0xF28A);   // g_model_preview_mode_flag — 0 in flight
 
         // The EXPLOSION CLOCK.  deferred_effect_render @image@0x03E4A walks the ten records from
         // [0xB520] down to [0xB4A2] looking for the one whose +0x00 is the object being drawn
@@ -1235,10 +1893,9 @@ public static class CombatSceneObjects
 /// <remarks>
 /// <para>
 /// The tripwire <c>UnavailableVmScriptEffects</c> is the right default for a VERIFICATION (an arm
-/// no recording reached must announce itself), but a game cannot throw: An earlier pass proved that an
+/// no recording reached must announce itself), but a game cannot throw: an
 /// authored program really does run (<c>0xDF PRINT_STRING</c> fires on four recordings) and the
-/// close-range kill path reaches <c>0xD6 SPAWN_ACTOR</c> — the port hit it on frame ~15,000 of a
-/// headless sortie.  Every one of these seven opcodes lands in a subsystem the PoC has not built:
+/// close-range kill path reaches <c>0xD6 SPAWN_ACTOR</c>.  Every one of these seven opcodes lands in a subsystem the PoC has not built:
 /// </para>
 /// <list type="bullet">
 ///   <item><description><c>0xD5 KILL_ACTOR</c> / <c>0xD6 SPAWN_ACTOR</c> —
@@ -1308,17 +1965,24 @@ public sealed class SessionVmScriptEffects : IVmScriptEffects
 }
 
 /// <summary>
-/// The readout: whether the guns are hitting anything.
+/// The readout: whether the guns are hitting anything, and what the player's aircraft has taken.
 /// </summary>
 /// <param name="RoundsFired">Rounds spent out of the selected weapon slot.</param>
 /// <param name="RoundsOnTarget">
-/// That word is the player's damage taken <c>g_gun_rounds_hit [0xED36]</c>: the rounds the player's guns
-/// hit.
+/// <c>g_gun_rounds_hit [0xED36]</c>: the rounds the player's guns hit.
 /// </param>
 /// <param name="Kills"><c>[0xF106]</c> — the kill tally.</param>
-/// <param name="PlayerHullA"><c>[0xF1D8]</c>.</param>
-/// <param name="PlayerHullB"><c>[0xF1D9]</c>.</param>
-/// <param name="DamageApplications">K9 damage events the combat side drove into the flight master.</param>
+/// <param name="HydraulicPct">
+/// <c>g_hydraulic_pressure_pct [0xF1D8]</c> — a 0..100 meter that drains only when the damage roulette
+/// picks a hydraulic leak; it is not a hull meter.
+/// </param>
+/// <param name="OilPct"><c>g_oil_pressure_pct [0xF1D9]</c>, the same kind of meter.</param>
+/// <param name="DamageAccum">
+/// <c>g_player_damage_accum [0xF1CC]</c> — every hit on the player adds its damage here
+/// (<c>weapon_fire_combat_loop @image@0x0F766</c>); this is the original's measure of the plane's state.
+/// </param>
+/// <param name="DamageCeiling"><c>g_engagement_ceiling [0xF1DE]</c> — the per-aircraft ceiling the accumulator is judged against.</param>
+/// <param name="DamageApplications">Damage events the combat side drove into the flight master.</param>
 /// <param name="ScoreShots"><c>[0xBD08]</c> — the hit-percentage denominator.</param>
 /// <param name="ScoreHits"><c>[0xBD14]</c> — its numerator.</param>
 /// <param name="EnemyHull">Every live engagement object's remaining hit points.</param>
@@ -1326,9 +1990,35 @@ public readonly record struct HitCensus(
     long RoundsFired,
     int RoundsOnTarget,
     int Kills,
-    int PlayerHullA,
-    int PlayerHullB,
+    int HydraulicPct,
+    int OilPct,
+    int DamageAccum,
+    int DamageCeiling,
     long DamageApplications,
     int ScoreShots,
     int ScoreHits,
-    IReadOnlyList<int> EnemyHull);
+    IReadOnlyList<int> EnemyHull)
+{
+    /// <summary>
+    /// The plane's damage as the original's debrief computes it — <c>damage_pct_hud_show
+    /// @image@0x100D0</c>: <c>clamp((100 × [0xF1CC]) / [0xF1DE], 100)</c> through the signed
+    /// <c>muldiv16</c>, so a non-positive accumulator reads 0.
+    /// </summary>
+    public int DamagePercent => DamagePercentOf(DamageAccum, DamageCeiling);
+
+    /// <summary>The same arithmetic on bare words, for tests and readouts.</summary>
+    /// <param name="accum">The damage accumulator, as a signed 16-bit word.</param>
+    /// <param name="ceiling">The ceiling, as a signed 16-bit word.</param>
+    public static int DamagePercentOf(int accum, int ceiling)
+    {
+        short a = unchecked((short)accum);
+        short c = unchecked((short)ceiling);
+        if (a <= 0 || c <= 0)                                     // image@0x100D9 / a zero ceiling would divide by zero
+        {
+            return 0;
+        }
+
+        int pct = (100 * a) / c;                                  // image@0x100D9..0x100E1 — muldiv16_signed
+        return pct > 100 ? 100 : pct;                             // image@0x100E6..0x100EB
+    }
+}

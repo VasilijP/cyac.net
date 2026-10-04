@@ -27,7 +27,7 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// </param>
 /// <param name="LauncherSpeedQ8">
 /// <c>[bp+0x0C]</c>/<c>[bp+0x0E]</c>, one <c>i32</c>: the player door pushes the ENGAGEMENT BLOCK's
-/// <c>+0x25</c>/<c>+0x27</c> pair (C1: the block's single i32 speed, Q8), the AI door
+/// <c>+0x25</c>/<c>+0x27</c> pair (the block's single i32 speed, Q8), the AI door
 /// <c>[0xED79]</c>/<c>[0xED7B]</c> or zero.
 /// </param>
 public readonly record struct SpawnSlotRequest(
@@ -41,15 +41,13 @@ public readonly record struct SpawnSlotRequest(
     int LauncherSpeedQ8);
 
 /// <summary>
-/// <c>combat_spawn_slot_alloc_and_film_record @image@0x02423</c> — P10 in the trace: the ONE
+/// <c>combat_spawn_slot_alloc_and_film_record @image@0x02423</c> — the ONE
 /// allocator both the player's trigger (<c>image@0x034D7</c>) and the AI's acquisition state
 /// machine (<c>image@0x083CB</c>) go through.
 /// </summary>
 /// <remarks>
 /// <para>
-/// It was NOT ported by C2 (C3b §4.5 refuted the C2-reuse claim, and C3b kept it as
-/// <see cref="ISpawnSlotAllocator"/>); another part of the port owns it, and <c>PortedSpawnSlotAllocator</c> in the tests
-/// replaces C3b's seam so the per-node FSM verification can be re-run with the real body.
+/// It is the real body behind the per-node FSM's <see cref="ISpawnSlotAllocator"/> seam.
 /// </para>
 /// <para>
 /// <b>The record fill, byte-proven</b> (<c>image@0x024A8..0x0254B</c>):
@@ -113,7 +111,7 @@ public static class CombatSpawnSlotAllocator
 
         // image@0x02458..0x02493 — the 15-per-faction gate.  The two arms use OPPOSITE branch
         // encodings (`jl` continue for the player @image@0x02463, `jge` fail for the AI
-        // @image@0x0248F) but the same SIGNED semantics; C1's "opposite polarity" note is about the
+        // @image@0x0248F) but the same SIGNED semantics; the "opposite polarity" is in the
         // encoding, not the meaning.  The player arm also bumps the accuracy FIRED counters.
         int counterAddress = isPlayer
             ? PlayerCombatOffsets.PlayerLiveShots
@@ -137,7 +135,7 @@ public static class CombatSpawnSlotAllocator
                 unchecked((ushort)(registers.Word(accuracyAddress) + statics.Byte(weaponClass + 0x2C))));
         }
 
-        // image@0x02495..0x024A6 — the BACKWARDS walk for a free slot (C1's finding).
+        // image@0x02495..0x024A6 — the BACKWARDS walk for a free slot.
         int slotAddress = PlayerCombatOffsets.SpawnTableLastSlot;
         while (true)
         {
@@ -166,15 +164,12 @@ public static class CombatSpawnSlotAllocator
         registers.SetWord(slotAddress + 0x06, request.OwnerObject);
 
         // image@0x024C1..0x024E1 — the speed is max(class[+0x14] << 8, launcherSpeed), compared as a
-        // SIGNED high word and an UNSIGNED low word. the original reads a WORD — `mov ax,[si+0x14]`
+        // SIGNED high word and an UNSIGNED low word.  The original reads a WORD — `mov ax,[si+0x14]`
         // @image@0x024C1 — then `cdq` and `shl_i32_by_cl` with cl = 8, so the class speed is
         // `(i32)(i16)word << 8`, not `byte << 8`.  The two are equal only while the descriptor's
-        // high byte is zero; the F-86's gun class has `+0x14 = 0x1130`, and reading it as a byte
-        // gave 0x3000 instead of 0x113000 — small enough for the launcher's own speed to win the
-        // max, so EVERY recorded shot got the wrong muzzle speed.  Caught by the assembled
-        // driver at CS4 and CS6 simultaneously: C6's CS3 → CS4 verification ATTRIBUTED the 94
-        // firing frames instead of comparing them, and the C3b join did not carry the spawn record,
-        // so no per-stage run could see it.
+        // high byte is zero; the F-86's gun class has `+0x14 = 0x1130`, which read as a byte would
+        // give 0x3000 instead of 0x113000 — small enough for the launcher's own speed to win the
+        // max, so every shot would get the wrong muzzle speed.
         int classSpeed = unchecked((int)(short)statics.Word(weaponClass + 0x14) << 8);
         record.SpeedQ8 = Max32(classSpeed, request.LauncherSpeedQ8);
 
@@ -219,7 +214,7 @@ public static class CombatSpawnSlotAllocator
         }
 
         // image@0x02552 — the unnamed no-prologue leaf at image@0x0C330 (the INC twin of
-        // engagement_active_counter_dec @image@0x0C344; see the report's scanner note): a shot AIMED
+        // engagement_active_counter_dec @image@0x0C344): a shot AIMED
         // at the player from a class whose kind byte is 1 bumps [0xF0C2].
         if (registers.Word(slotAddress + 0x08) == registers.Word(PlayerCombatOffsets.PlayerObject)
             && statics.Byte(weaponClass) == 1)
@@ -266,7 +261,7 @@ public static class CombatSpawnSlotAllocator
         context.Events.FilmSpawnRecord(shotObject, airToGround);
 
         // image@0x025FE..0x0261B — an AIR-TO-GROUND shot with a real target whose class kind byte
-        // is 1 wakes that target's engagement VM in mode 7.  This is C0's measured door 0x0261B ×2.
+        // is 1 wakes that target's engagement VM in mode 7.
         if (airToGround && request.TargetRef != 0 && statics.Byte(weaponClass) == 1)
         {
             census.SlotAllocationsVmTail++;

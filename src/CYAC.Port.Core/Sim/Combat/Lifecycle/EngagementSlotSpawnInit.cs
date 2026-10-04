@@ -18,16 +18,14 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// <c>ai_script_emit_suspend @image@0x090A3</c>).
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes <c>image@0x06D3A..0x06E55</c> (; Three
-/// things the 2026-05 decode got wrong and this port does NOT carry:
+/// Source of truth: the original's bytes <c>image@0x06D3A..0x06E55</c>.  Three details:
 /// </para>
 /// <list type="bullet">
 ///   <item><description>the 4th argument is an <b>initial speed</b>, not an "altitude param" — it lands
 ///   on <c>block[+0x25]/[+0x27]</c>, the same i32 <c>ScenarioObjectLoader</c> fills from an authored
 ///   <c>initial_speed</c>;</description></item>
 ///   <item><description>the <c>cdq / mov dh,dl / mov dl,ah / mov ah,al / sub al,al</c> shuffle at
-///   <c>image@0x06DC2</c> IS exactly <c>(i32)value &lt;&lt; 8</c> (the decode claimed it was
-///   not);</description></item>
+///   <c>image@0x06DC2</c> IS exactly <c>(i32)value &lt;&lt; 8</c>;</description></item>
 ///   <item><description><c>0x8A</c> at <c>image@0x06D8E</c> is the RENDER-LIST PARENT RECORD
 ///   (<c>ScenarioObjectLoader.RenderListParentRecord</c>), not a size.</description></item>
 /// </list>
@@ -103,7 +101,7 @@ public static class EngagementSlotSpawnInit
     /// @<c>image@0x28307</c>.
     /// </param>
     /// <param name="random">
-    /// The stream the countdown draw comes from.  pass <see langword="null"/> to use <c>lifecycle.Random</c>.
+    /// The stream the countdown draw comes from.  Pass <see langword="null"/> to use <c>lifecycle.Random</c>.
     /// </param>
     /// <returns>The inserted object's arena near offset, or 0 when the pool refused the insert.</returns>
     /// <exception cref="InvalidOperationException">
@@ -133,8 +131,8 @@ public static class EngagementSlotSpawnInit
 
         // ── the 24-byte staging record = the original's [bp-0x52] (image@0x06D41..0x06D67) ─────────
         // +0 the class record, +2 the flags word (1), +6 the position triple, +0x12 the angle triple.
-        // The original leaves +4 as stack residue; the port zeroes it, the same ruling
-        // CombatColdStart already records for the player's own template.
+        // The original leaves +4 as stack residue; the port zeroes it, as
+        // CombatColdStart does for the player's own template.
         arena.Span(scratchRef, Session.PoolObjectAllocator.FullRecordBytes).Clear();
         arena.SetWord(scratchRef, data.Word(prototypeRef));                 // image@0x06D44
         arena.SetWord((ushort)(scratchRef + 0x02), 1);                      // image@0x06D6F

@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// byte-verified.
 /// </summary>
 /// <remarks>
-/// They live in one place for the reason C1 and C2 give for the register file itself: the original's
+/// They live in one place for the same reason as the register file itself: the original's
 /// combat globals overlay each other and are reached at runtime-chosen offsets, so the port keeps
 /// the offsets in named constants and the kernel bodies read named properties
 /// (<c>README</c>: "no DGROUP offsets in game logic").
@@ -15,7 +15,7 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 public static class LifecycleOffsets
 {
     /// <summary>
-    /// <c>g_admission_next_due_frame (ex-g_subsys_table_word_B95C) [0xB95C]</c> — the admitter's NEXT-DUE frame.
+    /// <c>g_admission_next_due_frame [0xB95C]</c> — the admitter's NEXT-DUE frame.
     /// Exactly two writers image-wide: <c>image@0x0BB8B</c> (the admitter) and <c>image@0x0C4A3</c>
     /// (<c>scene_or_mission_state_reset</c>), so inside a gameplay frame the admitter is its sole writer — which
     /// is what makes the per-frame CS7→CS8 verification sound.
@@ -164,9 +164,9 @@ public static class LifecycleOffsets
     /// <summary>
     /// <c>g_player_slot_destroyed_flag [0xEE58]</c> — set to 1 by
     /// <c>slot_deactivate_and_clear</c> when the slot being cleared is player-owned (<c>cmp byte
-    /// ptr [bx+1],0 / je</c> @<c>image@0x2C3BE</c>).  This is the flag behind K10's likely
+    /// ptr [bx+1],0 / je</c> @<c>image@0x2C3BE</c>).  It is also the flag behind a likely
     /// shipped cockpit-key gate bug; the port reproduces the trip exactly and the verification
-    /// censuses it.
+    /// counts it.
     /// </summary>
     public const int PlayerSlotDestroyedFlag = 0xEE58;
 }
@@ -236,7 +236,7 @@ public interface IMissionModule
 /// <param name="PlayerObjectOffset"><c>[0x00C0]</c> — pushed LAST, i.e. the module's first argument.</param>
 public readonly record struct MissionHookArgs(
     ushort AdvisoryFlagAddress,
-    ushort ActorRecordTableB,
+    ushort NamedPlaceTable,
     ushort SlotNearPtrTable,
     ushort PoolSegment,
     ushort FrameCounter,
@@ -546,7 +546,7 @@ public sealed class LifecycleCensus
     /// <summary>…that found a free slot rather than evicting the oldest.</summary>
     public long SlotAllocationsFree { get; set; }
 
-    /// <summary>…that evicted (and therefore read the UNINITIALISED local, §4).</summary>
+    /// <summary>…that evicted (and therefore read the UNINITIALISED local).</summary>
     public long SlotAllocationsEvicted { get; set; }
 
     /// <summary>Adds another census into this one.</summary>
@@ -628,7 +628,7 @@ public sealed class LifecycleCensus
 
 /// <summary>
 /// The ADMISSION + LIFECYCLE subsystem's context: one register file, one arena, one static-data
-/// seam, one RNG, one census — the same shape C2/C3a/C3b/C4 use.
+/// seam, one RNG, one census — the same shape the other combat contexts use.
 /// </summary>
 /// <remarks>
 /// It NESTS <see cref="EngagementGeometryContext"/> (which is <c>sealed</c>) rather than deriving
@@ -637,7 +637,7 @@ public sealed class LifecycleCensus
 /// </remarks>
 public sealed class EngagementLifecycleContext
 {
-    /// <summary>C3a's context — the shared register file, arena, static data and geometry seams.</summary>
+    /// <summary>The geometry context — the shared register file, arena, static data and geometry seams.</summary>
     public required EngagementGeometryContext Geometry { get; init; }
 
     /// <summary>The Sim LFSR.  By law it advances <c>[0x07A8]</c> inside the register file.</summary>
@@ -670,12 +670,11 @@ public sealed class EngagementLifecycleContext
     /// only clearing writer).  The flag is only ever SET when the admitter's own pressure sweep finds an
     /// engagement already aimed at the player (<c>image@0x0BBD9</c>) or the "you hit me" spawn runs
     /// (<c>image@0x0BA69</c>).  So a sortie in which nobody has yet acquired the player never starts the
-    /// re-engagement machinery at all: bandits that drift out of the fight are never re-committed (door 2
-    /// — measured over 300 s of mission 22, three MiG-15s, zero commits).
+    /// re-engagement machinery at all: bandits that drift out of the fight are never re-committed (over
+    /// 300 s of mission 22 with three MiG-15s: zero commits).
     /// </para>
     /// <para>
-    /// <b>The choice:</b> of six candidates, "the <c>ai-admitter-cold-start</c> seems to be
-    /// the most natural to me".  With this set the gate is treated as open from the mission's first
+    /// <b>The option:</b> with this set the gate is treated as open from the mission's first
     /// frame, so a drifting bandit is periodically re-committed through the ORIGINAL's own COMMIT arm
     /// (nearest eligible → snapshot → <c>[0xED76]:= -1</c> → mode 8/4/2 → restore → deadline 0 → sorted
     /// re-insert, <c>image@0x0BCD1..0x0BD51</c>).  Nothing new is invented; only the gate's first-contact
@@ -690,8 +689,8 @@ public sealed class EngagementLifecycleContext
     /// The gate variant leaves <c>[0xF0CE]</c> exactly as the original's writers leave it and, while
     /// it is still 0, uses the LIVE player triple wherever the pass would have read that latch — as
     /// the nearest-eligible reference (the same bytes <c>image@0x0BC49</c> copies when the sweep did
-    /// find a contact) and as the mode-2 arm's fly-to destination (<c>image@0x0BD22..0x0BD39</c>,
-    /// measured: without it a cold-committed bandit flies to the world ORIGIN and, in a custom
+    /// find a contact) and as the mode-2 arm's fly-to destination (<c>image@0x0BD22..0x0BD39</c>;
+    /// without it a cold-committed bandit flies to the world ORIGIN and, in a custom
     /// sortie, into the ground).  Both deviations are counted
     /// (<see cref="LifecycleCensus.AdmissionColdStartOpened"/>,
     /// <see cref="LifecycleCensus.AdmissionColdStartReference"/>).
@@ -714,6 +713,6 @@ public sealed class EngagementLifecycleContext
     /// <summary>The constant DGROUP regions.</summary>
     public ICombatStaticData StaticData => Geometry.StaticData;
 
-    /// <summary>C3a's named view of the register file.</summary>
+    /// <summary>The geometry context's named view of the register file.</summary>
     public EngagementAngleView View => Geometry.View;
 }

@@ -5,8 +5,8 @@ namespace CYAC.Port.Core.Sim;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The set and the names are the ones the RNG consumer map assigns every <c>prng_*</c> call site in
-/// the image to, a byte census of 195 sites (Sim 136, Fx 48, Audio 7, internal 4, unassigned 0).
+/// The set and the names are the consumer groups every <c>prng_*</c> call site in the image is
+/// assigned to: 195 sites (Sim 136, Fx 48, Audio 7, internal 4, unassigned 0).
 /// Those names are load-bearing: a stream's seed is derived from its name
 /// (<see cref="RandomStreams"/>), so renaming one re-seeds it and is a kernel-era bump.
 /// </para>
@@ -14,8 +14,7 @@ namespace CYAC.Port.Core.Sim;
 /// The shipped game has <b>one</b> stream and one word of state, <c>g_prng_state_lo [0x07A8]</c>, and
 /// everything draws from it — which is why, in the shipped binary, the graphics-detail setting
 /// changes combat outcomes.  Splitting the streams is what makes "same inputs ⇒ same
-/// mission across every presentation setting" true in the port (human DIRECTION §9.2: "our split of
-/// random sources is then our force multiplier").
+/// mission across every presentation setting" true in the port.
 /// </para>
 /// </remarks>
 public enum RandomStreamId
@@ -54,7 +53,7 @@ public enum RandomStreamId
 /// <summary>Which generator backs a stream.</summary>
 public enum RandomStreamKind
 {
-    /// <summary>The shipped 16-bit Galois LFSR (<see cref="Primitives.Lfsr16"/>) — every <c>Sim.*</c> stream (A2).</summary>
+    /// <summary>The shipped 16-bit Galois LFSR (<see cref="Primitives.Lfsr16"/>) — every <c>Sim.*</c> stream.</summary>
     Lfsr16 = 0,
 
     /// <summary><see cref="Xoshiro256StarStar"/> — every <c>Fx.*</c> / <c>Audio.*</c> stream.</summary>
@@ -92,7 +91,7 @@ public enum SimStreamMode
     /// <summary>
     /// Verification mode: all five <c>Sim.*</c> streams share ONE LFSR16 word, seeded exactly as
     /// <c>prng_seed_or_force1 @image@0x19EB6</c> seeds the binary's.  With the same draw order the
-    /// port then consumes the same bits in the same sequence as the patched twin.
+    /// port then consumes the same bits in the same sequence as the patched original.
     /// </summary>
     Compat = 1,
 }
@@ -149,7 +148,7 @@ public static class RandomStreamCatalog
         IsSim(id) ? RandomStreamKind.Lfsr16 : RandomStreamKind.Xoshiro256StarStar;
 
     /// <summary>
-    /// How many call sites the consumer map assigns to this stream, kept here so a port-side stream that
+    /// How many call sites are assigned to this stream, kept here so a port-side stream that
     /// nothing draws from is visible as such.
     /// </summary>
     /// <param name="id">The stream.</param>

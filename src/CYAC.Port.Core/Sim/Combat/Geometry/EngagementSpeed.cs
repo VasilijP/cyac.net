@@ -7,17 +7,15 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// stepped toward targets that the ARC-PARAMETER cluster supplies.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The i32 at <c>[0xED79:0xED7B]</c> is <c>s_engagement_state+0x25</c> <c>speed_q8_i32</c>, a per-engagement SPEED
-/// that snapshot/restore copies; "arc accumulator" was the caller-side reading.  It is
-/// byte-verified; The ARC names around it — <c>ArcCeiling</c>, <c>ArcFloor</c>, <c>ArcHeading</c>,
-/// <c>ArcDecayRate</c>, <c>EngagementArcParams</c>, <c>ArcTier</c> — are the genuine arc-parameter cluster (C3a's
-/// <c>engagement_arc_param_update</c> family) and KEEP their names: they are the envelope this speed is stepped
-/// inside.
-/// </remarks>
-/// <remarks>
+/// that snapshot/restore copies.  The ARC names around it — <c>ArcCeiling</c>, <c>ArcFloor</c>, <c>ArcHeading</c>,
+/// <c>ArcDecayRate</c>, <c>EngagementArcParams</c>, <c>ArcTier</c> — are the arc-parameter cluster (the
+/// <c>engagement_arc_param_update</c> family): the envelope this speed is stepped inside.
+/// </para>
 /// <para>
 /// INT-only.  Five entry points share one body,
-/// <c>engagement_speed_step_toward (ex-engagement_arc_accum_step_toward) @image@0x04A6A</c>: four no-prologue stubs that pick the
+/// <c>engagement_speed_step_toward @image@0x04A6A</c>: four no-prologue stubs that pick the
 /// target from a parameter global (<c>image@0x04A4C</c> ceiling, <c>0x04A54</c> heading,
 /// <c>0x04A5C</c> floor, <c>0x04A64</c> zero) and the clamped dispatcher
 /// <c>engagement_arc_accum_dispatch_clamped @image@0x04B6A</c>.
@@ -32,11 +30,10 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// The two step rates are ASYMMETRIC in scale, not just in sign: the increase (<c>image@0x04B28</c>) scales
 /// <c>[0xED9E]</c> by <c>[0xEDAE]</c> and then shifts the product right 8, while the decrease (<c>image@0x04AFD</c>)
 /// subtracts the RAW 32-bit product of <c>[0xEDA0]</c> and <c>[0xEDAE]</c> with no shift at all.  A decrease is
-/// therefore 256× a same-magnitude increase.  Byte-verified; it is not a decode slip.
+/// therefore 256× a same-magnitude increase.
 /// </para>
 /// <para>
-/// Source of truth: <c>image@0x04A4C..0x04B99</c> and <c>image@0x077D4..0x077F1</c> (this
-/// round).
+/// Source of truth: <c>image@0x04A4C..0x04B99</c> and <c>image@0x077D4..0x077F1</c>.
 /// </para>
 /// </remarks>
 public static class EngagementSpeed
@@ -70,7 +67,8 @@ public static class EngagementSpeed
         // ── the pre-decay block (image@0x04A71..0x04AB0) ───────────────────────────────────────
         if (view.SpeedIntegerPart < view.ArcCeiling)               // image@0x04A74 jge
         {
-            int decay = Fixed.IMul16(view.ArcDecayRate, view.NodeDt) >> 8;
+            int decay = context.DtCarry.For(view, NodeDtChannel.SpeedDecay)
+                .Shr8(Fixed.IMul16(view.ArcDecayRate, view.NodeDt));      // >>8 keeping the fraction (NodeDtCarry)
             view.SpeedQ8 = unchecked(view.SpeedQ8 - decay);   // image@0x04A90 sub/sbb
 
             if (view.SpeedIntegerPart > view.ArcCeiling)           // image@0x04A9B jle
@@ -98,7 +96,9 @@ public static class EngagementSpeed
 
         if (GoalAtOrAbove(goal, accumulator))                               // image@0x04AF1 jg/jl/jae
         {
-            int step = Fixed.IMul16(view.ArcIncreaseRate, view.NodeDt) >> 8;
+            // The increase keeps its >>8 fraction across ticks (NodeDtCarry); the decrease arm has no >>8 to lose.
+            NodeDtCarrySlot increase = context.DtCarry.For(view, NodeDtChannel.SpeedIncrease);
+            int step = increase.Shr8(Fixed.IMul16(view.ArcIncreaseRate, view.NodeDt));
             int stepped = unchecked(accumulator + step);                    // image@0x04B3E add/adc
             view.SpeedQ8 = stepped;
 
@@ -106,6 +106,7 @@ public static class EngagementSpeed
             if (!GoalAtOrAbove(goal, stepped))
             {
                 view.SpeedQ8 = goal;                                 // image@0x04B59
+                increase.Settle();
             }
         }
         else
@@ -183,8 +184,8 @@ public static class EngagementSpeed
     }
 
     /// <summary>
-    /// <c>engagement_speed_scale_by_node_dt (ex-engagement_arc_accum_scale_by_spawn_divisor) @image@0x077D4</c> — the accumulator scaled
-    /// by <c>g_engagement_node_dt_i16 (ex-g_enemy_spawn_angle_divisor) [0xEDAE]</c> and shifted right 8.
+    /// <c>engagement_speed_scale_by_node_dt @image@0x077D4</c> — the accumulator scaled
+    /// by <c>g_engagement_node_dt_i16 [0xEDAE]</c> and shifted right 8.
     /// </summary>
     /// <remarks>
     /// The multiply is <c>mulu32 @image@0x0073E</c>, a 32×32 → LOW-32 product
@@ -202,7 +203,7 @@ public static class EngagementSpeed
     }
 
     /// <summary>
-    /// <c>engagement_subject_pos_integrate_speed (ex-engagement_fire_pos_arc_delta_accum) @image@0x04B82</c> — walk the WEAPON FIRE POSITION
+    /// <c>engagement_subject_pos_integrate_speed @image@0x04B82</c> — walk the WEAPON FIRE POSITION
     /// <c>[0xED42..0xED4D]</c> that far along the engagement's own heading and elevation.
     /// </summary>
     /// <remarks>

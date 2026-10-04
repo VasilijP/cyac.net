@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// The original identifier(s), or <see langword="null"/> when the byte carries no decoded name.
 /// </param>
 /// <param name="Sites">
-/// How many direct <c>[0xED54+N]</c> access sites the C1 census found for the field's first byte
+/// How many direct <c>[0xED54+N]</c> access sites a census found for the field's first byte
 /// across the whole image (0 = the field is only ever reached through an <c>es:</c>-relative pointer).
 /// </param>
 public readonly record struct EngagementFieldSpan(
@@ -21,7 +21,7 @@ public readonly record struct EngagementFieldSpan(
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The record has THREE readings in the project's own notes and they are the SAME BYTES.</b>
+/// <b>The record has THREE overlapping readings and they are the SAME BYTES.</b>
 /// They were reconciled by a census of every direct <c>[imm16]</c> operand in
 /// <c>[0xED1E..0xEDC8)</c> over every function that names one (1,201 sites, 90 distinct addresses).
 /// </para>

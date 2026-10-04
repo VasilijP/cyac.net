@@ -15,19 +15,15 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// frames in <c>[0xF110]</c> (chaff) or <c>[0xF112]</c> (flare).
 /// </para>
 /// <para>
-/// <b>Two different mechanisms, and a seam-naming correction.</b> The decoy window and this slot
+/// <b>Two different mechanisms.</b> The decoy window and this slot
 /// update are the countermeasures' REAL effect: they act on the SHOT's spawn record (retargeting it at the cloud) and
 /// on the AI SCORER (<c>combat_target_score_and_fire</c> halves the player's score while the window is open —
-/// <c>image@0x07B18..0x07B36</c>, and the two windows are keyed to the two weapon slots 1 and 2). The check in the
-/// damage resolver that an earlier pass named <c>TryConsumeCountermeasure</c> (renamed <c>TryDestructionSlotShortCircuit</c> by
-/// R1) is <b>not</b> a countermeasure-absorb check at all: it is <c>slot_find_by_ext_ptr_a @image@0x2C380</c> over
-/// the 3-slot <c>s_object_slot</c> DESTRUCTION/DEBRIS pool at <c>[0xBB4C]</c> (an earlier pass named the window
-/// <c>object_slot_table</c>; another part of the port owns the pool and measured its FIXED per-mission identity).  Nothing in
+/// <c>image@0x07B18..0x07B36</c>, and the two windows are keyed to the two weapon slots 1 and 2). The damage
+/// resolver's <c>TryDestructionSlotShortCircuit</c> is <b>not</b> a countermeasure-absorb check at all: it is
+/// <c>slot_find_by_ext_ptr_a @image@0x2C380</c> over the 3-slot <c>s_object_slot</c> DESTRUCTION/DEBRIS pool at
+/// <c>[0xBB4C]</c> (the <c>object_slot_table</c> window, with a FIXED per-mission identity).  Nothing in
 /// <c>image@0x0361F</c>'s subtree touches that pool, and nothing in the resolver's subtree touches <c>[0xB7BE]</c>.
-/// It is the DESTRUCTION-pool lookup; the countermeasure absorb is this file plus the scorer's decoy window.  R1
-/// applied the queued rename as <c>TryDecoyShortCircuit</c> and flagged that "Decoy" still overstated the pool
-/// identity; the parent ruled the same day for the name that matches the bytes,
-/// <c>TryDestructionSlotShortCircuit</c>..
+/// The countermeasure absorb is this file plus the scorer's decoy window.
 /// </para>
 /// </remarks>
 public static class Countermeasures

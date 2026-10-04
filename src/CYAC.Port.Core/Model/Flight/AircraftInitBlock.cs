@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Model.Flight;
 /// </summary>
 /// <remarks>
 /// Blocks 3 and 5 are the two proven <see cref="ControlAxisState"/> instances; 0/1/2 are the three
-/// <see cref="VelocityAxisState"/> blocks; 6/7/8 seed the ATTITUDE axes' limits (ex-"the position axes' wrap bounds", K4 / R1).  Confidence
+/// <see cref="VelocityAxisState"/> blocks; 6/7/8 seed the ATTITUDE axes' limits.  Confidence
 /// per block is on <see cref="AircraftInitBlock.RoleIsVerified"/>.
 /// </remarks>
 public enum AircraftInitBlockRole
@@ -50,20 +50,19 @@ public enum AircraftInitBlockRole
 /// (see <see cref="AircraftDefinition"/>), block <c>i</c> lands at master <c>+0x10×i</c> and IS the
 /// initial image of that block of runtime state — so these are not "damage records" at all but the
 /// nine integrator blocks, in the same 16-byte template as <see cref="ControlAxisState"/> /
-/// <see cref="VelocityAxisState"/>.  The scanner's struct name is a round-13b data-pattern name and
-/// is kept in the attribute only.
+/// <see cref="VelocityAxisState"/>.  The original struct name is a data-pattern name and is kept in
+/// the attribute only.
 /// </para>
 /// <para>
 /// Sources: <c>src/CYAC.Formats/EaLib/FlightModelDecoder.cs</c> (<c>FmdBlockCount</c> = 9,
-/// <c>FmdBlockStride</c> = 0x10, <c>BlockRoles</c>), and
-/// KNOWN_FIELDS["FlightModelDamageRecord"]</c>.  The template mapping <c>param_a..param_d</c> →
+/// <c>FmdBlockStride</c> = 0x10, <c>BlockRoles</c>).  The template mapping <c>param_a..param_d</c> →
 /// <c>hi_bound / lo_bound / base_dir / dir_step</c> is anchored by the three proven control blocks:
 /// block 3's <c>+0x08/+0x0A</c> are the master's
 /// <c>ctrl_dead_hi_bound_i16</c>/<c>ctrl_dead_lo_bound_i16</c> at <c>+0x38</c>/<c>+0x3A</c>.
 /// </para>
 /// <para>
 /// <b>On-disk stride is 16, not 24.</b> The schema's <c>FlightModelDamageRecord</c> reaches
-/// <c>+0x16</c> because P22 recorded four <c>runtime_*</c> aliases there; those describe record 0
+/// <c>+0x16</c> because of four <c>runtime_*</c> aliases there; those describe record 0
 /// <i>of the heap-resident copy</i> while <c>aircraft_pose_set</c> uses it as a pose scratchpad, and
 /// they physically overlap record 1.
 /// </para>
@@ -104,7 +103,7 @@ public sealed class AircraftInitBlock
     /// <remarks>
     /// Verified: blocks 3 and 5 (the two <c>joystick_to_control_deflect</c> call sites) and
     /// blocks 6/7/8, whose <c>+0x08</c>/<c>+0x0A</c> are the master's <c>pos_*_wrap_upper/lower_i16</c>
-    /// read by <c>world_wrap_axis @0x2B8DE</c> (P603).  The bases of 0/1/2/4 are verified but their
+    /// read by <c>world_wrap_axis @0x2B8DE</c>.  The bases of 0/1/2/4 are verified but their
     /// bound semantics are a hypothesis (<c>FlightModelDecoder.BlockRoles</c>).
     /// </remarks>
     public bool RoleIsVerified => Index is 3 or 5 or 6 or 7 or 8;
@@ -117,19 +116,19 @@ public sealed class AircraftInitBlock
     [OriginalField("+0x04", "runtime_zero_b_u32")]
     public int Working { get; }
 
-    /// <summary><c>+0x08</c> — the template's <c>hi_bound</c> (scanner: <c>param_a_i16</c>).</summary>
+    /// <summary><c>+0x08</c> — the template's <c>hi_bound</c> (original field: <c>param_a_i16</c>).</summary>
     [OriginalField("+0x08", "param_a_i16")]
     public short HiBound { get; }
 
-    /// <summary><c>+0x0A</c> — the template's <c>lo_bound</c> (scanner: <c>param_b_i16</c>).</summary>
+    /// <summary><c>+0x0A</c> — the template's <c>lo_bound</c> (original field: <c>param_b_i16</c>).</summary>
     [OriginalField("+0x0A", "param_b_i16")]
     public short LoBound { get; }
 
-    /// <summary><c>+0x0C</c> — the template's <c>base_dir</c> (scanner: <c>param_c_i16</c>).</summary>
+    /// <summary><c>+0x0C</c> — the template's <c>base_dir</c> (original field: <c>param_c_i16</c>).</summary>
     [OriginalField("+0x0C", "param_c_i16")]
     public short BaseDir { get; }
 
-    /// <summary><c>+0x0E</c> — the template's <c>dir_step</c> (scanner: <c>param_d_i16</c>).</summary>
+    /// <summary><c>+0x0E</c> — the template's <c>dir_step</c> (original field: <c>param_d_i16</c>).</summary>
     [OriginalField("+0x0E", "param_d_i16")]
     public short DirStep { get; }
 
@@ -149,8 +148,7 @@ public sealed class AircraftInitBlock
     /// <see cref="BaseDir"/>/<see cref="DirStep"/> become the caps.
     /// </para>
     /// <para>
-    /// CLOSED K3 §4.1 / R1 — the ± <i>pair</i> reading is right and P702's i32 was wrong: all nine shipped
-    /// blocks author a pair (block 0 = <c>{683, −32}</c> for the P-51, <c>{2132, −32}</c> for the F-4, the
+    /// The caps are a ± <i>pair</i> of words, not one i32: all nine shipped blocks author a pair (block 0 = <c>{683, −32}</c> for the P-51, <c>{2132, −32}</c> for the F-4, the
     /// per-aircraft maximum forward speed in fps — see
     /// <see cref="AircraftDefinition.MaxForwardSpeedFps"/>), and <c>ctrl_axis_bound_check_and_step</c>
     /// widens the two words ×256 separately.

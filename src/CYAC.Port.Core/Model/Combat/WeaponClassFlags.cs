@@ -10,9 +10,9 @@ namespace CYAC.Port.Core.Model.Combat;
 /// eligibility phase, the damage-effect message), so it belongs to the reproducible spine.
 /// </para>
 /// <para>
-/// Source of truth: KNOWN_FIELDS["s_weapon_class_desc"][0x24]</c> (moved here from the weapon-class table).  Only three bits are named there; the shipped descriptor table uses others (see
-/// <see cref="WeaponClass.StaticTableDgroupOffset"/>) that nothing in the project has pinned yet —
-/// those are deliberately absent rather than guessed at.
+/// Only three bits are named; the shipped descriptor table uses others (see
+/// <see cref="WeaponClass.StaticTableDgroupOffset"/>) whose meaning is not known — those are
+/// deliberately absent rather than guessed at.
 /// </para>
 /// </remarks>
 [Flags]

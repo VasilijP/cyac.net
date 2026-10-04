@@ -13,14 +13,14 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// The combat ladder reads the SAME word the flight kernel does: <c>g_scene_frame_dt_scaled
 /// [0xF11C]</c>, set by <c>scene_frame_timer_advance @image@0x0C120</c> at <c>image@0x00B43</c>
 /// before the frame body runs (ladder row 0).  Every combat record of every reference recording
-/// carries <c>dt = 5</c> (C0: "dt = 5 on every combat record"), i.e. the det build's uncompressed
+/// carries <c>dt = 5</c>, i.e. the det build's uncompressed
 /// step — the compressed values 10 and 20 appear in the FLIGHT traces of time-compressed sessions
 /// and would reach the combat kernel identically.
 /// </remarks>
 public enum CombatDtPolicy
 {
     /// <summary>
-    /// The port's law (D1-c): <c>dt</c> is <see cref="TickClock.Dt"/> and time compression
+    /// The port's law: <c>dt</c> is <see cref="TickClock.Dt"/> and time compression
     /// multiplies the number of steps, never the step.
     /// </summary>
     TickClock = 0,
@@ -34,12 +34,12 @@ public enum CombatDtPolicy
 /// build can be re-simulated by another, stamped by <c>InputLog</c> beside
 /// <see cref="FlightKernelEra"/>.
 /// </summary>
-/// <param name="Era">The determinism era — <see cref="KernelEra.DetV1"/> for this build.</param>
+/// <param name="Era">The determinism era — <see cref="CombatEra"/> for this build.</param>
 /// <param name="StepTicks">The simulation step in original PIT ticks.</param>
 /// <param name="DtPolicy">How <c>dt</c> is produced.</param>
 /// <param name="StreamPolicy">
 /// Which random stream the kernel draws from.  The combat kernel is by far the LFSR's biggest
-/// consumer: counts 52 draw sites in the bytecode interpreter alone, 11 in the evasion init, 10 in
+/// consumer: 52 draw sites in the bytecode interpreter alone, 11 in the evasion init, 10 in
 /// the player-damage roulette, 8 in the sustain tick, 4 in the fire handler, 2 each in the scorer
 /// and the acquisition machine, 1 in the state update — and the det build keeps every one of them on
 /// the SINGLE LFSR16 word <c>g_prng_state [0x07A8]</c>, so the DRAW ORDER between subsystems is
@@ -72,6 +72,39 @@ public readonly record struct CombatKernelEra(
     /// port that gave the combat kernel its own stream would be a different era.
     /// </remarks>
     public const string KernelStreamPolicy = "Sim.Other/lfsr16 (shared word [0x07A8])";
+
+    /// <summary>
+    /// The combat kernel's era name.  A revision is appended whenever the combat state a replay must
+    /// reproduce changes, so an older log replays with the era warning instead of a silent divergence.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    ///   <item><description><c>det_v1.1</c> — the fuel mirror: <c>[0xF058]</c>/<c>[0xF05A]</c> and
+    ///   <c>[0xF060]</c> are published from the flight kernel's master block every frame and the sustain
+    ///   tick's leak is written back.  Before it the combat side's copy read 0 for the whole
+    ///   sortie.</description></item>
+    ///   <item><description><c>det_v1.2</c> — the explosion deadline:
+    ///   <c>schedule_weapon_timer @image@0x1003C</c> writes <c>[0xBD0C]</c> and the sustain tick's
+    ///   <c>destroyed_flag_set_and_frame_deadline_arm @image@0x1004A</c> sets <c>[0xEE58]</c>.  Before it
+    ///   both were counted only, so a fire or arm 23 never ended the sortie.</description></item>
+    /// </list>
+    /// </remarks>
+    public const string CombatEra = "det_v1.2";
+
+    /// <summary>The fuel-mirror era, before the explosion deadline took effect.</summary>
+    public const string CombatEraV11 = "det_v1.1";
+
+    /// <summary>The original era, before the fuel mirror.</summary>
+    public const string CombatEraV1 = "det_v1";
+
+    /// <summary>
+    /// Whether this build can run a replay stamped <paramref name="era"/> exactly: the current era, or
+    /// <see cref="CombatEraV11"/> / <see cref="CombatEraV1"/> with everything else equal (an old era
+    /// stays playable under its own rules).
+    /// </summary>
+    /// <param name="era">The recording's era.</param>
+    public static bool CanRun(CombatKernelEra era) =>
+        era == Current || era == Current with { Era = CombatEraV11 } || era == Current with { Era = CombatEraV1 };
 
     /// <summary>
     /// The ladder, in order — the eleven stage boundaries and the piece that runs between each pair.
@@ -141,7 +174,7 @@ public readonly record struct CombatKernelEra(
     /// <summary>The era descriptor for a given dt policy.</summary>
     /// <param name="dtPolicy">The dt policy the session runs under.</param>
     public static CombatKernelEra For(CombatDtPolicy dtPolicy) => new(
-        KernelEra.DetV1,
+        CombatEra,
         TickClock.StepTicks,
         dtPolicy,
         KernelStreamPolicy,

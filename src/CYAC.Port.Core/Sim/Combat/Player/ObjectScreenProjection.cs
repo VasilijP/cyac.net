@@ -1,7 +1,7 @@
 namespace CYAC.Port.Core.Sim.Combat.Player;
 
 /// <summary>
-/// <c>object_screen_pos_project @image@0x036EA</c> (P26) and the perspective divider it forwards to
+/// <c>object_screen_pos_project @image@0x036EA</c> and the perspective divider it forwards to
 /// — the lock-on's projection of one RENDER-LIST NODE to screen coordinates.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// <code>
 /// 1934E  push bp / mov bp,sp / push si
 /// 19352  mov ax,[bp+4]        ; the 12-byte vertex block
-/// 19355  call 0x19366         ; ← 300 bytes of ZEROS in the L1 image
+/// 19355  call 0x19366         ; ← 300 bytes of ZEROS in the unpacked image
 /// 19358  mov si,[bp+6] / mov [si],ax    ; the FIRST out pointer  ← AX
 /// 1935D  mov si,[bp+8] / mov [si],cx    ; the SECOND out pointer ← CX
 /// 19364  ret

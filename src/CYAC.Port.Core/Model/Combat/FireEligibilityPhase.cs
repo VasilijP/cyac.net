@@ -6,13 +6,11 @@ namespace CYAC.Port.Core.Model.Combat;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Documentation value: this enum names the phases so a port implementation (and any future trace)
-/// can say <i>which</i> gate rejected a shot.  <b>No logic lives here</b>; the predicate itself is a
-/// later.
+/// This enum names the phases so an implementation (or a trace) can say <i>which</i> gate rejected a
+/// shot.  <b>No logic lives here.</b>
 /// </para>
 /// <para>
-/// Source of truth: and the scanner entry for <c>0x07C50</c> (VERIFIED, 362 B, <c>RET 0xC</c>),
-/// which enumerates the eight in order.  The predicate takes the attacker and target far-pointers, a
+/// The function is 362 B and ends <c>RET 0xC</c>.  The predicate takes the attacker and target far-pointers, a
 /// weapon scoring record near-pointer and a sight-line flag, and returns <c>AL = 1</c> when the shot
 /// is eligible.  Its wrapper <c>combat_target_qualify_from_globals @0x07DBA</c> supplies the weapon
 /// record as <c>statblock[slot_idx × 2 + 0x0E]</c> — i.e. the <see cref="WeaponClass"/> descriptor.

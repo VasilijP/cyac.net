@@ -39,7 +39,7 @@ public readonly record struct EnvelopePoint(short AirspeedFps, short AltitudeEig
 /// (CBW @<c>image@0x2AB47</c>), and the key it is given is master <c>+0xD7</c> — the integer part of
 /// the Q8.8 load factor.  So the curve reads: <i>"at this load factor, the maximum altitude
 /// attainable at each airspeed"</i> — zero at the stall end, rising to a peak, falling back to zero
-/// at the high-speed end.  Source: <c>src/CYAC.Formats/EaLib/FlightModelDecoder.cs</c> header.
+/// at the high-speed end.  Format reader: <c>CYAC.Formats.EaLib.FlightModelDecoder</c>.
 /// </para>
 /// <para>
 /// <b>Slots past <see cref="PointCount"/> are filler</b> — stale authoring-tool buffer bytes, not
@@ -76,9 +76,8 @@ public sealed class EnvelopeCurve
     /// <c>+0x00</c> — the load factor in G this curve describes; the lookup key, signed, −4..+9.
     /// </summary>
     /// <remarks>
-    /// <c>rec[i].ordinal == i − 4</c> in every shipped file (verified over all six).  The round-13b
-    /// note "likely AoA index" is superseded: master <c>+0xD7</c> is the
-    /// integer part of the Q8.8 <b>load factor</b>, so the FME is a V-n (speed-vs-g) envelope.
+    /// <c>rec[i].ordinal == i − 4</c> in every shipped file (verified over all six).  It is not an AoA
+    /// index: master <c>+0xD7</c> is the integer part of the Q8.8 <b>load factor</b>, so the FME is a V-n (speed-vs-g) envelope.
     /// </remarks>
     [OriginalField("+0x00", "ordinal_i8")]
     public sbyte LoadFactorG { get; }

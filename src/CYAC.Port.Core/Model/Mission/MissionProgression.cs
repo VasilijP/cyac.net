@@ -9,8 +9,8 @@ namespace CYAC.Port.Core.Model.Mission;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The system stayed invisible for a hundred rounds because the shipped <c>sources/yeager.cfg</c> is <b>all
-/// 0x02</b> — a completed save, which makes the gate an unconditional pass.
+/// The shipped <c>yeager.cfg</c> is <b>all 0x02</b> — a completed save, which makes the gate an
+/// unconditional pass.
 /// </para>
 /// <list type="bullet">
 /// <item><description><b>Gate</b> — <c>scenario_record_unlock_gate @image@0x246DE</c>:
@@ -28,7 +28,7 @@ namespace CYAC.Port.Core.Model.Mission;
 /// INT-only.  Indices are scenario <b>record indices</b> (the record's own <c>+0x00</c> byte), which is why they
 /// must stay inside 0..49: the array's 51st byte is <c>g_record_filename_buf [0xEF82]</c>, so an out-of-range
 /// index would have the mission-end writer increment the first character of the active <c>.S</c> filename
-/// (<c>ScenarioBinDecoder.ValidateRecordIndex</c>).
+/// (<see cref="ValidateRecordIndex(int)"/>).
 /// </para>
 /// </remarks>
 [OriginalGlobal("g_mission_unlock_array")]
@@ -47,8 +47,8 @@ public sealed class MissionProgression
 
     /// <summary>
     /// The record indices a fresh install unlocks outright: the first mission of each era.
-    /// <c>image@0x2D809</c> writes 2 at <c>+0x00</c>, <c>+0x11</c> and <c>+0x21</c>, and the scanner
-    /// names the latter two <c>g_mission_unlock_korea_base</c> / <c>g_mission_unlock_vietnam_base</c>.
+    /// <c>image@0x2D809</c> writes 2 at <c>+0x00</c>, <c>+0x11</c> and <c>+0x21</c>; the latter two are
+    /// named <c>g_mission_unlock_korea_base</c> / <c>g_mission_unlock_vietnam_base</c>.
     /// </summary>
     public static IReadOnlyList<int> EraFirstRecordIndices { get; } = [0, 17, 33];
 
@@ -111,8 +111,7 @@ public sealed class MissionProgression
     /// <remarks>
     /// The <c>i &gt;= 1</c> arm matters: the original's <c>cmp ax,1 / jl</c> (<c>image@0x246E7</c>)
     /// returns 0 for record 0 <b>before</b> the <c>[bx+0xEF4F]</c> load can happen, so the byte in
-    /// front of the array is never actually read.  (*.c</c> Notes §A says the opposite in prose while
-    /// its own C body has it right — reported.)
+    /// front of the array is never actually read.
     /// </remarks>
     /// <param name="recordIndex">A scenario record index, 0..49.</param>
     public bool IsUnlocked(int recordIndex)
@@ -142,6 +141,7 @@ public sealed class MissionProgression
     /// by one and clamp it at <see cref="UnlockThreshold"/>.
     /// </summary>
     /// <remarks>
+    /// A byte of 3 (the Ace's Challenge check mark) is left alone — a port choice, see the body.
     /// The original runs it on the way out of <i>any</i> ended mission — the increment is not
     /// conditional on success at this site, so "1" means attempted and "2" means the record (and the
     /// next one) are open.
@@ -150,6 +150,15 @@ public sealed class MissionProgression
     public void RecordMissionEnd(int recordIndex)
     {
         ThrowIfOutOfRange(recordIndex);
+
+        // Port choice: a check mark is permanent.  The original runs this +1/clamp before its Ace's
+        // Challenge test, so a later survived sortie that does not re-earn the mark turns 3 into 4 into 2
+        // (image@0x25C8D..0x25C94) and the mark is lost.  Here a 3 stays 3.
+        if (_slots[recordIndex] == AceValue)
+        {
+            return;
+        }
+
         if (_slots[recordIndex] < UnlockThreshold)
         {
             _slots[recordIndex]++;
@@ -158,6 +167,34 @@ public sealed class MissionProgression
         {
             _slots[recordIndex] = UnlockThreshold;
         }
+    }
+
+    /// <summary>
+    /// The Ace's Challenge byte: 3 (<c>mov byte [si],3</c> @<c>image@0x25D0F</c>; the picker's check mark,
+    /// <c>cmp byte [bx+0xEF50],3</c> @<c>image@0x24CDE</c>).  <see cref="MissionSlotState.Ace"/>.
+    /// </summary>
+    public const byte AceValue = (byte)MissionSlotState.Ace;
+
+    /// <summary>Whether the picker draws a record's check mark: its byte is 3 or more.</summary>
+    /// <param name="recordIndex">A scenario record index, 0..49.</param>
+    /// <remarks>The picker's test is <c>cmp byte [bx+0xEF50],3 / jb</c> (<c>image@0x24CDE</c>), so a hand-edited
+    /// byte above 3 draws it too; the game itself never leaves one (3 → 4 is clamped to 2 at once,
+    /// <c>image@0x25C94</c>).</remarks>
+    public bool IsAce(int recordIndex)
+    {
+        ThrowIfOutOfRange(recordIndex);
+        return _slots[recordIndex] >= AceValue;
+    }
+
+    /// <summary>
+    /// The Ace's Challenge write (<c>mov byte [si],3</c> @<c>image@0x25D0F</c>): the record's byte
+    /// becomes 3.  The caller decides whether it was earned (<c>CYAC.Port.Host.Stats.AceChallenge</c>).
+    /// </summary>
+    /// <param name="recordIndex">The record just flown, 0..49.</param>
+    public void RecordAce(int recordIndex)
+    {
+        ThrowIfOutOfRange(recordIndex);
+        _slots[recordIndex] = AceValue;
     }
 
     /// <summary>True when every record has reached the threshold — what the shipped cfg looks like.</summary>
@@ -177,10 +214,8 @@ public sealed class MissionProgression
     /// Why <paramref name="recordIndex"/> may not be used as a record index, or <see langword="null"/>.
     /// </summary>
     /// <remarks>
-    /// <c>ScenarioBinDecoder.ValidateRecordIndex</c> lived in
-    /// <c>CYAC.Formats</c>, which the data-tree rule retires from the runtime.  The message keeps the fact that
-    /// made it worth having: the array this index keys is fixed at 50 slots (<c>g_mission_unlock_array
-    /// [0xEF50]</c>, cfg@0x24..0x55), so an out-of-range index writes over whatever follows it in
+    /// The array this index keys is fixed at 50 slots (<c>g_mission_unlock_array [0xEF50]</c>,
+    /// cfg@0x24..0x55), so in the original an out-of-range index writes over whatever follows it in
     /// DGROUP — the engine's own capacity wall.
     /// </remarks>
     /// <param name="recordIndex">The candidate record index.</param>

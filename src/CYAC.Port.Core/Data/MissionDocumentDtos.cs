@@ -4,10 +4,10 @@ using System.Text.Json.Serialization;
 namespace CYAC.Port.Core.Data;
 
 // Wire format of <data>/missions/<name>.json and <data>/world/<name>.json — one `.S` mission or
-// `.W` theater catalog.  This is the RUNTIME's read side (the data-tree rule): the port models a
+// `.W` theater catalog.  This is the RUNTIME's read side: the port models a
 // mission from this document and never opens 2b.lib.
 //
-// The `data` section is the authoring model the mission-system work proved round-trip byte-exact for all
+// The `data` section is the authoring model, which round-trips byte-exact for all
 // 54 shipped containers (`cyac-s-data-model-v1`), plus two reversible supersets the transform adds:
 // an `ai_script` attribute carries structured `script` steps instead of raw `hex`, and objects carry
 // `_`-prefixed derived annotations.  Fields the transform needs but the runtime does not (the
@@ -439,7 +439,7 @@ public sealed class MissionWinRuleParamDto
     public bool AnchorMatched { get; init; }
 }
 
-/// <summary>A mission's rules, as far as the project has decoded them.</summary>
+/// <summary>A mission's rules, as far as they are decoded.</summary>
 public sealed class MissionWinRulesDto
 {
     /// <summary><c>template</c> or the name of a bespoke shape.</summary>
@@ -460,7 +460,7 @@ public sealed class MissionWinRulesDto
 
     /// <summary>
     /// The canonical statement IR, present for the 46 modelled missions.  It is trustworthy because
-    /// the project's synthesizer re-emits the ORIGINAL module bytes from it —
+    /// the transform's synthesizer re-emits the ORIGINAL module bytes from it —
     /// <see cref="IrReproducesTheModule"/> records whether that held for this module.
     /// </summary>
     [JsonPropertyName("model")]

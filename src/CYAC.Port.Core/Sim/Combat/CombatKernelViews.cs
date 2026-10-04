@@ -180,7 +180,7 @@ public readonly struct CombatObjectView(PoolArena arena, ushort offset)
 
     /// <summary>
     /// <c>object_pool_get_engagement_nearptr @image@0x02276</c> — the WORD stored at
-    /// <see cref="EngagementBlockRef"/>, i.e. the engagement block's <c>+0x00</c>, which an earlier pass proved is
+    /// <see cref="EngagementBlockRef"/>, i.e. the engagement block's <c>+0x00</c>, which is
     /// the <c>s_engagement_class_proto</c>'s DGROUP near offset.
     /// </summary>
     public ushort EngagementPrototypeRef => _arena.Word(EngagementBlockRef);
@@ -243,7 +243,7 @@ public readonly struct EngagementBlockView(PoolArena arena, ushort offset)
 /// </summary>
 /// <remarks>
 /// The shipped table is 20 records of <see cref="Model.Combat.WeaponClass.RecordBytes"/> bytes at
-/// DGROUP <c>0x1158</c> (lists it in <c>staticTables</c>), but the row never indexes it — it
+/// DGROUP <c>0x1158</c>, but the row never indexes it — it
 /// follows the near pointer in <c>s_combat_spawn_record[+0x00]</c>.
 /// </remarks>
 /// <param name="data">The constant-table seam.</param>

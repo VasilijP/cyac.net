@@ -5,7 +5,7 @@ namespace CYAC.Port.Core.Data;
 // Wire format of <data>/scenarios.json — the mission picker's catalog (2a.lib::scenario.bin).
 //
 // The RUNTIME reads scenarios.json, so its
-// wire format belongs beside the runtime, next to T5's exe-table and aircraft documents.  The tool
+// wire format belongs beside the runtime, next to the exe-table and aircraft documents.  The tool
 // still writes them through the same declarations, so the two halves cannot disagree.
 
 /// <summary>Bytes a model does not explain, kept so the round trip still closes.</summary>
@@ -24,7 +24,7 @@ public sealed class ResidueSpanDto
 /// One <c>scenario.bin</c> record: a line of the mission picker.
 /// </summary>
 /// <remarks>
-/// Field map: KNOWN_FIELDS["s_scenario_record"]</c> (stride <c>0xA4</c>).  <c>_</c>-prefixed fields are derived names for readers and are ignored
+/// The original <c>s_scenario_record</c> (stride <c>0xA4</c>).  <c>_</c>-prefixed fields are derived names for readers and are ignored
 /// when the document is read back.
 /// </remarks>
 public sealed class ScenarioEntryDto
@@ -122,9 +122,9 @@ public sealed class ScenarioCatalogDto
     public List<ScenarioEntryDto>? Missions { get; init; }
 
     /// <summary>
-    /// Law L4: bytes the record model does not explain — a string field's padding that is not zero,
-    /// for instance.  Empty on the shipping catalog (a padding audit found all 200 string
-    /// fields NUL-padded), and applied over the re-emitted body on the way back.
+    /// Bytes the record model does not explain — a string field's padding that is not zero,
+    /// for instance.  Empty on the shipping catalog (all 200 string fields are
+    /// NUL-padded), and applied over the re-emitted body on the way back.
     /// </summary>
     [JsonPropertyName("unknownResidue")]
     public List<ResidueSpanDto>? UnknownResidue { get; init; }

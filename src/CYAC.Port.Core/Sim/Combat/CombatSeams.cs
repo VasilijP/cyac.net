@@ -9,11 +9,11 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </summary>
 /// <remarks>
 /// <para>
-/// These records live in DGROUP at roughly <c>0x1812..0x24E8</c> (measured on the reference arena's
-/// five distinct prototypes) — OUTSIDE every window a combat trace dumps.  They are mission-load
+/// These records live in DGROUP at roughly <c>0x1812..0x24E8</c> (where the reference arena's
+/// five distinct prototypes lie) — OUTSIDE every window a combat trace dumps.  They are mission-load
 /// constants, so a seam is the honest shape: the port's own runtime will hand the kernel a table
-/// built from the transformed data tree, and a verification test hands it one built from the L1
-/// image it locates by walk-up.
+/// built from the transformed data tree, and a verification test hands it one built from the unpacked
+/// game image.
 /// </para>
 /// <para>
 /// A trace that carried the prototype region would let a
@@ -95,10 +95,9 @@ public interface IEngagementPrototypes
 /// <remarks>
 /// <para>
 /// It has EXACTLY ONE door image-wide: the <c>call 0x416c</c> at <c>image@0x073E5</c> inside
-/// <c>engagement_expiry_loop</c> (re-verified here with the 64-KB wrap rule).  So the whole FSM is
-/// reachable only through this seam, which is why C1 can verify the loop's own bookkeeping before
-/// C3b exists: a verification implementation installs the recorded post-call state from the trace's
-/// P2 exit record.
+/// <c>engagement_expiry_loop</c>.  So the whole FSM is reachable only through this seam, and a
+/// verification implementation can install the recorded post-call state from the trace's exit
+/// record for this call.
 /// </para>
 /// <para>
 /// It takes no arguments and returns nothing: the original reads and writes the DGROUP scratch and
@@ -115,10 +114,10 @@ public interface IEngagementNodePass
     void Run(CombatRegisters registers, PoolArena arena, ushort nodeRef);
 }
 
-/// <summary>A node pass that does nothing — for a loop assembled before C3b lands.</summary>
+/// <summary>A node pass that does nothing — for a loop assembled without the per-node FSM.</summary>
 /// <remarks>
 /// Deliberately not a silent default: a caller has to name it, so "the FSM did not run" is always a
-/// visible decision in the calling code (the K5 convention).
+/// visible decision in the calling code.
 /// </remarks>
 public sealed class NoEngagementNodePass : IEngagementNodePass
 {
@@ -154,7 +153,7 @@ public interface ICombatEvents
     /// <summary>
     /// <c>scene_setup_or_camera_reset @image@0x22643</c> with <c>AL = 3</c>
     /// (<c>lcall 0x324c:0x183</c> @<c>image@0x07413</c>) — the post-drain camera reset the kill flag
-    /// arms.  Its <c>+0x122 := 0</c> write is the flight-end channel an earlier pass named.
+    /// arms.  Its <c>+0x122 := 0</c> write is the flight-end channel.
     /// </summary>
     /// <param name="mode">The mode byte the original leaves in <c>AL</c> — always 3 at this site.</param>
     void ResetSceneCamera(byte mode);
@@ -195,7 +194,7 @@ public sealed class NullCombatEvents : ICombatEvents
 }
 
 /// <summary>
-/// The random draws the C1 combat pieces make, each named after the original entry point.
+/// The random draws the expiry loop's combat pieces make, each named after the original entry point.
 /// </summary>
 /// <remarks>
 /// Under <c>det_v1</c> every <c>Sim.*</c> site shares ONE LFSR16 word, <c>g_prng_state_lo

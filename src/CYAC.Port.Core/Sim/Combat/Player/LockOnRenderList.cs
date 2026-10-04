@@ -1,7 +1,7 @@
 namespace CYAC.Port.Core.Sim.Combat.Player;
 
 /// <summary>
-/// <c>world_grid_frustum_query_and_select @image@0x28540</c> (P20) as
+/// <c>world_grid_frustum_query_and_select @image@0x28540</c> as
 /// <c>engagement_object_frustum_qualify</c>'s FIFTH gate calls it
 /// (<c>lcall 0x3840:0x140</c> @<c>image@0x031B4</c>).
 /// </summary>
@@ -29,14 +29,14 @@ public interface ILockOnGridQuery
 /// </summary>
 /// <remarks>
 /// <para>
-/// Trace format v1.6's stage window <c>render_slot_block [0xD8A4]+0xBB8</c> (ask G1) puts the
+/// Trace format v1.6's stage window <c>render_slot_block [0xD8A4]+0xBB8</c> puts the
 /// whole 3,000-byte renderer arena on every stage record, and
 /// <see cref="ObjectScreenProjection"/> reconstructs the projector from the bytes, so this class
 /// runs the arms outright.
 /// </para>
 /// <para>
 /// The only question left outside is the FIFTH frustum gate, the world-grid line-of-sight query
-/// (<see cref="ILockOnGridQuery"/>) — the same P20 seam every other combat piece
+/// (<see cref="ILockOnGridQuery"/>) — the same grid-query seam every other combat piece
 /// keeps.
 /// </para>
 /// </remarks>

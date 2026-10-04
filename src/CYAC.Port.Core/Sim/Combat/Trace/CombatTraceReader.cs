@@ -108,8 +108,7 @@ public sealed class CombatTraceFrame
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Written from alone</b> (§0: "which must be implementable from this document alone; the port
-/// never references the emulator").  One JSON header line, then variable-count records distinguished
+/// One JSON header line, then variable-count records distinguished
 /// by a leading <c>kind</c> byte whose length the header gives. A trailing partial record means the
 /// producer was killed mid-write and is DISCARDED; an unknown <c>kind</c> means a newer producer and
 /// the reader STOPS, because it cannot know the length.
@@ -217,7 +216,7 @@ public sealed class CombatTraceReader : IDisposable
             int length = Header.RecordLength((byte)kind);
             if (length < 0)
             {
-                // §1: an unknown kind means a newer producer.  A v1 reader cannot know the record's
+                // An unknown kind means a newer producer.  A v1 reader cannot know the record's
                 // length, so it must STOP and report rather than resynchronise on a guess.
                 StoppedAtUnknownKind = true;
                 yield break;

@@ -1,7 +1,7 @@
 {
   "format": "cyac.marking-font/1",
   "name": "cyac-stencil-sans",
-  "about": "The port's stroke font for aircraft codes, serials and numbers (doc/port-vector-markings-spec.md §3.1). Each glyph is a list of polylines in a 1-unit-high em box (x 0..0.6, y up from the baseline), stroked strokeWidth wide with round caps; a character advances `advance`. Authored by hand 2026-09-11 — a plain sans with a stencil feel; edit freely, the layout is computed from these numbers.",
+  "about": "The port's stroke font for aircraft codes, serials and numbers. Each glyph is a list of polylines in a 1-unit-high em box (x 0..0.6, y up from the baseline), stroked strokeWidth wide with round caps; a character advances `advance`. a plain sans with a stencil feel; edit freely, the layout is computed from these numbers.",
   "strokeWidth": 0.15,
   "advance": 0.78,
   "glyphs": {

@@ -14,7 +14,7 @@ namespace CYAC.Port.Core.Data;
 /// Where a transformed table came from in the original executable.
 /// </summary>
 /// <remarks>
-/// Every field is knowledge, not data: an <c>image@</c> offset into the unpacked layer-1 image, the
+/// Every field is knowledge, not data: an <c>image@</c> offset into the unpacked image, the
 /// DGROUP offset when the table lives in DGROUP (base <c>image@0x3BD60</c>), the <c>seg:off</c> far
 /// address when the original addresses it through a far pointer, and the extent.  It is what makes
 /// the round trip checkable — <c>--verify</c> re-encodes the document and diffs it against exactly
@@ -22,7 +22,7 @@ namespace CYAC.Port.Core.Data;
 /// </remarks>
 public sealed class DataSourceDto
 {
-    /// <summary>Byte offset into the unpacked L1 image, as <c>"0xNNNNN"</c>.</summary>
+    /// <summary>Byte offset into the unpacked image, as <c>"0xNNNNN"</c>.</summary>
     [JsonPropertyName("image")]
     public string? Image { get; init; }
 
@@ -42,14 +42,14 @@ public sealed class DataSourceDto
     [JsonPropertyName("entries")]
     public int? Entries { get; init; }
 
-    /// <summary>The element's type in the project's vocabulary (<c>u8</c>, <c>i16</c>, a struct name).</summary>
+    /// <summary>The element's type in the schema's vocabulary (<c>u8</c>, <c>i16</c>, a struct name).</summary>
     [JsonPropertyName("elementType")]
     public string? ElementType { get; init; }
 }
 
 /// <summary>
-/// A run of bytes at a known offset — the law-L4 carrier for whatever a field model does not
-/// reproduce.
+/// A run of bytes at a known offset — the carrier for whatever a field model does not reproduce,
+/// so no byte is dropped.
 /// </summary>
 /// <param name="Offset">The span's offset inside the region, as <c>"0xNN"</c>.</param>
 /// <param name="Hex">Its bytes, upper-case hex.</param>
@@ -61,10 +61,9 @@ public sealed record ByteSpanDto(
 /// A proven closed-form generator for a table, when one exists.
 /// </summary>
 /// <remarks>
-/// Law L1 allows a <b>proven</b> formula to be computed rather than shipped: the arctangent octant
-/// table has one (B2), the quarter-sine table provably has none.  The table is extracted either
-/// way — the generator claim is recorded so a reader can check it, and
-/// <c>Atan2TableTests</c> re-derives the computed table and diffs it against the extracted one.
+/// A <b>proven</b> formula may be computed rather than shipped: the arctangent octant table has one,
+/// the quarter-sine table provably has none.  The table is extracted either way — the generator
+/// claim is recorded so a reader can check it.
 /// </remarks>
 public sealed class TableGeneratorDto
 {
@@ -312,7 +311,7 @@ public sealed class FarPointerDto
     [JsonPropertyName("segment")]
     public string? Segment { get; init; }
 
-    /// <summary>The byte the pair addresses in the L1 image, or absent for a NULL pointer.</summary>
+    /// <summary>The byte the pair addresses in the unpacked image, or absent for a NULL pointer.</summary>
     [JsonPropertyName("imageOffset")]
     public string? ImageOffset { get; init; }
 }
@@ -388,9 +387,8 @@ public sealed class ExeStringZoneDto
 
     /// <summary>
     /// Everything in the region that is not a printable NUL-terminated literal: padding, embedded
-    /// tables and binary blobs, each span at its offset inside the region.  Law L4 — carried and
-    /// counted, never dropped; this is the burn-down that says how much of the "strings" fog is not
-    /// actually strings.
+    /// tables and binary blobs, each span at its offset inside the region.  Carried and counted,
+    /// never dropped: this says how much of the region is not actually strings.
     /// </summary>
     [JsonPropertyName("unknown_spans")]
     public List<ByteSpanDto>? UnknownSpans { get; init; }

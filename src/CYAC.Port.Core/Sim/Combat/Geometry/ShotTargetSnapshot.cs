@@ -19,8 +19,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// intercept position visibly lags the target by up to a frame.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes <c>image@0x08510..0x0864C</c> (
-///).  The port implements the ACTIVE compute path too.
+/// Source of truth: the original's bytes <c>image@0x08510..0x0864C</c>.  The port implements the ACTIVE compute path too.
 /// </para>
 /// </remarks>
 public static class ShotTargetSnapshot
@@ -113,7 +112,7 @@ public static class ShotTargetSnapshot
         // FW-190A (`0x1812 + 0x20C = 0x1A1E` → 0x3240, whose `+0x16` word at DGROUP 0x3256 is
         // 0x0000) — divides by zero at `image@0x085FC`, a shipped `#DE`. For the MiG-15 (`0x1F60 +
         // 0x20C = 0x216C` → 0x4960) the "descriptor" is inside `g_view_mode_label_ptr_table` /
-        // `g_film_obj_type_table` (``).
+        // `g_film_obj_type_table`.
         //
         // PORT CHOICE (quirk `acq-no-weapon-slot-indexes-past-the-table`, FIX): the sentinel means
         // "this engagement has no weapon at all", so there is no shot whose flight time could move
@@ -211,7 +210,7 @@ public static class ShotTargetSnapshot
     /// </summary>
     /// <remarks>
     /// Eight of the 48 destination bytes have nowhere to land: <c>[0xEDC6..0xEDCD]</c> is a DGROUP
-    /// HOLE that no combat register window covers — neither C0's trace layout nor the port's own
+    /// HOLE that no combat register window covers — neither the trace layout nor the port's own
     /// <see cref="CombatRegisterWindows"/> declaration (the two agree).  Nothing in this subsystem
     /// reads them, so they are COUNTED (<see cref="EngagementGeometryCensus.SnapshotHoleBytes"/>)
     /// rather than silently dropped.

@@ -10,14 +10,13 @@ namespace CYAC.Port.Core.Sim.Combat.Vm;
 /// <para>
 /// Source of truth, in order: the bytes (the low dispatch <c>image@0x0540E</c>, the
 /// <c>0x0B/0x0C/0x0D + 0xD5/0xD6/0xD7</c> sub-dispatch <c>image@0x0572C</c> and the ten-entry word
-/// jump table at <c>image@0x0577A</c> reached from <c>image@0x0575C</c>);
+/// jump table at <c>image@0x0577A</c> reached from <c>image@0x0575C</c>).
 /// </para>
 /// <para>
 /// Encoding: every instruction is <c>[delay u16 LE][opcode u8][operands 0..N]</c>.  The fetch loop
 /// at <c>image@0x05400</c> reads the delay word FIRST (<c>engagement_script_read_word
 /// @image@0x0767A</c>) and then the opcode byte (<c>engagement_script_read_byte
-/// @image@0x07666</c>).  The one exception the doc calls out — "<c>0xD8</c> ignores the prefix" —
-/// is a doc wording slip, not a decode rule: <c>0xD8</c> reads the same leading delay word as
+/// @image@0x07666</c>).  <c>0xD8</c> is no exception: it reads the same leading delay word as
 /// everything else and simply never commits it (<c>image@0x0548E</c> goes straight to
 /// <c>read_word</c> for its own flags operand).
 /// </para>
@@ -237,7 +236,7 @@ public readonly record struct AiScriptInstruction(
 /// <remarks>
 /// <para>
 /// This is a DISASSEMBLER, not the interpreter: it exists so a test can prove a generated or authored
-/// program's shape, and so the port agrees with on every buffer the C0 traces recorded.
+/// program's shape, and so the port can be checked against every buffer the reference traces recorded.
 /// <see cref="EngagementVm"/> does its own fetching through the same three helpers the original uses,
 /// because the interpreter's PC is a piece of verified state.
 /// </para>

@@ -3,10 +3,10 @@
   "source": "doc/scanner.py (KNOWN_GLOBALS / KNOWN_GLOBAL_TYPES / KNOWN_FIELDS)",
   "generated_by": "doc/port_schema_export.py \u2014 regenerate after scanner merges",
   "counts": {
-   "globals": 1387,
-   "typed_globals": 1242,
+   "globals": 1389,
+   "typed_globals": 1245,
    "structs": 76,
-   "struct_fields": 794
+   "struct_fields": 798
   }
  },
  "globals": [
@@ -5248,7 +5248,7 @@
   },
   {
    "offset": 47446,
-   "name": "g_player_xy_clamp_x_flag",
+   "name": "g_player_has_been_airborne_latch",
    "type": "bool8",
    "width": 1,
    "count": 1
@@ -5857,7 +5857,7 @@
   },
   {
    "offset": 48384,
-   "name": "g_weapon_score_accum",
+   "name": "g_oil_leak_rate",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -5899,7 +5899,7 @@
   },
   {
    "offset": 48402,
-   "name": "g_cannon_hit_bitmask",
+   "name": "g_hydraulic_leak_rate",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -6038,6 +6038,20 @@
    "count": 1
   },
   {
+   "offset": 48506,
+   "name": "g_film_start_time_lo",
+   "type": "u16",
+   "width": 2,
+   "count": 1
+  },
+  {
+   "offset": 48508,
+   "name": "g_film_start_time_hi",
+   "type": "u16",
+   "width": 2,
+   "count": 1
+  },
+  {
    "offset": 48510,
    "name": "g_film_telemetry_read_ptr",
    "type": "u16",
@@ -6102,14 +6116,14 @@
   },
   {
    "offset": 48528,
-   "name": "g_film_record_anchor_lo",
+   "name": "g_film_end_time_lo",
    "type": "u16",
    "width": 2,
    "count": 1
   },
   {
    "offset": 48530,
-   "name": "g_film_record_anchor_hi",
+   "name": "g_film_end_time_hi",
    "type": "u16",
    "width": 2,
    "count": 1
@@ -6676,7 +6690,7 @@
   },
   {
    "offset": 58478,
-   "name": "g_mission_byte_flag_E46E",
+   "name": "g_help_used_latch",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -6690,10 +6704,10 @@
   },
   {
    "offset": 58480,
-   "name": "g_deadzone_enable_flag",
-   "type": null,
-   "width": null,
-   "count": null
+   "name": "g_view_is_cockpit_flag",
+   "type": "u8",
+   "width": 1,
+   "count": 1
   },
   {
    "offset": 58481,
@@ -6760,14 +6774,14 @@
   },
   {
    "offset": 58498,
-   "name": "g_joystick_mid_axis_hi",
+   "name": "g_audio_device_type",
    "type": "u8",
    "width": 1,
    "count": 1
   },
   {
    "offset": 58499,
-   "name": "g_audio_mute_mask",
+   "name": "g_sound_enable_mask",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -7635,7 +7649,7 @@
   },
   {
    "offset": 60054,
-   "name": "g_dial_slot_4_bearing_pointer",
+   "name": "g_dial_slot_4_waypoint_bearing",
    "type": "i16[36]",
    "width": 2,
    "count": 36
@@ -7663,21 +7677,21 @@
   },
   {
    "offset": 60270,
-   "name": "g_dial_slot_7_pct_meter_a",
+   "name": "g_dial_slot_7_hydraulic_pressure",
    "type": "i16[36]",
    "width": 2,
    "count": 36
   },
   {
    "offset": 60342,
-   "name": "g_dial_slot_8_pct_meter_b",
+   "name": "g_dial_slot_8_oil_pressure",
    "type": "i16[36]",
    "width": 2,
    "count": 36
   },
   {
    "offset": 60414,
-   "name": "g_dial_slot_9_pct_meter_c",
+   "name": "g_dial_slot_9_engine_temp",
    "type": "i16[36]",
    "width": 2,
    "count": 36
@@ -8426,7 +8440,7 @@
   },
   {
    "offset": 61258,
-   "name": "g_rwr_lock_active_flag",
+   "name": "g_player_aircraft_has_rwr",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -8706,7 +8720,7 @@
   },
   {
    "offset": 61634,
-   "name": "g_scene_word_F0C2",
+   "name": "g_radar_missiles_at_player",
    "type": "u16",
    "width": 2,
    "count": 1
@@ -8790,14 +8804,14 @@
   },
   {
    "offset": 61668,
-   "name": "g_render_byte_flag_F0E4",
+   "name": "g_unscored_mission_flag",
    "type": "u8",
    "width": 1,
    "count": 1
   },
   {
    "offset": 61669,
-   "name": "g_render_byte_flag_F0E5",
+   "name": "g_player_armed_flag",
    "type": "flag8",
    "width": 1,
    "count": 1
@@ -9294,7 +9308,7 @@
   },
   {
    "offset": 61879,
-   "name": "g_lock_type_byte",
+   "name": "g_target_lock_phase",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -9427,28 +9441,28 @@
   },
   {
    "offset": 61912,
-   "name": "g_engagement_pct_meter_a",
+   "name": "g_hydraulic_pressure_pct",
    "type": "i8",
    "width": 1,
    "count": 1
   },
   {
    "offset": 61913,
-   "name": "g_engagement_pct_meter_b",
+   "name": "g_oil_pressure_pct",
    "type": "i8",
    "width": 1,
    "count": 1
   },
   {
    "offset": 61914,
-   "name": "g_engagement_pct_meter_c",
+   "name": "g_engine_temp_pct",
    "type": "i8",
    "width": 1,
    "count": 1
   },
   {
    "offset": 61915,
-   "name": "g_weapon_burst_state_a",
+   "name": "g_engine_temp_rise_rate",
    "type": "u8",
    "width": 1,
    "count": 1
@@ -9732,7 +9746,7 @@
    },
    {
     "offset": 2,
-    "descriptor": "insignia_idx_u8"
+    "descriptor": "player_side_idx_u8"
    },
    {
     "offset": 3,
@@ -9998,7 +10012,7 @@
   "s_film_slot_state": [
    {
     "offset": 0,
-    "descriptor": "type_id_u16"
+    "descriptor": "descriptor_nearptr"
    },
    {
     "offset": 2,
@@ -10006,7 +10020,7 @@
    },
    {
     "offset": 4,
-    "descriptor": "live_preserved_u16"
+    "descriptor": "next_sibling_off_nearptr"
    },
    {
     "offset": 6,
@@ -10582,7 +10596,7 @@
    },
    {
     "offset": 204,
-    "descriptor": "armament_count_u16"
+    "descriptor": "fuel_burn_rate_u16"
    },
    {
     "offset": 208,
@@ -10910,7 +10924,7 @@
    },
    {
     "offset": 204,
-    "descriptor": "fuel_rate_u8"
+    "descriptor": "fuel_burn_rate_u16"
    },
    {
     "offset": 208,
@@ -11038,7 +11052,7 @@
    },
    {
     "offset": 276,
-    "descriptor": "state_114_i16"
+    "descriptor": "service_ceiling_hi_i16"
    },
    {
     "offset": 278,
@@ -12282,55 +12296,55 @@
    },
    {
     "offset": 14,
-    "descriptor": "param0_u16"
+    "descriptor": "min_value_i16"
    },
    {
     "offset": 16,
-    "descriptor": "param1_u16"
+    "descriptor": "max_value_i16"
    },
    {
     "offset": 18,
-    "descriptor": "param2_u16"
+    "descriptor": "position_zero_i16"
    },
    {
     "offset": 20,
-    "descriptor": "keyframe_count_i16"
+    "descriptor": "needle_count_i16"
    },
    {
     "offset": 30,
-    "descriptor": "amplitude_i16"
+    "descriptor": "radius_i16"
    },
    {
     "offset": 32,
-    "descriptor": "screen_cur_x_i16"
+    "descriptor": "save_box_x_i16"
    },
    {
     "offset": 34,
-    "descriptor": "screen_cur_y_i16"
+    "descriptor": "save_box_y_i16"
    },
    {
     "offset": 36,
-    "descriptor": "screen_cur_w_i16"
+    "descriptor": "save_box_w_i16"
    },
    {
     "offset": 38,
-    "descriptor": "screen_cur_h_i16"
+    "descriptor": "save_box_h_i16"
    },
    {
     "offset": 40,
-    "descriptor": "screen_old_x_i16"
+    "descriptor": "other_save_box_x_i16"
    },
    {
     "offset": 42,
-    "descriptor": "screen_old_y_i16"
+    "descriptor": "other_save_box_y_i16"
    },
    {
     "offset": 44,
-    "descriptor": "screen_old_w_i16"
+    "descriptor": "other_save_box_w_i16"
    },
    {
     "offset": 46,
-    "descriptor": "screen_old_h_i16"
+    "descriptor": "other_save_box_h_i16"
    },
    {
     "offset": 48,
@@ -12346,27 +12360,27 @@
    },
    {
     "offset": 62,
-    "descriptor": "scroll_step_i16"
+    "descriptor": "update_rate_i16"
    },
    {
     "offset": 64,
-    "descriptor": "time_accum_lo_u16"
+    "descriptor": "next_update_lo_u16"
    },
    {
     "offset": 66,
-    "descriptor": "time_accum_hi_u16"
+    "descriptor": "next_update_hi_u16"
    },
    {
     "offset": 68,
-    "descriptor": "dirty_flag_u8"
+    "descriptor": "update_from_other_page_u8"
    },
    {
     "offset": 69,
-    "descriptor": "slot_present_flag_u8"
+    "descriptor": "used_u8"
    },
    {
     "offset": 70,
-    "descriptor": "direction_invert_u8"
+    "descriptor": "reverse_u8"
    }
   ],
   "s_pi_bin_entry": [
@@ -12504,11 +12518,11 @@
    },
    {
     "offset": 5,
-    "descriptor": "anchor_ptr_1_u32"
+    "descriptor": "time_start_i32"
    },
    {
     "offset": 9,
-    "descriptor": "anchor_ptr_2_u32"
+    "descriptor": "time_end_i32"
    },
    {
     "offset": 13,
@@ -12516,7 +12530,23 @@
    },
    {
     "offset": 15,
-    "descriptor": "wraparound_counter_u16"
+    "descriptor": "slot_records_u8x720"
+   },
+   {
+    "offset": 735,
+    "descriptor": "misc_state_u8x6"
+   },
+   {
+    "offset": 741,
+    "descriptor": "era_selector_u16"
+   },
+   {
+    "offset": 743,
+    "descriptor": "scene_misc_state_100_u16"
+   },
+   {
+    "offset": 745,
+    "descriptor": "active_aircraft_idx_u16"
    }
   ],
   "s_menu_descriptor": [
@@ -13111,7 +13141,7 @@
   "s_dial_instrument_record": 71,
   "s_pi_bin_entry": null,
   "s_pi_bin_hint": null,
-  "s_film_file_header": 17,
+  "s_film_file_header": 747,
   "s_menu_descriptor": 24,
   "s_pi_bin_file_header": 74,
   "s_5x06_table_entry": 6,

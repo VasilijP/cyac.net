@@ -10,8 +10,7 @@ namespace CYAC.Port.Core.Data;
 /// <remarks>
 /// <para>
 /// The pack itself is 8086 machine code that ships in <c>3a.lib</c> and is LCALLed once per frame
-/// with the draw page's segment (<c>cockpit_sprites_post_blit @image@0x0E9BB</c>).  Round 84 solved
-/// it constructively: the program is one straight-line paint of a set of opaque spans, so
+/// with the draw page's segment (<c>cockpit_sprites_post_blit @image@0x0E9BB</c>).  The program is one straight-line paint of a set of opaque spans, so
 /// <c>cyac-transform</c> publishes the SPANS plus the pixels and regenerates the module byte for
 /// byte.  That span set is exactly the cockpit's ALPHA CHANNEL over the world — the canopy arch and
 /// rails that overlap the viewport — which is all the port needs.

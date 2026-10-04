@@ -3,19 +3,21 @@ using CYAC.Port.Core.Sim.Combat.Lifecycle;
 namespace CYAC.Port.Core.Sim.Mission;
 
 /// <summary>
-/// The mission module of one of the FIVE missions whose rules the IR does not model: it is INSTALLED
-/// (the original loads a module for every mission), it counts every dispatch, and it never wins.
+/// The mission module of a mission whose rules the port cannot run: it is INSTALLED (the original loads
+/// a module for every mission), it counts every dispatch, and it never wins.
 /// </summary>
 /// <remarks>
 /// <para>
-/// ALONE, BOLO, GAUNTLET, INSTR and MOOLAH.  They were cut on EFFORT, not feasibility, so this stub
-/// is a placeholder for real rules, not a verdict.
+/// The five shipped missions without an IR model (ALONE, BOLO, GAUNTLET, INSTR, MOOLAH) run
+/// <see cref="BespokeMissionModule"/>, a transcription of their shipped x86.  This stub is the fallback
+/// for a module that is neither IR-modelled nor one of those five shipped blocks, such as an imported or
+/// edited <c>.S</c>: installed, counting, never winning, rather than guessing at rules nobody decoded.
 /// </para>
 /// <para>
 /// Making it <see cref="IsInstalled"/> = true is the faithful answer (<c>[0x0FBA] != 0</c> for
-/// every mission) and it costs nothing: the verified dispatch then fires on schedule, the win flag
-/// it cleared beforehand stays 0, and the census counts the calls the real module would have taken.
-/// The visible consequence is the honest one — <b>these five missions can be flown but not won.</b>
+/// every mission) and it costs nothing: the dispatch then fires on schedule, the win flag it cleared
+/// beforehand stays 0, and the census counts the calls the real module would have taken.  The visible
+/// consequence is that such a mission can be flown but not won.
 /// </para>
 /// </remarks>
 /// <param name="assetName">The mission's asset name, e.g. <c>"BOLO.S"</c>.</param>
@@ -56,7 +58,7 @@ public sealed class NullMissionModule(string assetName) : IMissionModule
 }
 
 /// <summary>
-/// The five shipped missions with no win-rule model, and the vocabulary each one needs.
+/// The five shipped missions with no IR win-rule model, and the vocabulary each one would need.
 /// </summary>
 public static class UnmodelledMissions
 {
@@ -85,23 +87,31 @@ public static class UnmodelledMissions
     public static string MissingVocabulary(string assetName)
     {
         ArgumentNullException.ThrowIfNull(assetName);
+        // What the IR lacks for each of the five; the port runs the shipped five through
+        // BespokeMissionModule, so these lines show only for a block that is not the shipped one.
         return assetName.ToUpperInvariant() switch
         {
-            "ALONE.S" or "GAUNTLET.S" =>
-                "land-at-place: fn3 stores its args into module data (cs:[0xC..0x11]), the helper "
-                    + "does far loads through the stored pointer, adds a place offset and takes a "
-                    + "Manhattan |dx|+|dz| distance (~15 new instruction forms, plus word and "
-                    + "far-pointer data items)",
+            "ALONE.S" =>
+                "land-at-place: fn3 stores its args into module data (ALONE cs:[0xC..0x11]), the "
+                    + "helper does far loads through the stored pointer, adds a place offset and takes "
+                    + "a 16-bit Manhattan |dx|+|dz| with a split word/byte altitude test (20 forms)",
+            "GAUNTLET.S" =>
+                "land-at-place (storage cs:[0xE..0x13]) plus a WORD kill counter (`inc word "
+                    + "cs:[0xC]`, refused first at +0x258) and a counter-conditional APPENDED debrief "
+                    + "(`cmp word cs:[0xC],0`; part 1 + 'However' + NUL) — 22 forms",
             "MOOLAH.S" =>
-                "land-at-place (as ALONE/GAUNTLET) plus the timed-radio idiom, which IS modelled",
+                "land-at-place (storage cs:[0x6F..0x74]) plus the timed-radio idiom, which IS modelled",
             "BOLO.S" =>
                 "deadline arming: a WORD variable with a non-zero (-1 sentinel) initial value, "
                     + "`cmp word cs:[..],-1`, actor-field arming (`add bx,0x18; cmp es:[bx+0x1B],0`), "
                     + "clock arithmetic into module data and a register-vs-memory compare",
             "INSTR.S" =>
-                "the 111-instruction checkride monitor — deliberately out of the synthesiser's "
-                    + "scope; the port would interpret it rather than re-emit it",
-            _ => "(not one of the five unmodelled missions)",
+                "the 111-instruction checkride monitor: a NEAR `jmp`, byte-register arithmetic "
+                    + "(`mov al` / `add al` / `cmp al`), three hit-point forms against the class "
+                    + "prototype, the two abort-pair writes and two altitude compares — 41 "
+                    + "instructions in 12 forms the synthesiser does not have",
+            _ => "(a module the port has no rules for: neither IR-modelled nor one of the five shipped "
+                + "bespoke blocks)",
         };
     }
 }

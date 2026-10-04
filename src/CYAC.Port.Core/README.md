@@ -9,9 +9,9 @@ The conventions every contribution to this project follows.
   no DGROUP offsets in game logic, no instruction accounting, no interrupt model.
 - It loads the **transformed open-format data tree** produced by `cyac-transform`; original bytes
   never appear in this source tree, and `CYAC.Formats` is a transform-time dependency only. It
-  drives the **dual-kernel** simulation. Precision-sensitive transforms are float-native by law.
+  drives the **dual-kernel** simulation. Precision-sensitive transforms are float-native.
 
-## Dependency rule (non-negotiable)
+## Dependency rule
 
 `CYAC.Port.*` references clean libraries only (`CYAC.Formats`).
 
@@ -40,7 +40,7 @@ partition. Model types carry the intended class in their doc comment.
 
 Where a value is INT-only or the integer half of a DUAL pair, keep the original width and wrap
 semantics on purpose (`short`/`ushort`, BAM angles wrap mod 65536) — a "fixed" overflow is a
-gameplay divergence and belongs in the quirk registry, never in a silent int promotion.
+gameplay divergence and must be a named, deliberate change, never a silent int promotion.
 
 ## Verification expectations for every contribution
 
@@ -55,7 +55,7 @@ Schema/     state_schema.json (generated) + its loader/model (SchemaModel)
 Primitives/ Bam16, Q-format fixed-point helpers, Lfsr16 (Galois RNG), ...
 Model/      domain model per subsystem (Aircraft, WorldObject, WeaponClass, Mission, ...)
 Sim/        determinism kernel: TickClock (STEP_TICKS=5, Q8 accumulator), RandomStreams
-            (Sim.* on Lfsr16, Fx/Audio on xoshiro256**, Split/Compat), InputLog (+ CYEV v7 import)
+            (Sim.* on Lfsr16, Fx/Audio on xoshiro256**, Split/Compat), InputLog (+ CYEV v7–v9 import)
 Sim/Flight/ integer flight kernel: the FME envelope queries + the AoA probes; the per-frame
             stages ThrottleFuelStage (S0→S1), HeadingAccumulatorStage (S1→S2, S6→S7) and
             ControlIntegrationStage (S2→S3, both arms) over ControlAxisKernel's generic leaves, with
@@ -79,10 +79,10 @@ Sim/Combat/ integer combat kernel: the DGROUP combat register file + pool arena 
             gameplay body of mission_state_machine in ladder order over all of them, with
             ICombatFrameChannels as the four named external channels and CombatKernelEra as the
             era descriptor
-Data/       DataLocator/DataTree — the runtime reads the transformed tree only (plan L2); and
+Data/       DataLocator/DataTree — the runtime reads the transformed tree only; and
             DgroupConstants/DgroupDocumentCodec — the game's CONSTANT DGROUP address
             space rebuilt from those documents, which is what the combat and flight kernels read
-            instead of data/exe/image.l1.bin. Reading a DGROUP byte no document publishes THROWS and
+            instead of the program image. Reading a DGROUP byte no document publishes THROWS and
             names the offset, so an un-transformed table is a loud first-frame failure, never a
             silent zero
 ```

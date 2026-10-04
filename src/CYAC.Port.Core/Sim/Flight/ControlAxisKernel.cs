@@ -25,8 +25,7 @@ public enum DeflectArm
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only.  Source of truth: the original's own bytes, and a transliteration of all sixteen
-/// absorbed bodies read against them.
+/// INT-only.  Source of truth: the original's own bytes.
 /// </para>
 /// <para>
 /// <b>32-bit compares are done in halves in the original</b> — a SIGNED high-word test, then an
@@ -146,7 +145,7 @@ public static class ControlAxisKernel
     /// <c>blk.Current = sext16((i16)blk.Current × cos_q8 &gt;&gt; 8)</c>.
     /// </para>
     /// <para>
-    /// Two things a "clean" port would get wrong.  (1) The multiplicand is the block's <b>low word
+    /// Two details are easy to miss.  (1) The multiplicand is the block's <b>low word
     /// only</b> (<c>mov ax,[si]</c> @<c>image@0x2B818</c>) — the high word is read nowhere and the
     /// result is re-sign-extended (<c>cwd</c> @<c>image@0x2B81F</c>), so a current value outside
     /// <c>i16</c> is silently truncated.  (2) The angle argument is the LOW WORD of the shifted
@@ -248,7 +247,7 @@ public static class ControlAxisKernel
     /// Both divides are the SAME <c>muldiv16_signed @image@0x11974</c>, and the divisor is a raw
     /// calibration word — so a zero calibration is a shipped <c>#DE</c>.  The port throws
     /// (<see cref="Fixed.MulDiv16Signed"/>) rather than inventing a recovery; the original's INT 0
-    /// handler is quirk-registry business, not this stage's.
+    /// handler is outside this stage.
     /// </para>
     /// </remarks>
     public static DeflectArm JoystickToControlDeflect(
@@ -393,10 +392,10 @@ public static class ControlAxisKernel
     /// <c>[0xF1C4]</c>.
     /// </summary>
     /// <param name="aircraft">The aircraft (reads <c>+0x116</c> and <c>+0x10E</c> only).</param>
-    /// <param name="playerAltitudeQ8Feet">The player world object's <c>pos_y</c> (K0 finding F1).</param>
+    /// <param name="playerAltitudeQ8Feet">The player world object's <c>pos_y</c>.</param>
     /// <returns>1 iff <c>AirspeedB + AirspeedA &gt;= altitude</c> as a signed <c>i32</c>, else 0.</returns>
     /// <remarks>
-    /// Not a flag test and not an "alive" test (P332): it is a speed-derived ground-proximity margin.  The
+    /// Not a flag test and not an "alive" test: it is a speed-derived ground-proximity margin.  The
     /// compare is <c>cmp dx,es:[si+0xC]; jl/jg</c> then <c>cmp ax,es:[si+0xA]; jb</c>
     /// (<c>image@0x2C245..0x2C251</c>) — signed hi, unsigned lo, i.e. a signed <c>i32</c> compare in which
     /// equality returns 1.  The 32-bit sum wraps.

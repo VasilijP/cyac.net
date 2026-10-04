@@ -26,7 +26,7 @@ public static partial class Atan2Table
     /// <para>
     /// The generator is EXACT for all 513 entries (B2): <c>entry[i] = trunc(atan(i/512) ·
     /// 2880/(2·pi))</c> — truncation toward zero, NOT nearest (nearest-integer is infeasible for
-    /// every scale).  Law L1 allows a <b>proven</b> formula to be computed in shipped source, so the
+    /// every scale).  The no-original-data rule allows a <b>proven</b> formula to be computed in shipped source, so the
     /// port carries the derivation, not the numbers. <c>Atan2TableTests</c> re-reads the transformed
     /// <see cref="OctantDataPath"/> and diffs it against what this computes, which keeps the claim
     /// honest against the bytes.

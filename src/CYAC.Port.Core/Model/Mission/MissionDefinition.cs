@@ -10,8 +10,8 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <para>
 /// A definition is loaded from
 /// <c>&lt;data&gt;/missions/&lt;name&gt;.json</c> (or <c>world/&lt;name&gt;.json</c>).  The document's
-/// <c>data</c> section IS the authoring model the mission-system work proved round-trip byte-exact for all
-/// 54 shipped containers, and <c>cyac-transform --verify</c> re-proves it against 2b.lib on every run.
+/// <c>data</c> section IS the authoring model, which round-trips byte-exact for all 54 shipped
+/// containers; <c>cyac-transform --verify</c> proves it against 2b.lib on every run.
 /// Nothing here parses bytes.
 /// </para>
 /// <para>

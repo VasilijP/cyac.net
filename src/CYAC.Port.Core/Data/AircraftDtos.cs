@@ -68,6 +68,7 @@ public sealed class AircraftTailFieldDto
     [JsonPropertyName("value")]
     public int Value { get; init; }
 
+    /// <summary>The field's name in the original's field map, when it has one.</summary>
     [JsonPropertyName("scannerName")]
     public string? ScannerName { get; init; }
 

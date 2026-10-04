@@ -7,15 +7,15 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </summary>
 /// <remarks>
 /// INT-only: the counters gate AI decisions and the HUD's pressure read-out, and the departure is the
-/// projectile lifecycle's end.  Every one of them is a small guarded decrement whose guards were
-/// re-derived from the bytesand agree with C1 §4.8.
+/// projectile lifecycle's end.  Every one of them is a small guarded decrement whose guards are
+/// taken from the bytes.
 /// </remarks>
 public static class CombatSpawnDepart
 {
     /// <summary><c>g_engagement_active_counter [0xF0C2]</c>.</summary>
     public const int ActiveCounterDgroupOffset = 0xF0C2;
 
-    /// <summary><c>g_engagements_targeting_player [0xF122]</c> (scanner ask S8).</summary>
+    /// <summary><c>g_engagements_targeting_player [0xF122]</c>.</summary>
     public const int TargetingPlayerDgroupOffset = 0xF122;
 
     /// <summary><c>g_engagements_locked_on_player [0xF128]</c>.</summary>
@@ -129,8 +129,7 @@ public static class CombatSpawnDepart
 
     /// <summary>
     /// <c>engagement_active_counter_inc @image@0x0C330</c> — the increment twin, with the same two
-    /// guards and no clamp.  Not reached from the projectile row; ported for completeness and
-    /// tripwired.
+    /// guards and no clamp.  Not reached from the projectile row; ported for completeness.
     /// </summary>
     /// <param name="context">The kernel context.</param>
     /// <param name="record">The spawn record.</param>
@@ -238,7 +237,7 @@ public static class CombatSpawnDepart
 
     /// <summary>
     /// <c>engagement_player_F122_increment @image@0x0C272</c> — the unclamped twin.  Not reached from
-    /// the projectile row; ported for completeness and tripwired.
+    /// the projectile row; ported for completeness.
     /// </summary>
     /// <param name="context">The kernel context.</param>
     /// <param name="block">The engagement block.</param>
@@ -258,7 +257,7 @@ public static class CombatSpawnDepart
 
     /// <summary>
     /// <c>engagement_player_F128_increment @image@0x0C2B9</c> — the unclamped twin.  Not reached from
-    /// the projectile row; ported for completeness and tripwired.
+    /// the projectile row; ported for completeness.
     /// </summary>
     /// <param name="context">The kernel context.</param>
     /// <param name="block">The engagement block.</param>
@@ -295,9 +294,8 @@ public static class CombatSpawnDepart
     /// keeps its engagement block.
     /// </para>
     /// <para>
-    /// An earlier pass measured ZERO P11 activations in the six 1,501-frame reference windows (kills fall outside
-    /// them), so this arm is byte-derived and carries a tripwire:
-    /// <see cref="ProjectileKernelCensus.KillFinalizes"/>.
+    /// The six 1,501-frame reference windows contain no kill, so this arm is taken from the bytes
+    /// alone; <see cref="ProjectileKernelCensus.KillFinalizes"/> counts its activations.
     /// </para>
     /// </remarks>
     /// <param name="context">The kernel context.</param>

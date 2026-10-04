@@ -8,7 +8,7 @@ public enum MarkingsMode
     /// <summary>No markings: the shipped marking records are hidden, no vector markings drawn.</summary>
     Off = 0,
 
-    /// <summary>The 1991 polygon markings, as shipped (the PoC look; the default until the fleet is approved).</summary>
+    /// <summary>The 1991 polygon markings, as shipped.</summary>
     Shipped = 1,
 
     /// <summary>The port's projected vector markings; shipped records a placement replaces are hidden.</summary>
@@ -21,11 +21,11 @@ public enum MarkingsMode
 /// </summary>
 /// <param name="DecalLiftModelUnits">
 /// The <see cref="DecalConditioning"/> lift above a decal's base plane, in model units; 0 or less
-/// switches the pass off (the census is still taken).
+/// switches the pass off (the decals are still found).
 /// </param>
 /// <param name="Sheets">
-/// The <see cref="SheetInflation"/> options: null switches the pass off (the census is still
-/// taken).  Runs BEFORE the decal lift, so a marking on a wing is cloned to the two skins first
+/// The <see cref="SheetInflation"/> options: null switches the pass off (the sheets are still
+/// found).  Runs BEFORE the decal lift, so a marking on a wing is cloned to the two skins first
 /// and the lift pass then finds it already in front of its base.
 /// </param>
 public readonly record struct MeshConditioning(

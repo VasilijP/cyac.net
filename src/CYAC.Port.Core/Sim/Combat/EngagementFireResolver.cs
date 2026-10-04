@@ -20,7 +20,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// is firing this frame".
 /// </para>
 /// <para>
-/// <c>0x0BD57</c>): the damage roll <c>prng_rand_bounded(0x100 | 0x80)</c>
+/// RNG order (part of the determinism contract): the damage roll <c>prng_rand_bounded(0x100 | 0x80)</c>
 /// (<c>image@0x0BE2B</c>), then the 1-in-16 armour halving <c>prng_rand8</c>
 /// (<c>image@0x0BE53</c>), then — only on the smoke arm (<c>image@0x0BF67</c>) or the close-range
 /// kill arm (<c>image@0x0C046</c>) — one more <c>prng_rand8</c>.

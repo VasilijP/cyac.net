@@ -34,8 +34,7 @@ namespace CYAC.Port.Core.Sim.Combat;
 ///        (fall through)  ⇒ 0x2D9C7               ; ⇒ gear UP
 /// </code>
 /// <para>
-/// <b>The two terminal arms, corrected.</b> H5a §4 had the two arms the wrong way round, and the port would
-/// have drawn every airborne bandit's wheels down exactly as before.  The 22 bytes are BSP paint-tree LEAF
+/// <b>The two terminal arms.</b> The 22 bytes are BSP paint-tree LEAF
 /// TAGS and <c>mesh_poly_tree_walk @image@0x1A8A8</c> reads bit 1 as "draw this leaf" — <b>3 draws, 1
 /// skips</b> (<c>test byte[si],2 / je → ret</c> @<c>image@0x1A8D6</c>).  <c>image@0x2D9C7</c> writes <b>1</b>
 /// into all 22 = the gear geometry is SKIPPED = <b>wheels UP</b>; <c>image@0x2DA0E</c> zeroes the 17
@@ -60,17 +59,15 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// </remarks>
 public static class EnemyGearState
 {
-    // Consolidation C1,: the tree has published the same fourteen bytes as
-    // exe/tables/combat_constants.json phaseAttributes; the rule reads
-    // EngagementPhaseAttributes now.
+    // The fourteen phase-attribute bytes are exe/tables/combat_constants.json phaseAttributes,
+    // read through EngagementPhaseAttributes.
 
     /// <summary>
     /// The object flag bit the rule tests at <c>pool_object[+0x03]</c>: <b>bit 3</b>.
     /// </summary>
     /// <remarks>
     /// <c>test byte es:[bx+3], 8</c> @<c>image@0x2D9B1</c>.  The same byte and the same bit that
-    /// <c>missile_track_on_visible_leaf @image@0x0723E</c> reads as "hostile" (2002, "pool[+3]
-    /// bit3 hostile").
+    /// <c>missile_track_on_visible_leaf @image@0x0723E</c> reads as "hostile".
     /// </remarks>
     public const byte ObjectFlagBit = 0x08;
 
@@ -85,7 +82,7 @@ public static class EnemyGearState
     /// Whether a non-player aircraft draws its gear DOWN this frame.
     /// </summary>
     /// <param name="engagementModeFlag">
-    /// <c>[0xF28A]</c> — the MODEL-PREVIEW flag (<c>g_model_preview_mode_flag</c>, ex): 1 only in the
+    /// <c>[0xF28A]</c> — the MODEL-PREVIEW flag (<c>g_model_preview_mode_flag</c>): 1 only in the
     /// aircraft-stats 3-D view and the film-review screen, 0 in every flight session (writer census
     /// in <c>GearDeployAngle.Step</c>).  So the "gear UP for everyone" arm is the showroom's, and in
     /// flight the rule below decides.

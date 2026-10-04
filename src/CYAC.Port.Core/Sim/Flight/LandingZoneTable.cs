@@ -7,8 +7,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 
 /// <summary>
 /// The landing-zone table the flight kernel's one WORLD query reads — the answer
-/// <see cref="IKernelWorld.IsWithinLandingZone"/> owes, computed from the theater's own site table
-/// instead of stubbed.
+/// <see cref="IKernelWorld.IsWithinLandingZone"/> owes, computed from the theater's own site table.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,8 +16,8 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// (<c>image@0x098C9</c>, flags <c>0x40</c> = ACTIVE) and type 6 (<c>image@0x098AA</c>, flags 0), in
 /// file order, up to the table's nine slots.  Those are exactly
 /// <see cref="MissionSite.LandingZoneType"/> and <see cref="MissionSite.EngagementZoneType"/>, so a
-/// theater's <see cref="MissionDefinition.Sites"/> IS the table — GERMANY.W's seven of them are the
-/// <c>g_landing_zone_table_count [0xB614] = 7</c> every Test Flight trace record carries.
+/// theater's <see cref="MissionDefinition.Sites"/> IS the table — GERMANY.W's seven of them give
+/// <c>g_landing_zone_table_count [0xB614] = 7</c> in Test Flight.
 /// </para>
 /// <para>
 /// <b>The predicate.</b>  <c>crash_secondary_check @image@0x09255</c> asks
@@ -89,8 +88,7 @@ public sealed class LandingZoneTable
     /// <param name="tree">The opened data tree.</param>
     /// <remarks>
     /// A compile-time constant with no writer image-wide
-    /// (<c>g_landing_zone_capture_radius_lo/hi_i16</c>); shipped value <c>0x00155800</c>. The
-    /// <c>flight_tuning</c> table landed.
+    /// (<c>g_landing_zone_capture_radius_lo/hi_i16</c>); shipped value <c>0x00155800</c>.
     /// </remarks>
     public static int ShippedCaptureRadius(DataTree tree)
     {
@@ -127,13 +125,31 @@ public sealed class LandingZoneTable
         return best;
     }
 
+    /// <summary>
+    /// <c>landing_zone_bbox_distance @image@0x08FAF</c> against one point rather than the table: the
+    /// Chebyshev excess of the player's cell over a centre's, with this table's threshold.  The Ace's
+    /// Challenge asks it of the home position <c>[0xEE40]/[0xEE48]</c> (<c>image@0x25CE6..0x25D06</c>).
+    /// </summary>
+    /// <param name="x">The player object's world X.</param>
+    /// <param name="z">The player object's world Z.</param>
+    /// <param name="centreX">The centre's world X.</param>
+    /// <param name="centreZ">The centre's world Z.</param>
+    /// <returns>0 inside the ±<see cref="Threshold"/>-cell box, the summed excess outside it.</returns>
+    public int BoxDistance(int x, int z, int centreX, int centreZ)
+    {
+        int threshold = Threshold;
+        int dx = Math.Max(0, Math.Abs(HighWord(x) - HighWord(centreX)) - threshold);   // image@0x08FCC..0x08FE3
+        int dz = Math.Max(0, Math.Abs(HighWord(z) - HighWord(centreZ)) - threshold);   // image@0x08FE5..0x09000
+        return dx + dz;
+    }
+
     /// <summary>The answer <c>crash_secondary_check</c> gives: is the player inside a landing zone?</summary>
     /// <param name="x">The player object's world X.</param>
     /// <param name="z">The player object's world Z.</param>
     public bool Contains(int x, int z) => Distance(x, z) <= 0;
 
     /// <summary>
-    /// The high word the original compares, as a SIGNED 16-bit value: the guest reads
+    /// The high word the original compares, as a SIGNED 16-bit value: the original reads
     /// <c>[si+2]</c>/<c>[bx+2]</c>, i.e. the i32's upper half.
     /// </summary>
     /// <param name="value">A world-object coordinate.</param>

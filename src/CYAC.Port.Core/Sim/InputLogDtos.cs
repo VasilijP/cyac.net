@@ -4,12 +4,11 @@ using System.Text.Json.Serialization;
 
 namespace CYAC.Port.Core.Sim;
 
-// Wire format of a `.rpy` input log (proposal D3-e).  JSON, not a compact binary: the log is a
-// DOCUMENT a person reads and hand-edits when a replay misbehaves ("step 5,652, key 0x1C make" is a
-// debuggable line; a hex blob is not), and the same transform-plan principle (L5) that put
-// hex-string addresses in the data tree applies here.  Size is a non-issue at the observed
-// densities: the parity recording is 11 events over 29,545 steps.  A compact form can be added
-// later behind the same codec if a session ever produces millions of samples.
+// Wire format of a `.rpy` input log.  JSON, not a compact binary: the log is a DOCUMENT a person
+// reads and hand-edits when a replay misbehaves ("step 5,652, key 0x1C make" is a debuggable line;
+// a hex blob is not), as with the hex-string addresses in the data tree.  Event densities are low
+// (a sortie can be a handful of events over tens of thousands of steps), so size is a non-issue; a
+// compact form can be added behind the same codec if a session ever produces millions of samples.
 //
 // Field names are the domain names in camelCase; enums are strings; 16/64-bit seeds are "0x…"
 // strings, magnitudes are numbers.
@@ -50,6 +49,203 @@ public sealed class InputEventDto
     /// <summary>Pressed buttons, by name.</summary>
     [JsonPropertyName("buttons")]
     public List<string>? Buttons { get; init; }
+
+    // The engine switch's target kernel (device "Kernel" only).
+    [JsonPropertyName("kernel")]
+    public string? Kernel { get; init; }
+
+    // CookedKey events: the cooked key word ("0x000D").
+    [JsonPropertyName("key")]
+    public string? Key { get; init; }
+
+    // Control events: which control.
+    [JsonPropertyName("control")]
+    public string? Control { get; init; }
+
+    // Control events: its value.
+    [JsonPropertyName("value")]
+    public int? Value { get; init; }
+}
+
+// The combat kernel's era (CombatKernelEra), written only by a live-session recording.
+public sealed class CombatKernelEraDto
+{
+    [JsonPropertyName("era")]
+    public string? Era { get; init; }
+
+    [JsonPropertyName("stepTicks")]
+    public int StepTicks { get; init; }
+
+    [JsonPropertyName("dtPolicy")]
+    public string? DtPolicy { get; init; }
+
+    [JsonPropertyName("streamPolicy")]
+    public string? StreamPolicy { get; init; }
+
+    [JsonPropertyName("ladderOrder")]
+    public string? LadderOrder { get; init; }
+
+    [JsonPropertyName("fieldSetHash")]
+    public string? FieldSetHash { get; init; }
+}
+
+// InputLogSession on the wire.
+public sealed class InputLogSessionDto
+{
+    [JsonPropertyName("kind")]
+    public string? Kind { get; init; }
+
+    [JsonPropertyName("missionSlot")]
+    public int? MissionSlot { get; init; }
+
+    [JsonPropertyName("missionAsset")]
+    public string? MissionAsset { get; init; }
+
+    [JsonPropertyName("site")]
+    public int Site { get; init; }
+
+    [JsonPropertyName("difficulty")]
+    public int Difficulty { get; init; }
+
+    [JsonPropertyName("aircraft")]
+    public string? Aircraft { get; init; }
+
+    [JsonPropertyName("customSpec")]
+    public string? CustomSpec { get; init; }
+
+    [JsonPropertyName("fate")]
+    public string? Fate { get; init; }
+
+    [JsonPropertyName("fateHoldSeconds")]
+    public double FateHoldSeconds { get; init; }
+
+    [JsonPropertyName("aiSleepCapSeconds")]
+    public int AiSleepCapSeconds { get; init; }
+
+    [JsonPropertyName("admitterColdStart")]
+    public bool AdmitterColdStart { get; init; }
+
+    [JsonPropertyName("aiDtCarry")]
+    public bool AiDtCarry { get; init; }
+
+    [JsonPropertyName("gunnery")]
+    public string? Gunnery { get; init; }
+
+    [JsonPropertyName("bulletRadiusMilliFeet")]
+    public int? BulletRadiusMilliFeet { get; init; }
+
+    [JsonPropertyName("bulletPowerPermille")]
+    public int? BulletPowerPermille { get; init; }
+
+    [JsonPropertyName("armourKappaMilli")]
+    public int? ArmourKappaMilli { get; init; }
+
+    [JsonPropertyName("gunneryRegions")]
+    public int[]? GunneryRegions { get; init; }
+
+    [JsonPropertyName("hitModel")]
+    public string? HitModel { get; init; }
+
+    [JsonPropertyName("aiAmmoFactorPermille")]
+    public int? AiAmmoFactorPermille { get; init; }
+
+    [JsonPropertyName("modelScalePermille")]
+    public int? ModelScalePermille { get; init; }
+
+    [JsonPropertyName("modelScaleLaw")]
+    public string? ModelScaleLaw { get; init; }
+
+    [JsonPropertyName("propToughnessPermille")]
+    public int? PropToughnessPermille { get; init; }
+
+    /// <summary>The collision law word.</summary>
+    [JsonPropertyName("collision")]
+    public string? Collision { get; init; }
+
+    /// <summary>The AI-aim law word.</summary>
+    [JsonPropertyName("aiAim")]
+    public string? AiAim { get; init; }
+
+    /// <summary>The AI-aim law's exponent, ‰.</summary>
+    [JsonPropertyName("aiAimScaleExponentPermille")]
+    public int? AiAimScaleExponentPermille { get; init; }
+
+    /// <summary>The collision-scenery knob.</summary>
+    [JsonPropertyName("collisionScenery")]
+    public bool? CollisionScenery { get; init; }
+
+    /// <summary>The collision-ai-ai knob.</summary>
+    [JsonPropertyName("collisionAiAi")]
+    public bool? CollisionAiAi { get; init; }
+
+    /// <summary>The ai-aim-sigma table, 1/1000 mrad, Easy..Expert.</summary>
+    [JsonPropertyName("aiAimSigmaMilliMrad")]
+    public int[]? AiAimSigmaMilliMrad { get; init; }
+
+    /// <summary>The ai-lead-fraction table, 1/1000, Easy..Expert.</summary>
+    [JsonPropertyName("aiLeadFractionMilli")]
+    public int[]? AiLeadFractionMilli { get; init; }
+
+    [JsonPropertyName("foeHitPoints")]
+    public int FoeHitPoints { get; init; }
+
+    [JsonPropertyName("playerDeathAtSeconds")]
+    public double PlayerDeathAtSeconds { get; init; }
+
+    [JsonPropertyName("debriefAtSeconds")]
+    public double DebriefAtSeconds { get; init; }
+
+    [JsonPropertyName("missionKills")]
+    public int MissionKills { get; init; }
+
+    [JsonPropertyName("portVersion")]
+    public string? PortVersion { get; init; }
+
+    [JsonPropertyName("dataIdentity")]
+    public string? DataIdentity { get; init; }
+
+    [JsonPropertyName("dataDistribution")]
+    public string? DataDistribution { get; init; }
+
+    [JsonPropertyName("hostPlatform")]
+    public string? HostPlatform { get; init; }
+
+    [JsonPropertyName("runtime")]
+    public string? Runtime { get; init; }
+
+    [JsonPropertyName("recordedUtc")]
+    public string? RecordedUtc { get; init; }
+
+    [JsonPropertyName("finalStateHash")]
+    public string? FinalStateHash { get; init; }
+
+    [JsonPropertyName("endReason")]
+    public string? EndReason { get; init; }
+
+    [JsonPropertyName("kills")]
+    public int? Kills { get; init; }
+}
+
+// The float era (FloatKernelEra), written only for a log with a ClassicFloat or FreeFloat segment.
+public sealed class FloatKernelEraDto
+{
+    [JsonPropertyName("era")]
+    public string? Era { get; init; }
+
+    [JsonPropertyName("freeEra")]
+    public string? FreeEra { get; init; }
+
+    [JsonPropertyName("subStepTicks")]
+    public int SubStepTicks { get; init; }
+
+    [JsonPropertyName("trig")]
+    public string? Trig { get; init; }
+
+    [JsonPropertyName("freeTrig")]
+    public string? FreeTrig { get; init; }
+
+    [JsonPropertyName("fieldSetHash")]
+    public string? FieldSetHash { get; init; }
 }
 
 /// <summary>Wire format of one stream's generator state inside a checkpoint.</summary>
@@ -169,6 +365,13 @@ public sealed class InputLogDto
     [JsonPropertyName("flightKernel")]
     public FlightKernelEraDto? FlightKernel { get; init; }
 
+    // Both null (and so omitted) on a classic log, whose JSON is therefore unchanged byte for byte.
+    [JsonPropertyName("initialKernel")]
+    public string? InitialKernel { get; init; }
+
+    [JsonPropertyName("floatKernel")]
+    public FloatKernelEraDto? FloatKernel { get; init; }
+
     [JsonPropertyName("masterSeed")]
     public string? MasterSeed { get; init; }
 
@@ -198,6 +401,14 @@ public sealed class InputLogDto
 
     [JsonPropertyName("notes")]
     public string? Notes { get; init; }
+
+    /// <summary><see cref="InputLogHeader.CombatKernel"/>; null (omitted) in an older log.</summary>
+    [JsonPropertyName("combatKernel")]
+    public CombatKernelEraDto? CombatKernel { get; init; }
+
+    /// <summary><see cref="InputLogHeader.Session"/>; null (omitted) in an older log.</summary>
+    [JsonPropertyName("session")]
+    public InputLogSessionDto? Session { get; init; }
 
     [JsonPropertyName("events")]
     public List<InputEventDto>? Events { get; init; }

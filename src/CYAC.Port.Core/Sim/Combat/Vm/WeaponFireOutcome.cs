@@ -6,9 +6,9 @@ namespace CYAC.Port.Core.Sim.Combat.Vm;
 /// </summary>
 /// <remarks>
 /// <para>
-/// It belongs to the VM: An earlier pass measured that its ONLY two doors are <c>image@0x053CE</c> (the
-/// interpreter's mode-5 close-range kill arm) and <c>image@0x0559C</c> (its opcode-<c>0xDE</c>
-/// FIRE_WEAPON handler) — the C3 brief had mis-attributed its eleven RNG draws to the per-shot FSM.
+/// It belongs to the VM: its ONLY two doors are <c>image@0x053CE</c> (the interpreter's mode-5
+/// close-range kill arm) and <c>image@0x0559C</c> (its opcode-<c>0xDE</c> FIRE_WEAPON handler), so its
+/// eleven RNG draws are the VM's, not the per-shot FSM's.
 /// </para>
 /// <para>
 /// <b>The block argument is polymorphic.</b>  The far pointer the callers push is <c>DS:0xED54</c>
@@ -155,7 +155,7 @@ public static class WeaponFireOutcome
         census.OutcomePostHitEvasion++;
 
     Spawn:
-        // image@0x08999..0x089B5 — the UNCONDITIONAL subsystem4x19_row_attach (ex-projectile_spawn): an output EVENT, eight words.
+        // image@0x08999..0x089B5 — the UNCONDITIONAL subsystem4x19_row_attach: an output EVENT, eight words.
         context.Effects.SpawnActor(new VmSpawnActorRequest(
             3, 0, 0xFFFF, 0, 2, block.Word(context, 0x02), 0, 0));
         census.OutcomeSpawns++;

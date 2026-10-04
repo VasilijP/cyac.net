@@ -11,8 +11,7 @@ namespace CYAC.Port.Core.Model.Combat;
 /// INT-only: a shipped constant table that gates a random roll, so it is spine data.
 /// </para>
 /// <para>
-/// Source of truth: KNOWN_GLOBAL_TYPES[0x45EA] = 'u8[4]'</c> (P62), exported as
-/// <c>g_hit_probability_by_difficulty</c>.  The index is <c>g_briefing_difficulty_idx [0xF10E]</c>:
+/// A <c>u8[4]</c> global.  The index is <c>g_briefing_difficulty_idx [0xF10E]</c>:
 /// <c>mov bl,[0xf10e]; sub bh,bh; mov dl,[bx+0x45ea]</c> @<c>image@0x0F79C..0x0F7A2</c>, inside
 /// <c>weapon_fire_combat_loop</c>'s damage roll.  The same table gates
 /// <c>engagement_hit_pct_compute @0x031CB</c>, the HUD's "%d%%" chance-to-hit, which combines it
@@ -27,7 +26,7 @@ namespace CYAC.Port.Core.Model.Combat;
 [OriginalGlobal("g_hit_probability_by_difficulty")]
 public readonly struct HitProbabilityTable : IEquatable<HitProbabilityTable>
 {
-    /// <summary>The number of difficulty levels the table covers: 4 (scanner type <c>u8[4]</c>).</summary>
+    /// <summary>The number of difficulty levels the table covers: 4 (<c>u8[4]</c>).</summary>
     public const int Length = 4;
 
     /// <summary>The table's DGROUP offset, <c>g_hit_probability_by_difficulty [0x45EA]</c>.</summary>

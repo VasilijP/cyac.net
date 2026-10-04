@@ -30,7 +30,7 @@ public enum NavReadoutMode
 /// left-of-course), the bearing pointer on dial slot 4
 /// (<c>cockpit_dial_state_compute_all @image@0x01FCF</c>), and — for the RANGE — the F9 map, which
 /// the manual explicitly sends the pilot to (p.53: "To find out the distance to the waypoint, press
-/// F9 to bring up the Map").  The port has no map yet, so this block stands in for it.
+/// F9 to bring up the Map").  This block gives the same answers in text.
 /// </para>
 /// <para>
 /// Everything it prints is read, not invented: the label is the record's own name field
@@ -43,8 +43,7 @@ public enum NavReadoutMode
 /// </para>
 /// <para>
 /// There is no degree glyph: mode-13hx's <c>Canvas.DrawString</c> indexes its font sheet by
-/// <c>(byte)ch</c>, so U+00B0 would land on the CP437 shade block — the same trap H10a hit with the
-/// em dash.  Bearings are printed as <c>L045</c> / <c>R045</c> and <c>brg 045</c> instead.
+/// <c>(byte)ch</c>, so U+00B0 would land on the CP437 shade block.  Bearings are printed as <c>L045</c> / <c>R045</c> and <c>brg 045</c> instead.
 /// </para>
 /// </remarks>
 public static class NavReadout

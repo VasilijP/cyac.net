@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Sim.Combat.Trace;
 /// <param name="Id">The stage id, 0..10 — CS0 <c>frame_pre</c> … CS10 <c>frame_end</c>.</param>
 /// <param name="Name">The stage's name, e.g. <c>"before_engagement"</c>.</param>
 /// <param name="ImageOffset">The <c>image@</c> offset of the trapped instruction.</param>
-/// <param name="Enabled">False when the run disabled the stage (<c>--combat-trace-stages</c>).</param>
+/// <param name="Enabled">False when the run disabled the stage.</param>
 /// <param name="Meaning">The header's prose description, for a test's output.</param>
 public readonly record struct CombatTraceStage(
     int Id, string Name, int ImageOffset, bool Enabled, string? Meaning);
@@ -18,7 +18,7 @@ public readonly record struct CombatTraceStage(
 /// <param name="EntryImageOffset">Its first instruction.</param>
 /// <param name="ExitImageOffsets">Every <c>ret</c>/<c>retf</c> it can leave through.</param>
 /// <param name="IsFar">True for a <c>retf</c> function — which is how the arg latch offset is chosen.</param>
-/// <param name="Enabled">False when the run disabled the probe (<c>--combat-trace-probes</c>).</param>
+/// <param name="Enabled">False when the run disabled the probe.</param>
 /// <param name="Subject">The header's note on what subject 1 is for this probe.</param>
 public readonly record struct CombatTraceProbe(
     int Id,
@@ -38,7 +38,7 @@ public readonly record struct CombatTraceGlobal(
     string Name, int DgroupOffset, int Length, int RecordOffset);
 
 /// <summary>
-/// C0f (trace format v1.5) — one FAR-segment region the <c>.tables.bin</c> sidecar carries after the DGROUP
+/// Trace format v1.5 — one FAR-segment region the <c>.tables.bin</c> sidecar carries after the DGROUP
 /// static tables.
 /// </summary>
 /// <param name="Name">The project's name for the region, e.g. <c>g_world_grid_arena_lo</c>.</param>
@@ -58,20 +58,20 @@ public readonly record struct CombatTraceFarTable(
 /// </summary>
 /// <remarks>
 /// <para>
-/// Extended by C0b — the producer now stamps a <c>minor</c> number.  §12: <c>version</c> is the
+/// The producer stamps a <c>minor</c> number: <c>version</c> is the
 /// RECORD-LAYOUT major and stays 1; <c>minor</c> counts purely additive revisions, so this reader
 /// accepts any minor and exposes it as <see cref="MinorVersion"/>.  The only semantic gate is
 /// <see cref="ExitSubjectsAreLatched"/>.
 /// </para>
 /// <para>
-/// Written from alone — the port never references the emulator that writes these files.  §9's rules are implemented literally: reject a wrong <c>format</c>, reject a
+/// The format's reader rules are implemented literally: reject a wrong <c>format</c>, reject a
 /// version this reader does not understand, IGNORE unknown keys, and take every offset from
 /// <c>fields</c> / <c>globals[].recOff</c> / <c>stageRecordLen</c> / <c>probeRecordLen</c> rather
 /// than from a constant here.
 /// </para>
 /// <para>
 /// A trace is only meaningful for the leg that produced it, and a VERIFICATION trace must be
-/// <c>--no-lift</c>: eight probe entry addresses are also trap addresses, and with traps armed
+/// recorded with no lifts armed: eight probe entry addresses are also trap addresses, and with traps armed
 /// stages CS0, CS1 and CS4 vanish entirely.  <see cref="Lifts"/> is what a test checks.
 /// </para>
 /// </remarks>
@@ -86,18 +86,18 @@ public sealed class CombatTraceHeader
     /// <summary>
     /// The highest MINOR version this reader knows about.  A minor bump is ADDITIVE by definition, so a higher one is
     /// read, not refused: every offset already comes from the header.  What the number gates is SEMANTICS —
-    /// <see cref="ExitSubjectsAreLatched"/> and, from v1.2, <see cref="Subject2IsDumpedWhenAbsent"/>;.  v1.3 is a
+    /// <see cref="ExitSubjectsAreLatched"/> and, from v1.2, <see cref="Subject2IsDumpedWhenAbsent"/>.  v1.3 is a
     /// pure APPEND: six more <c>probeGlobals</c> rows, a third subject object with its stamp, the subject block's
     /// exec window with its stamp, and three more probes.  It gates one further semantic —
-    /// <see cref="Subject3IsDumped"/>. **4**;.  v1.4 appends the scorer's own decision triple to a P22 record and
+    /// <see cref="Subject3IsDumped"/>.  v1.4 appends the scorer's own decision triple to a P22 record and
     /// five more probes, and WIDENS the stage window <c>player_damage_and_score_block</c> to <c>[0xF1C6]+0x34</c> —
-    /// absorbing the <c>g_damage_effect_hit_count_22_alias (ex-g_kill_confirmed_flag) [0xF1F6]+3</c> row it now
+    /// absorbing the <c>g_damage_effect_hit_count_22_alias [0xF1F6]+3</c> row it now
     /// contains — which moves every <c>globals[]</c> record offset after it.  A header-driven reader is unaffected;
-    /// the number gates one further semantic, <see cref="ScoreCompareIsRecorded"/>. <b>5</b>;.  v1.5 widens the stage
+    /// the number gates one further semantic, <see cref="ScoreCompareIsRecorded"/>.  v1.5 widens the stage
     /// window <c>object_pool_and_grid_segments</c> 14 → 16 B so <c>g_grid_2d_cell_list_seg [0x0098]</c> is carried,
     /// and appends a FAR-table section to the <c>.tables.bin</c> sidecar: the two world-grid quadtree arenas and the
-    /// 2-D cell-head array, none of which is in DGROUP or in the L1 image.  It gates one further semantic,
-    /// <see cref="GridArenasAreCaptured"/>. <b>6</b>;.  v1.6 lands the seven widenings C7 and an earlier pass asked for: three new
+    /// 2-D cell-head array, none of which is in DGROUP or in the unpacked image.  It gates one further semantic,
+    /// <see cref="GridArenasAreCaptured"/>.  v1.6 adds seven widenings: three new
     /// stage windows (the render-slot block <c>[0xD8A4]+0xBB8</c> — the lock-on list's NODES, the view anchor
     /// <c>[0xD88E]+22</c> and <c>g_view_changed_flag [0xF1B6]+2</c>), one widened stage window (<c>[0xF1B2]</c> 2 →
     /// 4, so the reticle's screen Y has a home), one more <c>probeGlobals</c> span (the <c>.S</c> module's OUT
@@ -201,7 +201,7 @@ public sealed class CombatTraceHeader
     /// A consumer that needs the VM's mode-5 inputs (<see cref="CombatTraceRecord.Subject3"/> plus
     /// <c>[0x0F80]</c>, which is transient inside a frame) or the pre-state of a SWAPPED program
     /// buffer (<see cref="CombatTraceRecord.SubjectExecBuffer"/>) must check this rather than stand
-    /// in zeros; both gaps were measured, and the calls they cost counted.
+    /// in zeros.
     /// </remarks>
     public bool Subject3IsDumped => MinorVersion >= 3;
 
@@ -227,10 +227,10 @@ public sealed class CombatTraceHeader
     /// <c>g_world_grid_hi_seg [0xF138]</c> and the 2-D cell-head array <c>[0x0098]:[0x0092]</c>;
     /// </summary>
     /// <remarks>
-    /// None of them is in DGROUP and none is in the L1 image (they are built into far-heap segments
-    /// at scene load), and an earlier pass measured that the arenas CANNOT be reconstructed from the dumped pool
-    /// bytes — the cell-head array decides which objects each leaf holds, and 485 of 100,373 traced
-    /// P20 answers are grid-sourced.  So a consumer that wants to run
+    /// None of them is in DGROUP and none is in the unpacked image (they are built into far-heap
+    /// segments at scene load), and the arenas CANNOT be reconstructed from the dumped pool bytes — the
+    /// cell-head array decides which objects each leaf holds, and 485 of 100,373 traced grid-query
+    /// answers are grid-sourced.  So a consumer that wants to run
     /// <c>world_grid_frustum_query_and_select</c> for real must check this rather than stand in an
     /// empty arena: an empty arena makes the 99,100 "found nothing" answers pass for the wrong
     /// reason.
@@ -258,8 +258,7 @@ public sealed class CombatTraceHeader
     /// </summary>
     /// <remarks>
     /// The nodes are 22-byte records bump-allocated DOWN from the top of that block and read on
-    /// plain DS, and before v1.6 no window carried a single byte of one — which is why C9 had to
-    /// count 148 P14 calls UNCERTIFIABLE and attribute 52 driver bytes to a named list-mode gap.  A
+    /// plain DS, and before v1.6 no window carried a single byte of one.  A
     /// consumer that walks the render list must check this rather than treat an absent window as an
     /// empty list.
     /// </remarks>
@@ -378,7 +377,7 @@ public sealed class CombatTraceHeader
     /// </summary>
     /// <remarks>
     /// v1.2 lists five spans: the VM register file <c>[0xED3C..0xEDC5]</c>, the scratch tail
-    /// <c>[0xEDCE..0xEE05]</c>, and the three an earlier pass asked for — <c>[0xB52E..0xB547]</c> (the FSM
+    /// <c>[0xEDCE..0xEE05]</c>, and three more — <c>[0xB52E..0xB547]</c> (the FSM
     /// prologue's outputs and the target-snapshot cache keys), <c>[0xF0D2..0xF0D5]</c> (the frame-time
     /// accumulator) and <c>[0x0F0C]</c> (the proximity fuze's verdict).
     /// </remarks>
@@ -396,7 +395,7 @@ public sealed class CombatTraceHeader
     /// <param name="name">The field's name.</param>
     public bool HasField(string name) => _fields.ContainsKey(name);
 
-    /// <summary>The record stride for a kind byte, or −1 for an unknown kind (§1: STOP).</summary>
+    /// <summary>The record stride for a kind byte, or −1 for an unknown kind (the reader stops).</summary>
     /// <param name="kind">The record's leading <c>kind</c> byte.</param>
     public int RecordLength(byte kind) => kind switch
     {
@@ -659,11 +658,9 @@ public sealed class CombatTraceHeader
             : throw new InvalidDataException($"the combat-trace header has no number '{property}'");
 
     /// <remarks>
-    /// The <c>ValueKind</c> guard is load-bearing.  A WHOLE-RECORDING leg (no
-    /// <c>--combat-trace-steps</c>) writes <c>"stepHi": null</c>, and
-    /// <c>JsonElement.TryGetInt32</c> THROWS on a null token rather than returning false — so every
-    /// un-windowed trace was unreadable until this guard existed.  Every trace before C7's was
-    /// windowed, which is why no earlier builder met it.
+    /// The <c>ValueKind</c> guard is load-bearing.  A WHOLE-RECORDING leg (no step window) writes
+    /// <c>"stepHi": null</c>, and <c>JsonElement.TryGetInt32</c> THROWS on a null token rather than
+    /// returning false.
     /// </remarks>
     private static int? OptionalInt(JsonElement element, string property) =>
         element.TryGetProperty(property, out JsonElement value)

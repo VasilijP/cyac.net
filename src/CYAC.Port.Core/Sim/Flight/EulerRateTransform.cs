@@ -20,7 +20,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// The inputs are the three <c>s_ctrl_state_block</c> CURRENT slots at master <c>+0x30</c>
 /// (<see cref="Aircraft.RollDeadAxis"/>), <c>+0x40</c> (<see cref="Aircraft.HeadingAoaAxis"/>) and
 /// <c>+0x50</c> (<see cref="Aircraft.RollAliveAxis"/>) — the original is called with <c>BX = master +
-/// 0x30</c> and addresses the other two as <c>[bx+0x10]</c> / <c>[bx+0x20]</c> (729).
+/// 0x30</c> and addresses the other two as <c>[bx+0x10]</c> / <c>[bx+0x20]</c>.
 /// </para>
 /// <para>
 /// Source of truth: the bytes at <c>image@0x2BB98..0x2BD25</c>.
@@ -75,8 +75,7 @@ public static class EulerRateTransform
     /// @<c>image@0x2BDA7</c>).  Clamped here.
     /// </param>
     /// <param name="roll">
-    /// The roll attitude, already wrapped (<c>image@0x2BD7D</c>).  The original's argument name in the verified
-    /// lift is "yaw"; the bytes say it comes from master <c>+0x60</c>, which
+    /// The roll attitude, already wrapped (<c>image@0x2BD7D</c>).  It comes from master <c>+0x60</c>, which
     /// <c>aircraft_physics_apply_velocity</c> phase 8 writes to the world object's ROLL word
     /// (<c>image@0x2BF56</c>).
     /// </param>
@@ -122,21 +121,21 @@ public static class EulerRateTransform
         int headingAoa = ShiftLeft8(MasterBlocks.Current(aircraft, MasterBlock.HeadingAoa)); // [bx+0x10]
         int rollDead = MasterBlocks.Current(aircraft, MasterBlock.RollDead);                 // [bx]
 
-        // §1/§2 — the two Euler quotients (image@0x2BBF2 / image@0x2BC32).
+        // The two Euler quotients (image@0x2BBF2 / image@0x2BC32).
         int quotient1 = Fixed.Div32SignedNormed(Fixed.Mul32Shr16(sinRoll, rollAlive), sinPitch);
         int quotient2 = Fixed.Div32SignedNormed(Fixed.Mul32Shr16(cosRoll, headingAoa), sinPitch);
 
-        // §3 — OUT[+8] = (q2 >> 8) + (q1 >> 8), each shifted before the add (image@0x2BC49).
+        // OUT[+8] = (q2 >> 8) + (q1 >> 8), each shifted before the add (image@0x2BC49).
         int heading = unchecked((quotient2 >> 8) + (quotient1 >> 8));
 
-        // §4/§5 — OUT[+0] = (q1·cos_pitch >> 8) + ((q2·cos_pitch >> 8) + master[+0x30]). The
+        // OUT[+0] = (q1·cos_pitch >> 8) + ((q2·cos_pitch >> 8) + master[+0x30]). The
         // second term's master add happens BEFORE the accumulate into OUT (image@0x2BCB9), so
         // the two 32-bit wraps are ordered exactly this way.
         int term1 = Fixed.Mul32Shr16(cosPitch, quotient1) >> 8;
         int term2 = unchecked((Fixed.Mul32Shr16(cosPitch, quotient2) >> 8) + rollDead);
         int rollRate = unchecked(term1 + term2);
 
-        // §6/§7 — OUT[+4] = −(cos_roll·rollAlive >> 8) + (sin_roll·headingAoa >> 8).
+        // OUT[+4] = −(cos_roll·rollAlive >> 8) + (sin_roll·headingAoa >> 8).
         int pitchRate = unchecked(-(Fixed.Mul32Shr16(cosRoll, rollAlive) >> 8)
             + (Fixed.Mul32Shr16(sinRoll, headingAoa) >> 8));
 

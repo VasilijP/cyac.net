@@ -8,8 +8,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Batch 6 and H4/H7 counted these calls (<c>EffectCensus.Sounds</c>) because there was no audio
-/// path to make them.  There is one now, in <c>CYAC.Port.Audio</c>; this interface is how the
+/// The audio path lives in <c>CYAC.Port.Audio</c>; this interface is how the
 /// integer kernels reach it without <c>CYAC.Port.Core</c> knowing anything about sound.  It is
 /// SEMANTIC on purpose: the fixed tone ids, the driver command codes and the per-shot randomization
 /// belong to the audio assembly, which owns <c>adldrive.drv</c>'s vocabulary.
@@ -19,7 +18,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// deterministic: every method here is a one-way notification, no return value influences a decision, and the
 /// implementation draws its per-shot randomization from the port's own <c>Audio.Jitter</c> stream
 /// (<c>RandomStreamId.AudioJitter</c>), never from a <c>Sim.*</c> stream.  The shipped game has one
-/// LFSR and its SFX draws DO perturb combat; the port's split is the deliberate fix.
+/// LFSR and its SFX draws DO perturb combat; the port's split is deliberate.
 /// </para>
 /// </remarks>
 public interface IAudioEvents

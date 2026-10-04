@@ -25,10 +25,9 @@ public static class CombatSpawnAngleStep
     /// The elevation a shot with no target aims at (<c>image@0x02DFA mov word [bp-0x14],0x2d0</c>).
     /// </summary>
     /// <remarks>
-    /// MEASURED convention (<c>ProjectileKernelUnitTests</c>): the elevation word is
+    /// The elevation word is
     /// <c>atan2(horizontal range, Δy)</c>, so <b>0 is level and 0x2D0 is STRAIGHT UP</b> — the
-    /// no-target default makes an unguided shot climb away, it does not level it off.  The name is
-    /// corrected here.
+    /// no-target default makes an unguided shot climb away, it does not level it off.
     /// </remarks>
     public const short NoTargetElevation = 0x02D0;
 

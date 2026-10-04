@@ -9,9 +9,9 @@ namespace CYAC.Port.Core.Sim.Combat.Lifecycle;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An earlier pass left it a seam (<c>ILifecycleEvents.RotateDebrisOffset</c>) for the same reason an earlier pass left the
-/// muzzle one: its callees are the renderer's Euler pair.  It is the SAME pair, so it costs the
-/// same nothing — <see cref="BodyVelocityProjection.RotationFromEuler"/> and
+/// It fills the <c>ILifecycleEvents.RotateDebrisOffset</c> seam.  Its callees are the renderer's
+/// Euler pair — the same pair the muzzle routine uses — so the port computes it with
+/// <see cref="BodyVelocityProjection.RotationFromEuler"/> and
 /// <see cref="BodyVelocityProjection.Transform"/>.
 /// </para>
 /// <para>

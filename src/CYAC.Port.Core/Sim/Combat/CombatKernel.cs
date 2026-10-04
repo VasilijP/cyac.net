@@ -59,7 +59,7 @@ public enum CombatStage
 /// <c>image@0x00E27..0x01071</c> (decoded), and it is an EXTERNAL CHANNEL to this kernel in
 /// exactly the sense the cockpit channel was: most of its arms belong to other subsystems
 /// (the nav display, the view/camera selector, the ESC menu, the eject key).  The combat kernel
-/// owns exactly TWO of them — the two dispensers — and the flight kernel owns the cockpit set
+/// owns exactly TWO of them — the two dispensers — and the flight kernel owns the cockpit set.
 /// Everything else is named, counted and handed back.
 /// </para>
 /// </remarks>
@@ -113,7 +113,7 @@ public readonly record struct CombatLadderKey(int CookedKey, CombatLadderArm Arm
 ///   <item><description>
 ///     <see cref="FlightAndInput"/> — CS2 → CS3: <c>flight_advisor_dispatch @0x0F3AF</c> (Fx), the
 ///     joystick / numpad stick read (<c>image@0x00CEA..0x00D90</c>) and
-///     <c>flight_engine_per_frame_top @0x227C7</c>, i.e. BATCH 5's kernel.  In the joint run this is
+///     <c>flight_engine_per_frame_top @0x227C7</c>, i.e. the flight kernel.  In the joint run this is
 ///     the flight kernel itself, not an oracle.
 ///   </description></item>
 ///   <item><description>
@@ -275,7 +275,7 @@ public sealed class CombatKernelCensus
     /// <summary>
     /// Frames on which the port's own <see cref="LockOnGate"/> computed <c>[0x00B8] = 1</c>
     /// (<c>image@0x01664</c>).  Equal to <see cref="LockOnCalls"/> whenever the full render arm ran,
-    /// and the number the machine's P14 activation count is compared against.
+    /// and the number the original's own lock-on activation count is compared against.
     /// </summary>
     public long LockOnGateOpen { get; internal set; }
 
@@ -347,28 +347,28 @@ public sealed class CombatKernelContext
     /// <summary>The Sim LFSR — by law it advances <c>[0x07A8]</c> inside <see cref="Registers"/>.</summary>
     public ICombatRandom Random { get; }
 
-    /// <summary>C2's context — the projectile row (CS0 → CS1).</summary>
+    /// <summary>The projectile row's context (CS0 → CS1).</summary>
     public ProjectileKernelContext Projectiles { get; }
 
-    /// <summary>C3a's context — the manoeuvring geometry.</summary>
+    /// <summary>The manoeuvring geometry's context.</summary>
     public EngagementGeometryContext Geometry { get; }
 
-    /// <summary>C3b's context — the per-node FSM.</summary>
+    /// <summary>The per-node FSM's context.</summary>
     public EngagementNodeContext Node { get; }
 
-    /// <summary>C5's context — admission, lifecycle and the <c>.S</c> module.</summary>
+    /// <summary>The context of admission, lifecycle and the <c>.S</c> module.</summary>
     public EngagementLifecycleContext Lifecycle { get; }
 
-    /// <summary>C6's context — the player side.</summary>
+    /// <summary>The player side's context.</summary>
     public PlayerCombatContext Player { get; }
 
     /// <summary>The external channels.</summary>
     public ICombatFrameChannels Channels { get; }
 
-    /// <summary>The expiry loop's outbound notifications (C1's seam).</summary>
+    /// <summary>The expiry loop's outbound notifications.</summary>
     public ICombatEvents CombatEvents { get; }
 
-    /// <summary>The per-node FSM the expiry loop runs — C3b's real body.</summary>
+    /// <summary>The per-node FSM the expiry loop runs.</summary>
     public IEngagementNodePass NodePass { get; private init; } = null!;
 
     /// <summary>This run's arm census.</summary>
@@ -382,11 +382,11 @@ public sealed class CombatKernelContext
     /// <param name="staticData">The constant DGROUP surface.</param>
     /// <param name="prototypes">The engagement class prototypes.</param>
     /// <param name="channels">The external channels.</param>
-    /// <param name="acquisition">The world-grid query (C2b) — the projectile row's target acquisition.</param>
-    /// <param name="scriptHeap">The far heap the AI programs live in (C4).</param>
-    /// <param name="damage">The K9 flight-kernel damage channel (C6's master-write bridge).</param>
-    /// <param name="module">The <c>.S</c> mission module (C5's WinRule-IR seam).</param>
-    /// <param name="terrain">C3a's terrain-proximity seam — C2b's 2-D proximity scorer.</param>
+    /// <param name="acquisition">The world-grid query — the projectile row's target acquisition.</param>
+    /// <param name="scriptHeap">The far heap the AI programs live in.</param>
+    /// <param name="damage">The flight-kernel damage channel (the player side's aircraft-master writes).</param>
+    /// <param name="module">The <c>.S</c> mission module (the WinRule-IR seam).</param>
+    /// <param name="terrain">The manoeuvring geometry's terrain-proximity seam — the world grid's 2-D proximity scorer.</param>
     /// <param name="playerEvents">The player side's out-calls (renderer / film / sound / text).</param>
     /// <param name="projectileEvents">The projectile row's out-calls.</param>
     /// <param name="nodeEvents">The per-node FSM's out-calls.</param>
@@ -394,10 +394,10 @@ public sealed class CombatKernelContext
     /// <param name="vmEffects">The VM's opcode-driven effect calls.</param>
     /// <param name="combatEvents">The expiry loop's out-calls.</param>
     /// <param name="vmSeam">
-    /// Overrides C4's ported <c>engagement_slot_fsm_advance</c> with an oracle.  A port seeded in
+    /// Overrides the ported <c>engagement_slot_fsm_advance</c> with an oracle.  A port seeded in
     /// the MIDDLE of a mission has no far script heap — the AI programs live in a segment
     /// <c>far_heap_alloc</c> handed the mission at load — so a verification that starts from a
-    /// stage record keeps the VM oracle-fed exactly as C1's and C3b's did.  Null = the ported VM.
+    /// stage record keeps the VM oracle-fed.  Null = the ported VM.
     /// </param>
     /// <param name="interpreterSeam">The same override for the interpreter itself.  Null = ported.</param>
     /// <returns>The wired context.</returns>
@@ -528,14 +528,14 @@ public sealed class CombatKernelContext
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The ladder</b> (parent's byte census, re-derived from the emulator instrument's own trap map):
+/// <b>The ladder</b>:
 /// </para>
 /// <list type="table">
 ///   <item>
 ///     <term>CS0 → CS1</term>
 ///     <description><see cref="CombatSpawnDriver.Step"/> — every active spawn slot, walked
 ///     BACKWARDS from slot 29 (<c>image@0x026A0</c>), through <c>combat_object_tick</c>'s five
-///     phases, the fire authority, the damage resolver and the departure (C2).</description>
+///     phases, the fire authority, the damage resolver and the departure.</description>
 ///   </item>
 ///   <item>
 ///     <term>CS1 → CS2</term>
@@ -550,7 +550,7 @@ public sealed class CombatKernelContext
 ///   <item>
 ///     <term>CS3 → CS4</term>
 ///     <description><see cref="WeaponFireScheduler.FireStage"/> — the ground-shadow pose copy, the
-///     derived key/trigger gate <c>[0xC31C]</c>, and the first scheduler call (C6).</description>
+///     derived key/trigger gate <c>[0xC31C]</c>, and the first scheduler call.</description>
 ///   </item>
 ///   <item>
 ///     <term>CS4 → CS5</term>
@@ -560,17 +560,17 @@ public sealed class CombatKernelContext
 ///   </item>
 ///   <item>
 ///     <term>CS5 → CS6</term>
-///     <description><see cref="EngagementExpiryLoop.Step"/> running C3b's real per-node FSM, which
-///     runs C3a's geometry, C4's bytecode VM and C6's selection cluster.</description>
+///     <description><see cref="EngagementExpiryLoop.Step"/> running the real per-node FSM, which
+///     runs the manoeuvring geometry, the bytecode VM and the target-selection cluster.</description>
 ///   </item>
 ///   <item>
 ///     <term>CS6 → CS7</term>
-///     <description><see cref="PlayerSustainTick.Step"/> — fuel leak, damage meters, deadlines (C6),
-///     whose master writes go out through the K9 damage channel.</description>
+///     <description><see cref="PlayerSustainTick.Step"/> — fuel leak, damage meters, deadlines,
+///     whose master writes go out through the flight kernel's damage channel.</description>
 ///   </item>
 ///   <item>
 ///     <term>CS7 → CS8</term>
-///     <description><see cref="EngagementAdmission.Step"/> — the difficulty-throttled admitter (C5).</description>
+///     <description><see cref="EngagementAdmission.Step"/> — the difficulty-throttled admitter.</description>
 ///   </item>
 ///   <item>
 ///     <term>CS8 → CS9</term>
@@ -591,7 +591,7 @@ public sealed class CombatKernelContext
 /// kernel — bound in the joint run); the <c>.S</c> mission module's native code
 /// (<see cref="IMissionModule"/> — the WinRule-IR evaluator);
 /// <see cref="IAircraftDamageChannel"/> (the <c>AircraftDamage</c>, CONSUMED not re-ported);
-/// and <see cref="ITargetAcquisition"/> when a caller has no grid arenas to hand (C2b's
+/// and <see cref="ITargetAcquisition"/> when a caller has no grid arenas to hand (the
 /// <c>WorldGridQuery</c> is the real body and is verified per call).
 /// </para>
 /// </remarks>
@@ -624,8 +624,7 @@ public static class CombatKernel
     /// lock-on walks.
     /// </summary>
     /// <remarks>
-    /// An earlier pass found it in the register file rather than in the renderer: the head is a DGROUP word the
-    /// combat trace already carries, so the ported lock-on runs on the real list and is compared
+    /// The head is a DGROUP word the combat trace already carries, so the ported lock-on runs on the real list and is compared
     /// like everything else, instead of walking an empty one behind a seam.
     /// </remarks>
     public const int RenderListHeadWord = 0xE90A;
@@ -687,7 +686,7 @@ public static class CombatKernel
 
                     break;
 
-                case CombatLadderArm.Cockpit:                   // image@0x0106C, the K10
+                case CombatLadderArm.Cockpit:                   // image@0x0106C, the cockpit keys
                     census.CockpitKeys++;
                     channels.DispatchLadderKey(context, key);
                     break;
@@ -737,8 +736,8 @@ public static class CombatKernel
 
             // image@0x01656..0x0168C: the two gate bytes are COMPUTED here, inside the full render
             // arm, and cleared again at image@0x016E8 before CS9's trap at image@0x01708. They are
-            // within-frame transients: every stage record reads them 0, which is why a CS8-seeded
-            // driver used to run the lock-on zero times.
+            // within-frame transients: every stage record reads them 0, so a driver seeded at a
+            // stage boundary must compute them itself.
             //
             // Order note: the machine computes them AFTER subsystem4x04_per_frame_dispatch
             // (lcall @image@0x015C5) and BEFORE the mesh render (lcall @image@0x016D9); this port
@@ -750,8 +749,8 @@ public static class CombatKernel
             // The gate's first term is taken THROUGH the republish guard
             // `view_mode_radar_track_guard @image@0x238BE` — mission_state_machine's very first
             // call after CS8's trap, whose three arms can re-publish the view mode and so move
-            // [0xE46F] inside the span the port seeds from.  Measured: it fires on ONE of the
-            // 9,006 windowed frames, and it is exactly the frame that has to be declared.
+            // [0xE46F] inside the span the port seeds from.  In the reference recordings it fires on one of
+            // 9,006 windowed frames.
             bool lockOnEnabled = LockOnGate.Compute(registers, context.StaticData);
             if (lockOnEnabled)
             {

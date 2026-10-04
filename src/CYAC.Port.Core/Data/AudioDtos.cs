@@ -2,16 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace CYAC.Port.Core.Data;
 
-// Wire formats for the three audio folders of the data tree (transform-).  They live beside the
-// runtime (CYAC.Port.Core reads these documents) and the tool writes them through the same
-// declarations, exactly as T5 placed the exe-table and aircraft wire formats here.
+// Wire formats for the three audio folders of the data tree.  They live beside the runtime
+// (CYAC.Port.Core reads these documents) and the tool writes them through the same declarations,
+// like the exe-table and aircraft wire formats.
 //
 //   audio/speech/<name>.wav  + <name>.json   .SND speech clips  (SpeechTransform)
 //   audio/music/<name>.json                  .SNG music streams (MusicTransform)
 //   audio/drivers/<name>.json + <name>.code.bin   .DRV / .SP modules (SoundDriverTransform)
 //
 // Domain names throughout; `_`-prefixed fields are DERIVED annotations for readers and are ignored
-// on the way back (the same convention T4 established for the mission documents).
+// on the way back (the same convention as the mission documents).
 
 /// <summary>Wire format of <c>audio/speech/&lt;name&gt;.json</c> — a <c>.SND</c> clip's header.</summary>
 public sealed class SpeechClipDto
@@ -234,7 +234,7 @@ public sealed class SpeechDescriptorDto
     [JsonPropertyName("param1")]
     public string? Param1 { get; init; }
 
-    /// <summary>What the two parameters mean for this device, where the project documents it.</summary>
+    /// <summary>What the two parameters mean for this device, where that is known.</summary>
     [JsonPropertyName("_params")]
     public string? Params { get; init; }
 }
@@ -258,7 +258,7 @@ public sealed class AudioDriverDto
     [JsonPropertyName("kind")]
     public string? Kind { get; init; }
 
-    /// <summary>The device this module drives, from the project's driver tables.</summary>
+    /// <summary>The device this module drives, from the driver tables.</summary>
     [JsonPropertyName("device")]
     public string? Device { get; init; }
 

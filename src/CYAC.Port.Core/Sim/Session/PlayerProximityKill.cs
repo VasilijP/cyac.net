@@ -11,7 +11,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The whole function, re-derived from the bytes for H9:
+/// The whole function:
 /// </para>
 /// <code>
 /// 226B9  les bx,[0xc0]                            ; the PLAYER's own pool object
@@ -35,9 +35,8 @@ namespace CYAC.Port.Core.Sim.Session;
 ///     The two "segment end points" are the SAME far pointer, and the half-range
 ///     <c>[0xF0AE]/[0xF0B0]</c> is a DGROUP i32 with <b>zero writers image-wide</b> shipping as
 ///     <b>0</b> (<c>image@0x4AE0E</c>).  So this is a <b>degenerate POINT probe</b> at the player's own
-///     position — "am I inside something's box?" — not a swept-volume collision test.  It is the
-///     other half of H4's "NO mid-air collision in the original": there is no swept test, but there
-///     IS a point test, and only below 2,000 ft.
+///     position — "am I inside something's box?" — not a swept-volume collision test.  The original
+///     has no swept mid-air collision test, but it does have this point test, and only below 2,000 ft.
 ///   </description></item>
 ///   <item><description>
 ///     Every gate byte is 0, so the ground-plane arm (<c>rangeGate</c>) never runs and the
@@ -46,7 +45,7 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </list>
 /// <para>
 /// Path A then tests bit 3 of the named object's <c>+0x03</c> and, when it is set, calls
-/// <c>engagement_kill_finalize @image@0x0C36B</c> on it — the same finaliser the port already runs
+/// <c>engagement_kill_finalize @image@0x0C36B</c> on it — the same finaliser the port runs
 /// for an enemy kill (<c>CombatSpawnDepart.KillFinalize</c>) — before ending the session.
 /// </para>
 /// </remarks>

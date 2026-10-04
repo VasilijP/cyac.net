@@ -88,8 +88,7 @@ public sealed class AiScriptHeap : IAiScriptHeap
 /// </summary>
 /// <remarks>
 /// All of these are DGROUP-stateful leaves: they read and write the combat register file, so they
-/// take it rather than owning any state.  Every one is a transliteration of a named function — the
-/// names are's.
+/// take it rather than owning any state.  Every one is a transliteration of a named function.
 /// </remarks>
 public static class AiScriptMemory
 {
@@ -272,12 +271,12 @@ public static class AiScriptMemory
     }
 
     /// <summary>
-    /// <c>ai_script_emit_suspend (ex-ai_script_emit_eof) @image@0x090A3</c> — the three-byte terminator <c>00 00 FF</c>.
+    /// <c>ai_script_emit_suspend @image@0x090A3</c> — the three-byte terminator <c>00 00 FF</c>.
     /// </summary>
     /// <param name="registers">The combat register file.</param>
     /// <param name="heap">The script heap.</param>
     /// <remarks>
-    /// MISNOMER (report-only): the opcode it writes is <c>0xFF SUSPEND</c> (<c>mov al,0xff</c>
+    /// The opcode it writes is <c>0xFF SUSPEND</c> (<c>mov al,0xff</c>
     /// @<c>image@0x090A8</c>), not <c>0xFE</c> RETURN/EOF.  The emitted programs therefore SUSPEND — they re-arm and
     /// resume from the start next frame — they never end.
     /// </remarks>

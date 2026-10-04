@@ -15,16 +15,14 @@ namespace CYAC.Port.Core.Sim.Combat;
 /// chooses at runtime.
 /// </para>
 /// <para>
-/// LAW L1: this is a SEAM, never embedded data.  The port's runtime will build it from the
-/// transformed open-format tree; a verification test builds it from the L1 image it locates by
-/// walk-up, exactly as C1's <c>ImageEngagementPrototypes</c> does. <b>Transform ask (C2 → the
-/// T-side):</b> the four bytes at DGROUP <c>0x0DEC</c> (<c>{0x00, 0x19, 0x40, 0x66}</c> in the
+/// No original data is embedded: this is a SEAM.  The port's runtime builds it from the
+/// transformed open-format tree; a verification test builds it from the unpacked game image.  The
+/// four bytes at DGROUP <c>0x0DEC</c> (<c>{0x00, 0x19, 0x40, 0x66}</c> in the
 /// shipped image) are a tuning table with no home in the data tree yet.
 /// </para>
 /// <para>
-/// C1's <see cref="IEngagementPrototypes"/> is a TYPED view of a subset of the same region.  The two
-/// are deliberately not merged here (that would change a verified C1 interface); C2 proposes the
-/// merge.
+/// <see cref="IEngagementPrototypes"/> is a TYPED view of a subset of the same region; the two are
+/// kept separate.
 /// </para>
 /// </remarks>
 public interface ICombatStaticData
@@ -79,9 +77,9 @@ public readonly record struct GridQueryRequest(
 /// projectile's acquisition phase makes.
 /// </summary>
 /// <remarks>
-/// The port's own implementation is C2b's job (the world grid, its two arenas and the frustum test).
-/// Until it lands this is a seam, oracle-fed in verification from the P20 probe's EXIT record,
-/// whose <c>regs.ax</c> IS the selected pool slot.
+/// The port's implementation is the world-grid query (the world grid, its two arenas and the
+/// frustum test); a verification can instead feed this seam from the trace's grid-query EXIT
+/// record, whose <c>regs.ax</c> IS the selected pool slot.
 /// </remarks>
 public interface ITargetAcquisition
 {
@@ -91,7 +89,7 @@ public interface ITargetAcquisition
     /// The six-word block the query fills through <c>OutPtrArg</c> — the caller's
     /// <c>ss:[bp-0x24]</c>, which the tick then hands to the damage resolver as the impact position.
     /// It reaches only output events on this row, so a verification seam may leave it default and
-    /// say so; C2b's real implementation fills it.
+    /// say so; the real implementation fills it.
     /// </param>
     /// <returns>The selected pool object's near offset; 0 = nothing, <c>0xFFFF</c> = the sentinel.</returns>
     ushort Query(in GridQueryRequest request, out CombatPosition selectionPoint);
@@ -102,9 +100,9 @@ public interface ITargetAcquisition
 /// </summary>
 /// <remarks>
 /// The damage resolver drives it twice: mode 4 on the NEW-ENGAGEMENT path (<c>image@0x0BF14</c>) and
-/// mode 5 on the close-range kill path (<c>image@0x0C05C</c>).  An earlier pass measured exactly those two doors
-/// and modes over the reference windows.  C4 implements it; verification feeds it from the P3 probe
-/// pair.
+/// mode 5 on the close-range kill path (<c>image@0x0C05C</c>) — its only two doors and modes over the
+/// reference windows.  The bytecode VM implements it; a verification can feed it from the trace's
+/// probe pair.
 /// </remarks>
 public interface IEngagementVm
 {
@@ -121,8 +119,8 @@ public interface IEngagementVm
 /// when the victim is the player.
 /// </summary>
 /// <remarks>
-/// Another part of the port owns it (K9's <c>AircraftDamage</c> already recomputes its master-write subset).  Verification
-/// feeds it from the P16 probe pair — nine activations on the 173046 window.
+/// <c>PlayerDamageRoulette</c> implements it (the flight kernel's <c>AircraftDamage</c> recomputes
+/// its master-write subset); a verification can feed it from the trace's probe pair.
 /// </remarks>
 public interface IPlayerDamage
 {
@@ -133,13 +131,14 @@ public interface IPlayerDamage
 }
 
 /// <summary>
-/// The three engagement-lifecycle calls the resolver makes that belong to C5 and C6.
+/// The three engagement-lifecycle calls the resolver makes that belong to the lifecycle and the
+/// player side.
 /// </summary>
 public interface IEngagementLifecycle
 {
     /// <summary>
     /// <c>engagement_player_contact_coalition_spawn @image@0x0BA20</c> (<c>image@0x0C092</c>) — the
-    /// contact/coalition reaction to a hit.  P13 in the trace.
+    /// contact/coalition reaction to a hit.
     /// </summary>
     /// <param name="registers">The combat register file.</param>
     /// <param name="arena">The pool arena.</param>
@@ -150,7 +149,7 @@ public interface IEngagementLifecycle
 
     /// <summary>
     /// <c>combat_vtable_slot_fn2_dispatch @image@0x08C72</c> (<c>image@0x0C00B</c>) — the mission
-    /// module's <c>on_slot_destroyed</c> hook, dispatched through <c>[0x0FB8]+0x02</c>.  P19.
+    /// module's <c>on_slot_destroyed</c> hook, dispatched through <c>[0x0FB8]+0x02</c>.
     /// </summary>
     /// <param name="registers">The combat register file.</param>
     /// <param name="arena">The pool arena.</param>
@@ -164,12 +163,11 @@ public interface IEngagementLifecycle
     /// <c>slot_find_by_ext_ptr_a @image@0x2C380</c> and, if found, deactivated with no damage dealt.
     /// </summary>
     /// <remarks>
-    /// → <c>TryDestructionSlotShortCircuit</c>; it is NOT the countermeasure
-    /// absorb — the real countermeasure effect is the spawn-record seduction <c>image@0x036B4</c> plus the
-    /// scorer's decoy window, both in <c>Player/Countermeasures.cs</c>. Parent ruling — C6 §4.3 measured the
-    /// lookup as <c>slot_find_by_ext_ptr_a @image@0x2C380</c> over the DESTRUCTION/DEBRIS
-    /// <c>s_object_slot</c> pool <c>[0xBB4C]</c>, not a chaff/flare pool, so "Decoy" overstated the pool
-    /// identity; the name now says exactly what the bytes test.
+    /// It is NOT the countermeasure absorb — the real countermeasure effect is the spawn-record
+    /// seduction <c>image@0x036B4</c> plus the scorer's decoy window, both in
+    /// <c>Player/Countermeasures.cs</c>.  The lookup runs over the DESTRUCTION/DEBRIS
+    /// <c>s_object_slot</c> pool <c>[0xBB4C]</c>, not a chaff/flare pool; the name says exactly what the
+    /// bytes test.
     /// </remarks>
     /// <param name="victimRef">The struck object's pool near offset.</param>
     /// <param name="guidedFlag">The resolver's <c>[bp-0x14]</c> byte, sign-extended by the original.</param>
@@ -185,8 +183,8 @@ public interface IEngagementLifecycle
 /// Field class: every one of these writes only Fx/presentation state, EXCEPT
 /// <see cref="ClearSubsystem4x19"/> and <see cref="ScheduleDeferredEffect"/>, which write the
 /// <c>subsystem4x19_table [0xB84C]</c> and <c>deferred_effects_and_acq_flags [0xB520]</c> windows —
-/// INT-adjacent tables that later rows read.  C2's verification masks and LISTS those two windows
-///; modelling them is C5's/C6's.
+/// INT-adjacent tables that later rows read.  The projectile row's verification masks and lists
+/// those two windows; the lifecycle and the player side model them.
 /// </remarks>
 public interface IProjectileEvents
 {
@@ -270,14 +268,14 @@ public interface IProjectileEvents
     void RadioKillCall(ushort victimRef);
 
     /// <summary>
-    /// <c>subsystem4x19_row_attach (ex-projectile_spawn) @image@0x0B467</c> — the trailing smoke/fire a damaged aircraft starts
+    /// <c>subsystem4x19_row_attach @image@0x0B467</c> — the trailing smoke/fire a damaged aircraft starts
     /// carrying (<c>image@0x0BF92</c>).
     /// </summary>
     /// <remarks>
-    /// MEASURED: despite its scanner name it does NOT touch the combat spawn table. It walks
+    /// It does NOT touch the combat spawn table: it walks
     /// <c>subsystem4x19_table [0xB84C..0xB897]</c> backwards in <c>0x19</c>-byte strides
     /// (<c>image@0x0B476..0x0B49F</c>) — the visual trail/attachment table — so it is an output event like the rest.
-    /// Another part of the port owns the body; a rename is proposed for the scanner.
+    /// <c>EffectEmitterTable</c> owns the body.
     /// </remarks>
     /// <param name="ownerRef">The victim's engagement block <c>+0x02</c> owner reference.</param>
     /// <param name="variant">1 or 2, chosen by the low bit of a random draw (<c>image@0x0BF6C</c>).</param>
@@ -387,7 +385,7 @@ public enum FireRoute
 /// </summary>
 /// <remarks>
 /// Instrumentation only — the kernel never reads anything back through it.  It exists so a
-/// verification can check the P0 probe's per-call oracle (the 27-byte spawn record at the tick's
+/// verification can check the trace's per-call probe record (the 27-byte spawn record at the tick's
 /// entry and at its <c>ret</c>) instead of only the whole table at CS1 — verify per call, not just per frame.
 /// </remarks>
 public interface ICombatTickObserver
@@ -402,7 +400,7 @@ public interface ICombatTickObserver
 
     /// <summary>
     /// Called at the top of every <c>engagement_slot_fire_handler</c> call with the three arguments
-    /// that decide its behaviour, so a verification can check them against the P1 probe.
+    /// that decide its behaviour, so a verification can check them against the trace's probe record.
     /// </summary>
     /// <param name="record">The spawn record — <c>[bp+0x0E]</c>.</param>
     /// <param name="victimRef">The struck object — <c>[bp+0x0A]</c>.</param>
@@ -412,7 +410,7 @@ public interface ICombatTickObserver
 
 /// <summary>
 /// Everything one <see cref="CombatSpawnDriver.Step"/> needs: the mutable combat state, the constant
-/// tables, and the five callees the projectile row makes that C2 does not own.
+/// tables, and the five callees the projectile row makes that it does not own.
 /// </summary>
 public sealed class ProjectileKernelContext
 {
@@ -428,13 +426,13 @@ public sealed class ProjectileKernelContext
     /// <summary>The Sim LFSR — by law it advances <c>[0x07A8]</c> inside <see cref="Registers"/>.</summary>
     public required ICombatRandom Random { get; init; }
 
-    /// <summary>The world-grid query (C2b).</summary>
+    /// <summary>The world-grid query.</summary>
     public required ITargetAcquisition Acquisition { get; init; }
 
-    /// <summary>The engagement bytecode VM (C4).</summary>
+    /// <summary>The engagement bytecode VM.</summary>
     public required IEngagementVm Vm { get; init; }
 
-    /// <summary>The player-damage roulette (C6).</summary>
+    /// <summary>The player-damage roulette.</summary>
     public required IPlayerDamage PlayerDamage { get; init; }
 
     /// <summary>The lifecycle calls.</summary>

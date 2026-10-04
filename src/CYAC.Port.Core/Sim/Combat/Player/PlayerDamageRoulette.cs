@@ -3,7 +3,7 @@ using CYAC.Port.Core.Primitives;
 namespace CYAC.Port.Core.Sim.Combat.Player;
 
 /// <summary>
-/// <c>weapon_fire_combat_loop @image@0x0F748</c> — P16 in the trace: the PLAYER-DAMAGE ROULETTE. One
+/// <c>weapon_fire_combat_loop @image@0x0F748</c> — the PLAYER-DAMAGE ROULETTE. One
 /// call per hit that lands on the player, from the fire resolver's sole door (<c>image@0x0BEA0</c>).
 /// </summary>
 /// <remarks>
@@ -30,9 +30,9 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// <see cref="PlayerCombatCensus.RouletteNoEffect"/>.
 /// </para>
 /// <para>
-/// <b>The master half is K9's.</b>  Every arm that changes the aeroplane goes through
+/// <b>The master half belongs to the flight kernel.</b>  Every arm that changes the aeroplane goes through
 /// <see cref="IAircraftDamageChannel"/>; <c>Sim/Flight/AircraftDamage</c> already reproduces those
-/// writes and is consumed, never re-ported.  What another part of the port owns and verifies is the
+/// writes and is consumed, never re-ported.  What this file owns and verifies is the
 /// DGROUP half: <c>[0xF1CC]</c>, <c>[0xF1E0+n]</c>, <c>[0xBD00]</c>, <c>[0xBD02]</c>,
 /// <c>[0xBD06]</c>, <c>[0xBD12]</c>, <c>[0xF1DA..0xF1DC]</c>, <c>[0xF17E]</c>, <c>[0xF084]</c>,
 /// <c>[0xF1CE]</c>, <c>[0xED2C]</c>, <c>[0xED24]</c>, <c>[0xED32]</c>, <c>[0xED33]</c>, and the RNG.
@@ -203,9 +203,9 @@ public static class PlayerDamageRoulette
         // image@0x0FC11 — a zero WEIGHT disables the entry outright.  The table
         // g_damage_effect_weight_table_ptr [0xBD0E] points at is CONSTANT DGROUP (0x44CE on the
         // shipped image), not a runtime window, so it is read through ICombatStaticData.
-        // <b>Transform ask:</b> those 25 (weight, gate) pairs are the most modder-visible damage
-        // tuning in the game and have no home in the data tree yet — they join C2's [0x0DEC] fire
-        // bonus and C5's three difficulty tables.
+        // Those 25 (weight, gate) pairs are the most modder-visible damage tuning in the game and
+        // have no home in the data tree yet, like the [0x0DEC] fire bonus and the three
+        // difficulty tables.
         if (context.StaticData.Byte(entryAddress) == 0)
         {
             return false;
@@ -468,7 +468,7 @@ public static class PlayerDamageRoulette
     }
 
     /// <summary>
-    /// The three visual arms' shared eight-word <c>subsystem4x19_row_attach (ex-projectile_spawn)</c> call
+    /// The three visual arms' shared eight-word <c>subsystem4x19_row_attach</c> call
     /// (<c>image@0x0F8BE..0x0F8D7</c> and its two copies) — a hit spark on the player's own object.
     /// </summary>
     private static void HitSpark(PlayerCombatContext context, ushort selector) =>
@@ -486,8 +486,8 @@ public static class PlayerDamageRoulette
     /// <c>image@0x0FA21..0x0FA96</c> — arms 12/13/14.  The ammo-halving arm.
     /// </summary>
     /// <remarks>
-    /// <b>The brief's third call-out — does the halving's rounding match
-    /// <c>WeaponClass.AmmoPerShot</c> semantics?</b> Yes, and deliberately: the arm computes
+    /// <b>Rounding.</b>  The halving matches <c>WeaponClass.AmmoPerShot</c> semantics: the arm
+    /// computes
     /// <c>half = (table − sign(table)) &gt;&gt; 1</c> (a round-TOWARD-ZERO halving, the MSC
     /// <c>x/2</c> idiom at <c>image@0x0FA5F..0x0FA62</c>), then <c>(half / perShot) · perShot</c>
     /// with a TRUNCATING <c>idiv</c> (<c>image@0x0FA6E..0x0FA70</c>) — i.e. it rounds the loss

@@ -1,13 +1,12 @@
 namespace CYAC.Port.Core.Sim.Combat.Grid;
 
 /// <summary>
-/// <c>world_object_ground_plane_intersect (ex-world_object_range_project) @image@0x28E60</c> — the last gate of the world-grid query's filter
+/// <c>world_object_ground_plane_intersect @image@0x28E60</c> — the last gate of the world-grid query's filter
 /// chain, run when the query's <c>[bp+0xA]</c> argument is non-zero.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Role, re-derived from the bytes(a genuine reframe — the scanner calls it "an approximate world
-/// position … a fallback HUD/radar position"):</b> this is the segment-versus- GROUND-PLANE intersection.  The
+/// <b>Role:</b> this is the segment-versus-GROUND-PLANE intersection.  The
 /// dispatch reads the SIGN of each end point's <b>axis-1</b> (altitude) high byte — <c>[0xF173]</c> is P2's,
 /// <c>[0xF167]</c> is P1's — and:
 /// </para>
@@ -20,10 +19,10 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 ///   <item><b>both above</b> → DEFAULT, CF=<b>0</b> (not blocked).</item>
 /// </list>
 /// <para>
-/// The DEFAULT arm's CF=0 is itself a correction established from the bytes: its <c>jge</c> at
+/// The DEFAULT arm's CF=0 comes from the bytes: its <c>jge</c> at
 /// <c>image@0x28E71</c> targets a SEPARATE five-byte tail at <c>image@0x28E5A</c> (<c>clc; pop di; pop si; pop bp;
-/// ret</c>) that MSC produced by epilogue-tail sharing with the preceding function's <c>stc</c> version.  The decoded
-/// C's single shared "carry set unconditionally" epilogue is wrong for this arm, and the query's own <c>jae</c>
+/// ret</c>) that MSC produced by epilogue-tail sharing with the preceding function's <c>stc</c> version.  A single
+/// shared "carry set unconditionally" epilogue would be wrong for this arm, and the query's own <c>jae</c>
 /// (<c>image@0x2879A</c>) branches on exactly that bit.
 /// </para>
 /// <para>

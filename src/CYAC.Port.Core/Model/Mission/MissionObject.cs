@@ -11,9 +11,8 @@ namespace CYAC.Port.Core.Model.Mission;
 /// <remarks>
 /// <para>
 /// This is the view of one <c>data.stream[]</c>
-/// item of <c>&lt;data&gt;/missions/&lt;name&gt;.json</c>, which carries the same authoring model
-/// Proved round-trip exact for all 54 shipped containers.  The attribute semantics below are
-/// that pilot's §2e table; each property names the attribute tag it reads so a reader can go back to
+/// item of <c>&lt;data&gt;/missions/&lt;name&gt;.json</c>, whose authoring model round-trips exactly
+/// for all 54 shipped containers.  Each property names the attribute tag it reads so a reader can go back to
 /// the byte.
 /// </para>
 /// <para>
@@ -75,7 +74,7 @@ public sealed class MissionObject
     public string? ClassName => ClassId < 0 ? null : MissionClassCatalog.DisplayName(ClassId);
 
     /// <summary>
-    /// The mesh class record that draws this object, where the repo documents the class-id → mesh link
+    /// The mesh class record that draws this object, where the class-id → mesh link is known
     /// (see <see cref="MissionClassCatalog"/>); <see langword="null"/> otherwise.
     /// </summary>
     public ClassRecord? MeshClass => ClassId < 0 ? null : MissionClassCatalog.MeshClass(ClassId);
@@ -128,9 +127,9 @@ public sealed class MissionObject
     /// <see cref="HeadingUnits"/> read as an initial heading on the 2880-unit circle.
     /// </summary>
     /// <remarks>
-    /// The routing is verified; the UNIT is P15's hypothesis — all 21 distinct shipped values are
+    /// The routing is verified; the UNIT is a hypothesis — all 21 distinct shipped values are
     /// divisible by 8 and the largest (2800) is below the full circle, and ABB's bandit pair sits at
-    /// 1440 = 180° facing the player.  Treat the number as certain and the interpretation as strong.
+    /// 1440 = 180° facing the player.
     /// </remarks>
     public Angle? Heading => HeadingUnits is int units ? Angle.FromUnits(units) : null;
 
@@ -140,7 +139,7 @@ public sealed class MissionObject
     /// others land at engagement slot <c>+0x25</c>.
     /// </summary>
     /// <remarks>
-    /// Corrected: the player path is decode-proven; the
+    /// The player path is verified in the code; the
     /// shipped values 0/366/733/880/953… read as ft/s, and FREE.S's player is 0, the known runway
     /// start.
     /// </remarks>
@@ -168,7 +167,7 @@ public sealed class MissionObject
     /// Attrs <c>0x90</c>..<c>0x93</c> — the 2-bit engagement class code 0..3 (default 1 in the engine);
     /// <see langword="null"/> when the object authored none.
     /// </summary>
-    /// <remarks>"Priority" was P4's guess; the code is verified, its meaning is open.</remarks>
+    /// <remarks>The code is verified; its meaning is open.</remarks>
     public int? EngagementClass
     {
         get

@@ -10,7 +10,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// <remarks>
 /// <para>
 /// INT-only.  1,622 bytes and the single biggest non-SMC function in the game's combat cluster; it has exactly two
-/// doors — the per-shot FSM (<c>image@0x041EE</c>) and the evasion bearing setup (<c>image@0x04A34</c>), both C3b's.
+/// doors — the per-shot FSM (<c>image@0x041EE</c>) and the evasion bearing setup (<c>image@0x04A34</c>).
 /// </para>
 /// <para>
 /// <b>The shape.</b>  Each of the three attitude axes is driven by a SENTINEL-CODED source word
@@ -36,8 +36,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// <b>RNG:</b> none.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes <c>image@0x066E4..0x06D39</c> (disassembled
-///).
+/// Source of truth: the original's bytes <c>image@0x066E4..0x06D39</c>.
 /// </para>
 /// </remarks>
 public static class EngagementSlotAngleUpdate
@@ -163,15 +162,23 @@ public static class EngagementSlotAngleUpdate
         short headingError = Angle.Normalize(
             unchecked((short)(headingWrapped - view.Heading)));             // image@0x06843
 
+        // The node's sub-unit time-step carry; a plain (no-carry) slot when the carry is off.
+        NodeDtCarry carry = context.DtCarry;
+        NodeDtCarrySlot headingCarry = carry.For(view, NodeDtChannel.Heading);
         if (headingError != 0)                                              // image@0x0684B
         {
             census.HeadingStepped++;
             // image@0x06851: a NEGATIVE error takes the PLAIN stub and a positive one the
             // negate-and-wrap stub — the asymmetry is the machine's.
             short rate = headingError < 0
-                ? EngagementAngleSteppers.BankAngleScalePlain(view)          // image@0x06858
-                : EngagementAngleSteppers.BankAngleScaleNegated(view);       // image@0x06853
+                ? EngagementAngleSteppers.BankAngleScalePlain(view, headingCarry)     // image@0x06858
+                : EngagementAngleSteppers.BankAngleScaleNegated(view, headingCarry);  // image@0x06853
             view.Heading = AngleStep.Toward(view.Heading, headingWrapped, rate);
+        }
+
+        if (view.Heading == headingWrapped)
+        {
+            headingCarry.Settle();
         }
 
         // ── phase 3: the elevation target ──────────────────────────────────────────────────────
@@ -231,8 +238,8 @@ public static class EngagementSlotAngleUpdate
                     "engagement_slot_angle_update's COMPLEX elevation arm @image@0x0690A reads the "
                         + "intercept locals [bp-0x1C..-0x12] that only the COMPLEX heading arm "
                         + "stages; this call did not take that arm, so the original would read the "
-                        + "previous call's stack residue.  0 of 27,177 P6 calls on the six v1.1 "
-                        + "reference windows reach this.");
+                        + "previous call's stack residue.  No reference recording reaches "
+                        + "this.");
             }
 
             elevationTarget = CombatGeometry.Elevation3d(view.FirePosition, interceptLocal);
@@ -272,7 +279,12 @@ public static class EngagementSlotAngleUpdate
                 step = unchecked((short)(step >> 1));                       // image@0x069BA
             }
 
-            EngagementAngleSteppers.ElevationStepToward(view, elevationSelected, step);
+            EngagementAngleSteppers.ElevationStepToward(
+                view, elevationSelected, step, carry.For(view, NodeDtChannel.Elevation));
+        }
+        else
+        {
+            carry.For(view, NodeDtChannel.Elevation).Settle();
         }
 
         ProximityFuze(context, headingError, elevationError);
@@ -288,7 +300,7 @@ public static class EngagementSlotAngleUpdate
             bankRate = 0x0168;
         }
 
-        EngagementAngleSteppers.BankStepToward(view, bankWrapped, bankRate);
+        EngagementAngleSteppers.BankStepToward(view, bankWrapped, bankRate, carry.For(view, NodeDtChannel.Bank));
 
         ArcDecay(context, savedHeading, savedElevation);
         EnvelopeOverride(context, proximity);
@@ -321,8 +333,7 @@ public static class EngagementSlotAngleUpdate
     /// The pair <c>([0xED81] − 0x5140, [0xED85] − 0x5140)</c> is rotated about the DGROUP pivot
     /// <c>[0x0680]/[0x0682]</c> by the target's own heading <c>[0xEDC2]</c>
     /// (<c>angle_vec2_rotate_inplace @image@0x184DE</c>, <c>image@0x067B8</c>) — i.e. the offset is
-    /// expressed in the TARGET's frame and rotated into the world's.  For the
-    /// <c>0x184DE</c> reconciliation.
+    /// expressed in the TARGET's frame and rotated into the world's.
     /// </para>
     /// <para>
     /// Each axis is then <c>offset &lt;&lt; 8</c> added to the corresponding snapshot word
@@ -484,8 +495,8 @@ public static class EngagementSlotAngleUpdate
             census.BankNoRegime++;
             throw new EngagementGeometrySeamException(
                 $"engagement_slot_angle_update's SIMPLE bank source 0x{source:X4} matches no "
-                    + "regime, so image@0x06B53 reads the uninitialised local [bp-0x26].  0 of "
-                    + "27,177 P6 calls on the six v1.1 reference windows reach this.");
+                    + "regime, so image@0x06B53 reads the uninitialised local [bp-0x26].  No "
+                    + "reference recording reaches this.");
         }
 
         census.BankComplex++;
@@ -576,7 +587,7 @@ public static class EngagementSlotAngleUpdate
         }
 
         context.Census.ArcDecayApplied++;
-        short unit = Fixed.MulDiv16SignedShr8(
+        short unit = context.DtCarry.For(view, NodeDtChannel.ArcDecay).MulDiv16SignedShr8(
             unchecked((short)(view.ArcStepRateByte << 5)), view.NodeDt);
         int total = Fixed.IMul16(remaining, unit);                          // image@0x06BF2
         view.SpeedQ8 = unchecked(view.SpeedQ8 - total);       // image@0x06BF7

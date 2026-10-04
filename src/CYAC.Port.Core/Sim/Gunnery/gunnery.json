@@ -1,0 +1,392 @@
+{
+  "format": "cyac-port-gunnery/1",
+  "about": "PORT-AUTHORED real-world gun data for the precise gunnery module. This is knowledge about the historical weapons, not game data: nothing here is extracted from the executable or the libraries, and the game's own weapon table (data/exe/weapons.json: damageScale, damageMultiplier, ammoPerShot) stays the authority for hit power. Every number carries its source in `sources`; a value marked `hypothesis` is an engineering default, not a measured fact. Units: velocities in m/s, rates in rounds per minute, masses in grams, calibres in mm, dispersion sigma in milliradians (one standard deviation of the angular error per axis).",
+  "conventions": {
+    "tracerEvery": "the game's ammoPerShot is reinterpreted as the tracer interval of a belt (1 tracer in N rounds), so the visual tracer density the original showed is kept exactly; per-slot overrides below where the real belt differs.",
+    "dragModel": "dv/dt = -k v^2 with k = rho * Cd * A / (2 m), A = pi d^2 / 4, rho = 1.225 kg/m^3 at sea level scaled by the ISA density ratio at the bullet's altitude; Cd is a flat supersonic default per gun (hypothesis).",
+    "dispersion": "Gaussian per axis; the .50's one published figure is a 100 % circle of 6.8 mil, i.e. a radius of 3.4 mil taken as ~2.5 sigma -> sigma ~1.4 mrad for the bare gun; wing mountings add vibration, so fixed wing guns default to 1.5-2.0 mrad (hypothesis). Turret guns get 3.0 (hypothesis).",
+    "shooterVelocity": "added to the muzzle velocity vector at birth.",
+    "gameRate": "NOT used: the module fires each gun at its real cyclic rate with the guns of a battery phase-staggered evenly; the game's 64-tick burst window is only the trigger signal."
+  },
+  "guns": {
+    "an_m2": {
+      "name": "Browning AN/M2 .50 (12.7x99 mm), light-barrel aircraft gun",
+      "caliberMm": 12.7,
+      "muzzleVelocityMps": 887,
+      "cyclicRpm": 800,
+      "projectileMassG": 42.9,
+      "projectile": "M8 API (42.9 g; M2 AP 45.8 g)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 1.5,
+      "dispersionSource": "hypothesis; derived from the 6.8 mil 100 % circle",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/M2_Browning — AN/M2 750–850 rpm, 2,910 ft/s (890 m/s)",
+        "external: https://modernfirearms.net/en/cartridge/50-bmg-2/ — M2 AP 45.8 g, M8 API 40.4–42.9 g",
+        "external: https://forum.dcs.world/topic/314818-50-caliber-data-and-game-data — 100 % dispersion 6.8 mil"
+      ]
+    },
+    "an_m3": {
+      "name": "Browning AN/M3 .50 (12.7x99 mm), fast aircraft gun",
+      "caliberMm": 12.7,
+      "muzzleVelocityMps": 887,
+      "cyclicRpm": 1200,
+      "projectileMassG": 42.9,
+      "projectile": "M8 API",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 1.5,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://www.thisdayinaviation.com/tag/browning-machine-gun-caliber-50-an-m3/ — 1,250 rpm",
+        "external: https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/196388/f-86-sabre-vs-mig-15-armament/ — six M3 on the F-86, 1,200–1,400 rpm"
+      ]
+    },
+    "mg151_20": {
+      "name": "Mauser MG 151/20 (20x82 mm)",
+      "caliberMm": 20,
+      "muzzleVelocityMps": 805,
+      "cyclicRpm": 700,
+      "projectileMassG": 92,
+      "projectile": "Minengeschoss HE-M (92 g; HEF-T 113–117 g)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://military-history.fandom.com/wiki/MG_151_cannon — 600–750 rpm, 805 m/s M-Geschoss",
+        "external: https://en.wikipedia.org/wiki/20%C3%9782mm — HEF-T 113–117 g (the 92 g mine shell is the lighter HE-M; hypothesis on the exact mass)"
+      ]
+    },
+    "mg131": {
+      "name": "Rheinmetall-Borsig MG 131 (13x64 mm B)",
+      "caliberMm": 13,
+      "muzzleVelocityMps": 750,
+      "cyclicRpm": 900,
+      "projectileMassG": 38.5,
+      "projectile": "API 38.5 g (HE-T 34 g)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 1.5,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/MG_131_machine_gun — 750 m/s, 900 rpm, API 38.5 g, HE-T 34 g"
+      ]
+    },
+    "mg_ff_m": {
+      "name": "Ikaria MG FF/M (20x80 mm RB), drum-fed",
+      "caliberMm": 20,
+      "muzzleVelocityMps": 700,
+      "cyclicRpm": 530,
+      "projectileMassG": 90,
+      "projectile": "Minengeschoss HE/M 90 g",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://military-history.fandom.com/wiki/MG_FF_cannon — MG FF/M 90 g HE/M at c. 700 m/s, 520–540 rpm",
+        "external: https://warbirdsresourcegroup.org/LRG/mgffm.html"
+      ]
+    },
+    "mg17": {
+      "name": "Rheinmetall-Borsig MG 17 (7.92x57 mm Mauser)",
+      "caliberMm": 7.92,
+      "muzzleVelocityMps": 885,
+      "cyclicRpm": 1100,
+      "projectileMassG": 12.8,
+      "projectile": "7.92 mm S.m.K. (hypothesis on the exact mass: 11.5–12.8 g)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 1.5,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://warbirdsresourcegroup.org/LRG/luftwaffe_barrel_armaments_mg17.html — 1,000 rpm synchronised / 1,100 unsynchronised, 885–905 m/s"
+      ]
+    },
+    "mg15": {
+      "name": "Rheinmetall-Borsig MG 15 (7.92x57 mm), flexible rear gun, 75-round saddle drums",
+      "caliberMm": 7.92,
+      "muzzleVelocityMps": 885,
+      "cyclicRpm": 1000,
+      "projectileMassG": 12.8,
+      "projectile": "7.92 mm S.m.K.",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 3.0,
+      "dispersionSource": "hypothesis (hand-aimed flexible mount)",
+      "sources": [
+        "external: https://www.historyofwar.org/articles/weapons_bf_110C.html — the Bf 110C's rear MG 15 with 750 rounds (hypothesis on rate: the MG 15 is commonly given 1,000–1,050 rpm)"
+      ]
+    },
+    "mk108": {
+      "name": "Rheinmetall-Borsig MK 108 (30x90 mm RB)",
+      "caliberMm": 30,
+      "muzzleVelocityMps": 505,
+      "cyclicRpm": 650,
+      "projectileMassG": 330,
+      "projectile": "Minengeschoss 330 g",
+      "dragCd": 0.35,
+      "dragCdSource": "hypothesis (blunt, low velocity)",
+      "dispersionSigmaMrad": 2.5,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/MK_108_cannon — 500 m/s, 650 rpm (MK 108A 850)",
+        "external: https://www.armedconflicts.com/topic/view/10848 — incendiary/mine shell 330 g"
+      ]
+    },
+    "n37": {
+      "name": "Nudelman N-37 (37x155 mm)",
+      "caliberMm": 37,
+      "muzzleVelocityMps": 690,
+      "cyclicRpm": 400,
+      "projectileMassG": 735,
+      "projectile": "HEI-T 735 g (AP-T 760 g)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/Nudelman_N-37 — 690 m/s, 400 rpm, HEI-T 735 g, AP-T 760 g"
+      ]
+    },
+    "ns23": {
+      "name": "Nudelman-Suranov NS-23 (23x115 mm) — the game labels the MiG-15's 23 mm slot 'NS23'",
+      "caliberMm": 23,
+      "muzzleVelocityMps": 690,
+      "cyclicRpm": 550,
+      "projectileMassG": 175,
+      "projectile": "HEI 175 g",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/Nudelman-Suranov_NS-23 — 550 rpm, 690 m/s, shell 175 g",
+        "note: the MiG-15bis and MiG-17F carried the NR-23 (800–850 rpm nominal, 650 measured by the USAF, 200 g shell) — https://en.wikipedia.org/wiki/Nudelman-Rikhter_NR-23 ; the game names the slot NS23, so the NS-23 is used for the MiG-15 and the NR-23 for the MiG-17F"
+      ]
+    },
+    "nr23": {
+      "name": "Nudelman-Rikhter NR-23 (23x115 mm)",
+      "caliberMm": 23,
+      "muzzleVelocityMps": 690,
+      "cyclicRpm": 800,
+      "projectileMassG": 200,
+      "projectile": "HEI 200 g",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/Nudelman-Rikhter_NR-23 — 800–850 rpm (650 measured), 690 m/s, 200 g"
+      ]
+    },
+    "m61a1": {
+      "name": "General Electric M61A1 Vulcan (20x102 mm), six-barrel rotary",
+      "caliberMm": 20,
+      "muzzleVelocityMps": 1030,
+      "cyclicRpm": 6000,
+      "projectileMassG": 102,
+      "projectile": "M56 HEI 102 g",
+      "dragCd": 0.28,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.2,
+      "dispersionSource": "hypothesis (the M61's acceptance spec is an 8 mil 80 % circle, i.e. ~1.8 sigma radius 4 mil)",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/M61_Vulcan — 6,000 rpm (4,000/6,000 selectable), 3,450 ft/s PGU-28",
+        "external: https://www.globalsecurity.org/military/systems/munitions/m50.htm — M56 HEI 102 g at 1,030 m/s"
+      ]
+    },
+    "gsh23l": {
+      "name": "Gryazev-Shipunov GSh-23L (23x115 mm), twin-barrel Gast gun",
+      "caliberMm": 23,
+      "muzzleVelocityMps": 715,
+      "cyclicRpm": 3400,
+      "projectileMassG": 175,
+      "projectile": "HEI 175 g (23x115 OFZ)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/Gryazev-Shipunov_GSh-23 — 715 m/s, 3,400–3,600 rpm",
+        "external: https://en.wikipedia.org/wiki/23%C3%97115mm — 175 g HEI"
+      ]
+    },
+    "shvak": {
+      "name": "ShVAK (20x99 mm R)",
+      "caliberMm": 20,
+      "muzzleVelocityMps": 770,
+      "cyclicRpm": 750,
+      "projectileMassG": 96,
+      "projectile": "HE/frag 96 g",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 2.0,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/ShVAK_cannon — 750–790 m/s, 700–800 rpm (550–750 synchronised)"
+      ]
+    },
+    "ubs": {
+      "name": "Berezin UBS (12.7x108 mm), synchronised",
+      "caliberMm": 12.7,
+      "muzzleVelocityMps": 814,
+      "cyclicRpm": 800,
+      "projectileMassG": 48,
+      "projectile": "API/HE 36–48 g (48 g taken)",
+      "dragCd": 0.30,
+      "dragCdSource": "hypothesis",
+      "dispersionSigmaMrad": 1.5,
+      "dispersionSource": "hypothesis",
+      "sources": [
+        "external: https://en.wikipedia.org/wiki/Berezin_UB — 814 m/s, 800–1,050 rpm (700–800 synchronised UBS), projectile 36–48 g"
+      ]
+    }
+  },
+  "aircraft": {
+    "_about": "Keyed by the game's engagement-prototype name (data/exe/tables/engagement.json) and, for the six flyable aircraft, also by the player aircraft key (data/exe/weapons.json perAircraftWeapons). Slot indices are the game's weapon slots (the muzzle offsets stay the game's). `roundsPerGun` lists the real per-gun magazines in gun order; the module's total is their sum and is mirrored into the game's slot ammunition word. `tracerEvery` overrides the game's ammoPerShot only where a real belt is known to differ (none yet). `toughness` is a per-prototype factor on every bullet's damage dealt TO it (absent = 1.0), and `\"era\": \"ww2-prop\"` marks the WW2 propeller-era prototypes, whose factor is further multiplied by the `prop-toughness` knob (default 0.5 = twice the health, hypothesis, tuned by play-testing). The era marks are historical fact (first flights 1935-1942, all piston-engined: external: https://en.wikipedia.org/wiki/North_American_P-51_Mustang , .../Republic_P-47_Thunderbolt , .../Focke-Wulf_Fw_190 , .../Messerschmitt_Bf_109 , .../Messerschmitt_Bf_110 , .../Yakovlev_Yak-9 , .../Boeing_B-17_Flying_Fortress , .../Boeing_B-29_Superfortress , .../Stinson_L-5_Sentinel). The Me-163B (rocket) and Me-262A (turbojet) are 1944 WW2 types but not propeller aircraft and stay at 1.0, as do the Korean- and Vietnam-era jets.",
+    "P-51D": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "aliases": ["p51"],
+      "slots": {
+        "0": { "gun": "an_m2", "count": 6, "roundsPerGun": [400, 400, 270, 270, 270, 270],
+               "sources": ["external: https://www.flightjournal.com/?p=203432 — 400 inboard, 270 centre and outboard, 1,880 total"] }
+      }
+    },
+    "P-47D": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "slots": {
+        "0": { "gun": "an_m2", "count": 8, "roundsPerGun": [425, 425, 425, 425, 425, 425, 425, 425],
+               "sources": ["external: https://www.digitalcombatsimulator.com/es/products/planes/thunderbolt/ — eight guns, up to 425 rounds each (often ~300 carried)"] }
+      }
+    },
+    "FW-190A": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "aliases": ["fw190"],
+      "slots": {
+        "0": { "gun": "mg151_20", "count": 2, "roundsPerGun": [250, 250], "note": "wing-root pair",
+               "sources": ["external: https://wiki.wargaming.net/en/Plane:Fw-190a8 — inner 250 rpg, outer 140 rpg, 780 total; MG 131 400 rpg"] },
+        "1": { "gun": "mg151_20", "count": 2, "roundsPerGun": [140, 140], "note": "outer-wing pair" },
+        "2": { "gun": "mg131", "count": 2, "roundsPerGun": [400, 400], "note": "cowl pair (some sources 475 rpg)" }
+      }
+    },
+    "Me-109E": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "slots": {
+        "0": { "gun": "mg_ff_m", "count": 2, "roundsPerGun": [60, 60],
+               "sources": ["external: https://battleofbritain1940.com/messerschmitt-bf-109/ — E-4: 2x MG 17 1,000 rpg, 2x MG FF/M 60 rpg"] },
+        "1": { "gun": "mg17", "count": 2, "roundsPerGun": [1000, 1000] }
+      }
+    },
+    "Me-163B": {
+      "slots": {
+        "0": { "gun": "mk108", "count": 2, "roundsPerGun": [60, 60],
+               "sources": ["external: https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/196267/ — two MK 108, 60 rpg"] }
+      }
+    },
+    "Me-262A": {
+      "slots": {
+        "0": { "gun": "mk108", "count": 4, "roundsPerGun": [100, 100, 80, 80],
+               "sources": ["external: https://wiki.warthunder.com/Me_262_A-1a — 360 rounds total (90 rpg listed; the 100/80 upper/lower split is the commonly cited A-1a load — hypothesis on the split)"] }
+      }
+    },
+    "B-17E": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "_note": "The game gives the B-17E four turret slots (nose, tail, left waist, right waist). The real E had eight .50s; the dorsal and ventral turrets have no game slot and are folded into none. Rounds per gun: hypothesis (B-17 loads of ~10,000 rounds over 13 guns on later models).",
+      "slots": {
+        "0": { "gun": "an_m2", "count": 1, "roundsPerGun": [500], "note": "nose (the real E carried a .30 here; .50 taken)",
+               "sources": ["external: https://www.historyofwar.org/articles/weapons_B-17E.html — eight AN-M2 .50 plus one .30; turret pairs dorsal/ventral/tail, one each waist"] },
+        "1": { "gun": "an_m2", "count": 2, "roundsPerGun": [500, 500], "note": "tail pair" },
+        "2": { "gun": "an_m2", "count": 1, "roundsPerGun": [500], "note": "left waist" },
+        "3": { "gun": "an_m2", "count": 1, "roundsPerGun": [500], "note": "right waist" }
+      }
+    },
+    "Me-110B": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "slots": {
+        "0": { "gun": "mg_ff_m", "count": 2, "roundsPerGun": [180, 180], "note": "C-1 sources say 120 rpg; 180 is the C-4 figure — hypothesis",
+               "sources": ["external: https://www.historyofwar.org/articles/weapons_bf_110C.html — 2x MG FF, 4x MG 17 1,000 rpg, rear MG 15 750 rounds"] },
+        "1": { "gun": "mg17", "count": 4, "roundsPerGun": [1000, 1000, 1000, 1000] },
+        "2": { "gun": "mg15", "count": 1, "roundsPerGun": [750], "note": "rear gunner, flexible" }
+      }
+    },
+    "F-86E": {
+      "aliases": ["f86"],
+      "slots": {
+        "0": { "gun": "an_m3", "count": 6, "roundsPerGun": [300, 300, 300, 300, 300, 300],
+               "sources": ["external: https://www.digitalcombatsimulator.com/en/products/planes/sabre/ — six M3, 300 rpg, 1,800 total"] }
+      }
+    },
+    "Yak-9": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "slots": {
+        "0": { "gun": "shvak", "count": 1, "roundsPerGun": [120],
+               "sources": ["external: https://en.wikipedia.org/wiki/Yakovlev_Yak-9 — ShVAK 120 rounds, UBS 200 rounds"] },
+        "1": { "gun": "ubs", "count": 1, "roundsPerGun": [200] }
+      }
+    },
+    "MiG-15": {
+      "aliases": ["mig15"],
+      "slots": {
+        "0": { "gun": "n37", "count": 1, "roundsPerGun": [40],
+               "sources": ["external: https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/196388/f-86-sabre-vs-mig-15-armament/ — one N-37, two 23 mm; 40 rounds of 37 mm is the commonly cited MiG-15bis load (hypothesis)"] },
+        "1": { "gun": "ns23", "count": 2, "roundsPerGun": [80, 80], "note": "75–150 rpg depending on mount (Wikipedia NR-23); 80 taken" }
+      }
+    },
+    "MiG-17F": {
+      "slots": {
+        "0": { "gun": "n37", "count": 1, "roundsPerGun": [40] },
+        "1": { "gun": "nr23", "count": 2, "roundsPerGun": [80, 80],
+               "sources": ["external: https://www.weblio.jp/content/mig-17 — same battery as the MiG-15bis: one N-37, two NR-23"] }
+      }
+    },
+    "B-29": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "_note": "Ten .50s in turret pairs (four in the forward dorsal) on the real aircraft; the game gives four slots (nose, tail, left, right). Folded as 4/2/2/2; 500 rpg sourced.",
+      "slots": {
+        "0": { "gun": "an_m2", "count": 4, "roundsPerGun": [500, 500, 500, 500],
+               "sources": ["external: https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/196252/ — ten .50 in turret pairs, four forward dorsal; 500 rounds per gun"] },
+        "1": { "gun": "an_m2", "count": 2, "roundsPerGun": [500, 500] },
+        "2": { "gun": "an_m2", "count": 2, "roundsPerGun": [500, 500] },
+        "3": { "gun": "an_m2", "count": 2, "roundsPerGun": [500, 500] }
+      }
+    },
+    "F-4E": {
+      "aliases": ["f4"],
+      "slots": {
+        "2": { "gun": "m61a1", "count": 1, "roundsPerGun": [639],
+               "sources": ["external: https://f4.manuals.heatblur.se/stores/guns.html — M61A1, 639 rounds, 4,000/6,000 rpm selectable"] }
+      }
+    },
+    "F-105D": {
+      "slots": {
+        "0": { "gun": "m61a1", "count": 1, "roundsPerGun": [1028],
+               "sources": ["external: https://www.armedconflicts.com/16616- — M61A1 with 1,028 rounds"] }
+      }
+    },
+    "MiG-21MF": {
+      "aliases": ["mig21"],
+      "slots": {
+        "1": { "gun": "gsh23l", "count": 1, "roundsPerGun": [200],
+               "sources": ["external: https://wiki.warthunder.com/MiG-21MF_(Italy) — GSh-23L, 200 rounds, 3,396 rpm"] }
+      }
+    },
+    "B-52D": {
+      "slots": {
+        "0": { "gun": "an_m3", "count": 4, "roundsPerGun": [600, 600, 600, 600],
+               "sources": ["external: https://www.airandspaceforces.com/article/0112gunners/ — four .50 AN-M3 in the tail, 600 rounds each"] }
+      }
+    },
+    "L-5": {
+      "era": "ww2-prop", "toughness": 1.0,
+      "_note": "Unarmed (no guns in the game data, see `unmapped`); listed only for its toughness row.",
+      "slots": {}
+    }
+  },
+  "unmapped": {
+    "L-5": "no guns in the game data",
+    "Truck": "no guns in the game data",
+    "weaponClasses17to19": "guided missiles (AIM-7, AIM-9, K-13) stay on the game's own kernel path"
+  }
+}

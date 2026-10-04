@@ -24,14 +24,13 @@ public readonly record struct FlightTraceGlobal(
 /// </summary>
 /// <remarks>
 /// <para>
-/// Implemented from alone — the port never references the emulator that writes these files.  Every layout number a reader needs comes from the header, never from a
-/// constant here ("A reader MUST take every layout number from the header"), and unknown keys are
-/// ignored so provenance keys can be added inside v1.
+/// Every layout number a reader needs comes from the header, never from a constant here, and
+/// unknown keys are ignored so provenance keys can be added inside v1.
 /// </para>
 /// <para>
 /// A trace is only meaningful for the leg that produced it: <see cref="Recording"/>,
 /// <see cref="Exe"/>, <see cref="Seed"/>, <see cref="Era"/> and <see cref="Lifts"/> stamp which one.
-/// A verification trace is taken <c>--no-lift</c>, because a trap on
+/// A verification trace is taken with no lifts armed, because a trap on
 /// <c>fme_envelope_status_eval</c>'s own entry warps over its <c>ret 2</c> and collapses
 /// probe 0's count to zero.
 /// </para>

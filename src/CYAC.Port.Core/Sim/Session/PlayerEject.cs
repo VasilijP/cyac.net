@@ -28,7 +28,7 @@ public readonly record struct PlayerEjectResult(
 /// </summary>
 /// <remarks>
 /// <para>
-/// H6c §1.4 identified this arm: walking <c>mission_state_machine</c>'s <c>dec ax</c>/<c>sub ax,N</c>
+/// Walking <c>mission_state_machine</c>'s <c>dec ax</c>/<c>sub ax,N</c>
 /// key ladder from <c>image@0x0E27</c> gives command <b>69</b> = <c>0x45</c> = <c>'E'</c> shifted,
 /// and the manual says *"press Shift-E to eject"* and *"You can only eject safely at speeds of
 /// 500 mph or less — at higher speeds, you risk ripping your head from your shoulders"*
@@ -37,7 +37,7 @@ public readonly record struct PlayerEjectResult(
 /// literal <c>rand8 &lt; 0x80</c> coin flip.
 /// </para>
 /// <para>
-/// The whole arm, re-derived from the bytes for H9:
+/// The whole arm:
 /// </para>
 /// <code>
 /// 012F8 cmp byte [0xc31c],0 / jne 0x1302; the in-flight key gate: NON-ZERO runs the arm
@@ -55,7 +55,7 @@ public readonly record struct PlayerEjectResult(
 /// 0133D  lcall sfx_play_tone16_random @image@0x29AF2
 /// 01342  mov word [0xbc],0                      ; g_lockon_target := 0
 /// 01348  mov ax,[0xc0] / mov [0xbe],ax
-/// 0134E and byte [0xf1cb],0xf8; the tail H6c's transcript did not carry
+/// 0134E and byte [0xf1cb],0xf8; the input-mode tail
 /// </code>
 /// <para>
 /// <b>The call order is load-bearing.</b> <c>destroyed_flag_set_and_frame_deadline_arm
@@ -112,7 +112,7 @@ public static class PlayerEject
     public const int CoinFlipThreshold = 0x80;
 
     /// <summary>
-    /// <c>g_player_not_flying_flag [0xC32F]</c> — an earlier pass closed its semantics on exactly this arm.
+    /// <c>g_player_not_flying_flag [0xC32F]</c> — set to 1 by this arm.
     /// </summary>
     public const int PlayerNotFlyingFlag = 0xC32F;
 
@@ -153,7 +153,7 @@ public static class PlayerEject
     public const byte StageFlag = 1;
 
     /// <summary>
-    /// <c>[0xF1CB]</c> — one of the project's known DUAL-USE globals; the tail clears its three low
+    /// <c>[0xF1CB]</c> — a DUAL-USE global; the tail clears its three low
     /// bits (<c>and byte [0xf1cb],0xf8</c>, <c>image@0x0134E</c>).
     /// </summary>
     public const int InputModeBits = 0xF1CB;
@@ -208,7 +208,7 @@ public static class PlayerEject
         ushort slot = ObjectSlotPool.Allocate(
             lifecycle, StageFlag, kind, playerOwned: 1, seed, parent);  // image@0x01338
 
-        // image@0x0133D — sfx_play_tone16_random; the PoC has no audio path yet.
+        // image@0x0133D — sfx_play_tone16_random; not issued here.
         registers.SetWord(LockOnTargetWord, 0);                         // image@0x01342
         registers.SetWord(ViewSubjectWord, parent);                     // image@0x0134B
         registers.SetByte(
@@ -229,9 +229,9 @@ public static class PlayerEject
     /// 10056  mov ax,[0xf0c8] / add ax,4 / mov [0xc390],ax
     /// 1005F  retf
     /// </code>
-    /// The port's <c>IPlayerCombatEvents.ArmDestroyedFlagDeadline</c> seam still only COUNTS this
-    /// call (the sustain tick's mission-abort arm, <c>image@0x0FE1D</c>) D3.
-    /// This is its body, cited, for the one door another part of the port owns.
+    /// Before combat era <c>det_v1.2</c> the <c>IPlayerCombatEvents.ArmDestroyedFlagDeadline</c> seam
+    /// only COUNTS this call (the sustain tick's mission-abort arm, <c>image@0x0FE1D</c>); from
+    /// <c>det_v1.2</c> the session's deadline doors run this body.
     /// </remarks>
     public static void ArmDestroyedFlagDeadline(CombatRegisters registers)
     {

@@ -14,11 +14,9 @@ namespace CYAC.Port.Core.Model.Flight;
 /// semantics; the four bounds are per-aircraft constants that arrive with the <c>.fmd</c>.
 /// </para>
 /// <para>
-/// Source of truth: KNOWN_FIELDS["s_ctrl_state_block"]</c> — which asks for exactly
-/// this type: <i>"A port should model this as a reusable ControlAxisState value applied at three
-/// sites."</i>  The three call sites are <c>joystick_to_control_deflect @0x2B94E</c>, invoked once per
+/// The three call sites are <c>joystick_to_control_deflect @0x2B94E</c>, invoked once per
 /// axis per frame from <c>aircraft_joystick_integrate_active @0x2B268</c>
-/// (<c>image@0x2B4FD</c> pitch, <c>image@0x2B57F</c> roll-alive, <c>image@0x2B651</c> roll-dead) —
+/// (<c>image@0x2B4FD</c> pitch, <c>image@0x2B57F</c> roll-alive, <c>image@0x2B651</c> roll-dead).
 /// </para>
 /// <para>
 /// <b>Not the same type as <see cref="VelocityAxisState"/>.</b> The velocity blocks at master
@@ -28,8 +26,7 @@ namespace CYAC.Port.Core.Model.Flight;
 /// </para>
 /// <para>
 /// <b>Bound polarity.</b>  <see cref="HiBound"/> is <c>+0x08</c> and <see cref="LoBound"/> is
-/// <c>+0x0A</c>: the inverted "lower/upper" labels are corrected from the push order at
-/// <c>image@0x2B63F</c>.
+/// <c>+0x0A</c>, as the push order at <c>image@0x2B63F</c> shows.
 /// </para>
 /// </remarks>
 [OriginalStruct("s_ctrl_state_block")]
@@ -83,9 +80,9 @@ public sealed class ControlAxisState
     /// <c>.fmd</c> and is never re-written at runtime.
     /// </summary>
     /// <remarks>
-    /// For the pitch instance this lands on master <c>+0xE2</c>, i.e. the FMD field the round-13b
-    /// map calls <c>stall_low_u16</c> — the identity is proved mechanistically (bulk-copy + an
-    /// image-wide scan finding zero direct writers).  The port keeps the two roles apart: the static
+    /// For the pitch instance this lands on master <c>+0xE2</c>, i.e. the FMD field the header field
+    /// map calls <c>stall_low_u16</c> — the bulk copy puts it there and nothing in the image writes it
+    /// directly.  The port keeps the two roles apart: the static
     /// side is <see cref="AircraftDefinition.PitchAuthorityBase"/>, this is the runtime read.
     /// </remarks>
     [OriginalField("+0x0C", "base_dir_i16")]

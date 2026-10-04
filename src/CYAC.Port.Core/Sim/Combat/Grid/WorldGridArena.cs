@@ -36,7 +36,7 @@ namespace CYAC.Port.Core.Sim.Combat.Grid;
 /// </para>
 /// <para>
 /// The root node always starts at offset 0 (<c>xor bx,bx</c> before each walker call,
-/// <c>image@0x286CA</c>), and the emitter's own cursor <c>g_world_grid_build_cursor (ex-g_world_grid_alloc_ptr_hi) [0xF13C]</c>
+/// <c>image@0x286CA</c>), and the emitter's own cursor <c>g_world_grid_build_cursor [0xF13C]</c>
 /// starts at 0 (<c>mov word [0xf13c],0</c> <c>image@0x2842D</c>).
 /// </para>
 /// </remarks>

@@ -54,6 +54,9 @@ public sealed class MeshLibrary
 
     private readonly MeshConditioning _conditioning;
 
+    /// <summary>The conditioning this library builds with (the gunnery hit model checks it is its own).</summary>
+    public MeshConditioning Conditioning => _conditioning;
+
     /// <summary>Every decal the conditioning pass found so far, per class and LOD (a census, taken with the lift off
     /// too).</summary>
     public IReadOnlyList<(string Class, int Lod, DecalConditioning.Decal Decal)> Decals => _decals;
@@ -112,11 +115,11 @@ public sealed class MeshLibrary
     /// <param name="executable">The <c>exe/meshes</c> document.</param>
     /// <param name="pnt">The <c>meshes</c> document, when the mesh has one.</param>
     /// <param name="clamped">
-    /// H8 addendum — collects <c>(class, lod, components)</c> for every vertex block that had to be clamped
+    /// Collects <c>(class, lod, components)</c> for every vertex block that had to be clamped
     /// into its class record's AABB; null discards the record.
     /// </param>
     /// <param name="disagreements">
-    /// H8 addendum — collects <c>(class, lod, rows)</c> where the executable's inline vertex block disagrees
+    /// Collects <c>(class, lod, rows)</c> where the executable's inline vertex block disagrees
     /// with the <c>.PNT</c> block the port uses; null discards the record.
     /// </param>
     /// <exception cref="InvalidDataException">A document is missing a section the renderer needs.</exception>
@@ -211,7 +214,7 @@ public sealed class MeshLibrary
         }
 
         // The gear RULES name a LOD and its leaves; the vertex runs come from that LOD's own
-        // articulation blocks (H6b: the transform publishes them, so no byte is transcribed here).
+        // articulation blocks (the transform publishes them, so no byte is transcribed here).
         GearArticulation? gear = null;
         if (GearArticulation.For(basename) is { } rules)
         {
@@ -355,21 +358,21 @@ public sealed class MeshLibrary
     }
 
     /// <summary>
-    /// H8 addendum — the classes whose INLINE vertices had to be clamped into their own class
+    /// The classes whose INLINE vertices had to be clamped into their own class
     /// record's AABB at load, with how many components moved.
     /// </summary>
     /// <remarks>
-    /// See <see cref="ClampInlineVertices"/>.  Empty on a healthy tree;
+    /// See <see cref="ClampInlineVertices"/>.  Empty on a healthy tree.
     /// </remarks>
     public IReadOnlyList<(string Class, int Lod, int Components)> ClampedVertices => _clamped;
 
     /// <summary>
-    /// H8 addendum — the LODs whose executable INLINE vertex block disagrees with the
+    /// The LODs whose executable INLINE vertex block disagrees with the
     /// oracle-verified <c>.PNT</c> block, and how many rows differ.
     /// </summary>
     /// <remarks>
-    /// Eleven LODs of seven classes on the shipped tree.  The <c>.PNT</c> block is used; this is the
-    /// transform ask kept visible rather than silently papered over.
+    /// Eleven LODs of seven classes on the shipped tree.  The <c>.PNT</c> block is used; the
+    /// disagreement is kept visible rather than silently papered over.
     /// </remarks>
     public IReadOnlyList<(string Class, int Lod, int Rows)> InlineVertexDisagreements =>
         _disagreements;
@@ -393,17 +396,13 @@ public sealed class MeshLibrary
 
         PntLodDocumentDto? pntLod = pnt?.Lods?.FirstOrDefault(l => l.Index == lod.Index);
 
-        // H8 addendum — the `.PNT` vertex block WINS over the executable's inline one. The two
+        // The `.PNT` vertex block WINS over the executable's inline one. The two
         // disagree on ELEVEN LODs of seven classes — canopy0, ejectsh0, l5 0/1, me163sh0, me262sh0,
         // truck 0/1, yak9 0/1/2 — always at the same LENGTH, and it is the INLINE block that is
         // wrong: its vertices fall outside the class record's own AABB while the `.PNT` block's fit.
         // The one of the seven the port ever spawns is `canopy`, the ejected cockpit hood, whose two
-        // colour-11 (cyan) polygons both used a rogue vertex — so after every kill the canopy drew a
-        // triangle ~60 world units across instead of ~3, and whenever it drifted past the chase
-        // camera that triangle straddled the eye, was clipped to the near plane and projected to
-        // thousands of screen diagonals.  That is the "strange polygons on MY
-        // plane".  The `.PNT` decode is the block proved against the
-        // engine's own per-LOD dumps, so it is the source of truth;
+        // colour-11 (cyan) polygons both use a rogue vertex in the inline block — a triangle ~60 world
+        // units across instead of ~3.  The `.PNT` block matches the engine's own per-LOD dumps.
         List<List<int>> vertexRows = pntLod?.Vertices ?? lod.InlineVertices
             ?? throw new InvalidDataException(
                 $"{basename} LOD{lod.Index} has neither a meshes/{basename}.json LOD nor inline vertices");
@@ -442,9 +441,9 @@ public sealed class MeshLibrary
             vertices[(i * 3) + 2] = row[2];
         }
 
-        // H8 addendum — a PERMANENT tripwire behind the choice above: the class record's own AABB is
+        // A PERMANENT tripwire behind the choice above: the class record's own AABB is
         // the original's statement of where its mesh may go, so a vertex outside it is not a datum to
-        // draw.  On the shipped tree this now moves NOTHING (the `.PNT` blocks all fit); it exists so
+        // draw.  On the shipped tree this moves NOTHING (the `.PNT` blocks all fit); it exists so
         // that a future bad vertex bounds the damage and names itself instead of filling the screen.
         int moved = ClampVerticesIntoClassBox(vertices, bounds, scaleShiftExponent);
         if (moved > 0)
@@ -493,7 +492,7 @@ public sealed class MeshLibrary
     /// <param name="vertices">The flattened <c>(x, y, z)</c> triples, edited in place.</param>
     /// <param name="bounds">
     /// The class record's <c>+0x30..+0x47</c> box as <c>minX maxX minY maxY minZ maxZ</c>
-    /// (<see cref="ClassRecord"/>, "Proposed field" B3 §4).  It is in <c>world &lt;&lt; 8</c> units
+    /// (<see cref="ClassRecord"/>).  It is in <c>world &lt;&lt; 8</c> units
     /// while the vertex blocks are in WORLD units — <c>bridge</c>'s box maxes at 335,872 and its
     /// vertices at 656 against a <c>meshExtent</c> of 794 — so the box is shifted down by 8 here,
     /// with one unit of slack for the shift's own rounding.

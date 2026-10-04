@@ -204,14 +204,10 @@ public sealed class ControlInputSource : IFlightInputSource
         5 => FlyControls.Flaps,                         // F
         6 => FlyControls.Gear,                          // G
         7 => FlyControls.FlightInfoToggle,              // H
-        8 => FlyControls.DebugFaceColors,               // I contrast colours
-        10 => FlyControls.DebugCull,                    // K back-face cull
-        11 => FlyControls.DebugWireframe,               // L wireframe
         12 => FlyControls.MapCentre,                    // M
         13 => FlyControls.MapFit,                       // N
         15 => FlyControls.DebugScreenshot,              // P screenshot (also F12)
         16 => FlyControls.WeaponPrevious,               // Q
-        18 => FlyControls.DebugMaskView,                // S mask view
         17 => FlyControls.RadarToggle,                  // R the radar switch (manual p.51)
         21 => FlyControls.ViewToggle,                   // V
         22 => FlyControls.NavCycle,                     // W

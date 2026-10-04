@@ -48,7 +48,7 @@ public readonly record struct CombatColdStartRequest(
     /// on <c>g_use_custom_mission_flag [0xEE04]</c>).
     /// </summary>
     /// <remarks>
-    /// The CUSTOM MISSION path is the only caller: the builder has to see the containers' objects in the
+    /// The CUSTOM MISSION path is the only caller: custom_mission_build_from_picks has to see the containers' objects in the
     /// pool and has to write <c>[0xEE34..0xEE56]</c> before the player is spawned from them.
     /// </remarks>
     public Action<ScenarioLoadedContext>? AfterScenarioLoad { get; init; }
@@ -122,9 +122,14 @@ public readonly record struct CombatColdStartRequest(
 /// </remarks>
 public static class CombatColdStart
 {
+    /// <summary>
+    /// Directive <c>0x9D</c> ("player unarmed"): <c>mov byte [0xF0E5],0</c> (<c>image@0x09ABC</c>).
+    /// </summary>
+    public const byte PlayerUnarmedDirective = 0x9D;
+
     /// <summary>How many bytes the port gives the pool arena.</summary>
     /// <remarks>
-    /// An earlier pass measured the shipped missions' used region at 19,331–21,887 bytes and CONSTANT within a
+    /// The shipped missions' used region is 19,331–21,887 bytes and CONSTANT within a
     /// mission (it is filled at load), so 48 KB is roughly a 2× margin and still inside one segment.
     /// </remarks>
     public const int ArenaBytes = 0xC000;
@@ -200,8 +205,7 @@ public static class CombatColdStart
         registers.SetWord(0xE484, unchecked((ushort)calibration.YMaximum));
 
         // image@0x093A5 — the PLAYER's runtime engagement prototype: 46 bytes copied out of the
-        // per-flyable stat-block table.  C1 §4.2 found this record and could not explain who wrote
-        // it; this is the writer.
+        // per-flyable stat-block table.
         ushort statBlock = staticData.Word(
             FlyableStatBlockPointerTable + (request.AircraftIndex * 2));
         registers.Write(
@@ -244,8 +248,7 @@ public static class CombatColdStart
 
         // and the EFFECT pools: 15 smoke puffs (gx_subsystem_init_smoke @image@0x0B086) and 10
         // deferred-effect flashes (gx_subsystem_init_10x0E @image@0x03A04).  Without them every
-        // effect call has no object to switch on, which is what an earlier pass measured as "counted, never
-        // thrown".
+        // effect call has no object to switch on (counted, never thrown).
         int effectObjects = CombatSubsystemInit.EffectTables(
             registers, arena, allocator, ScratchRecordRef, countermeasures);
 
@@ -256,7 +259,7 @@ public static class CombatColdStart
 
         // And the AIRCRAFT-SHADOW table: gx_subsystem_init_4x04 @image@0x0B630 gives the five
         // shadow slots their pool objects.  Without it every non-player aeroplane flies over the
-        // ground with nothing under it, which is the defect this fixes.
+        // ground with nothing under it.
         effectObjects += Combat.Effects.ShadowTable.Initialise(
             registers, arena, allocator, ScratchRecordRef);
 
@@ -264,10 +267,10 @@ public static class CombatColdStart
             request.Theater, request.DrawsFor(request.Mission.AnchorCount));
 
         // scenario_load_dispatch PHASE 1 parses TWO containers: the era's THEATRE (image@0x09335,
-        // [bx+0xFAA] by era) and only then g_record_filename_buf [0xEF82] (image@0x0935F).  H4
-        // loaded only the mission, so the pool held the aircraft and nothing else — no scenery to
-        // occlude a shot, no scenery for the world grid to index.  The theatre goes first, exactly
-        // as the original parses it, and its own at_site anchors are its own.
+        // [bx+0xFAA] by era) and only then g_record_filename_buf [0xEF82] (image@0x0935F).
+        // Without the theatre the pool holds the aircraft and nothing else — no scenery to occlude a
+        // shot, no scenery for the world grid to index.  The theatre goes first, exactly as the
+        // original parses it, and its own at_site anchors are its own.
         ScenarioObjectLoader theaterLoader = new ScenarioObjectLoader(
             lifecycle,
             allocator,
@@ -293,6 +296,17 @@ public static class CombatColdStart
         // image@0x0C49E..0x0C4C6 — the combat half of the mission reset, with the scenario load
         // inside the [0x0F0B] guard window and a sort rebuild after it.
         SceneResetDoors.MissionStateResetCombatHalf(registers, arena, sequence);
+
+        // Directive 0x9D ("player unarmed"): the parse inside the window above writes
+        // `mov byte [0xF0E5],0` (image@0x09ABC) over the reset's 1 (image@0x0C4A8), so
+        // player_weapon_loadout_publish below loads no weapon (image@0x27660).  ALONE.S is the only
+        // shipped mission that carries it.  The port's loaders collect directives rather than
+        // executing them, so it is applied here, after the window and before the loadout — the
+        // original's order.
+        if (request.Mission.Directives.Any(d => d.Tag == PlayerUnarmedDirective))
+        {
+            registers.SetByte(SceneResetDoors.SceneFlagF0E5, 0);
+        }
 
         // nav_slot_record_register @image@0x08CE4 runs INSIDE the parse, once per nav_waypoint
         // opener (image@0x0A118).  The port's loaders collect the openers instead of calling it, so
@@ -578,7 +592,7 @@ public sealed class CombatSessionState
 
     /// <summary>
     /// The mission's NAV SLOTS: <c>[0xEF90]</c> / <c>[0xEF92]</c> / <c>[0xB563]</c> in the
-    /// verified register file, with the registered waypoint records beside them.
+    /// register file, with the registered waypoint records beside them.
     /// </summary>
     public required NavSlots Nav { get; init; }
 

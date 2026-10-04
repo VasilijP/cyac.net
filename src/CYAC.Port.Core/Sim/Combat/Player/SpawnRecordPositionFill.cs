@@ -9,9 +9,8 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An earlier pass left this a seam (<c>IPlayerCombatEvents.RotateBodyOffset</c>) because its two callees are the
-/// renderer's Euler pair.  An earlier pass closed it, and found it costs nothing: <b>the flight kernel already ports both
-/// of them</b> — <c>gfx_rot_mat3_from_euler @image@0x14D9C</c> and
+/// It fills the <c>IPlayerCombatEvents.RotateBodyOffset</c> seam.  Its two callees are the renderer's
+/// Euler pair, and <b>the flight kernel already ports both of them</b> — <c>gfx_rot_mat3_from_euler @image@0x14D9C</c> and
 /// <c>gfx_vec3_mat3_multiply_inner @image@0x1BF0E</c> are
 /// <see cref="BodyVelocityProjection.RotationFromEuler"/> and
 /// <see cref="BodyVelocityProjection.Transform"/>, written for the flight kernel's
@@ -20,11 +19,8 @@ namespace CYAC.Port.Core.Sim.Combat.Player;
 /// (<c>mov ax,[bp+8] / mov bx,[bp+6] / call 0x1bf0e</c>).
 /// </para>
 /// <para>
-/// <b>Why it mattered.</b>  With the seam unfilled the muzzle position is <c>(0,0,0)</c>, so EVERY
-/// shot — the player's at CS4 and the AI's at CS6 — is born at the world origin.  The assembled
-/// driver's arena comparison is what made that visible: 2,162 + 901 wrong arena bytes, all of them
-/// the shot object's position triple.  Per-stage verification could not see it because C6's
-/// CS3 → CS4 run ATTRIBUTED the firing frames.
+/// <b>Why it matters.</b>  Without it the muzzle position is <c>(0,0,0)</c>, so every shot — the
+/// player's at CS4 and the AI's at CS6 — would be born at the world origin.
 /// </para>
 /// <para>
 /// <b>The routine, from the bytes</b> (<c>image@0x2367F..0x2373E</c>):
@@ -104,22 +100,19 @@ public static class SpawnRecordPositionFill
 /// The other value-returning out-calls stay at their neutral answers and are counted:
 /// <c>ProjectPositionToScreen</c> and <c>RangeFromViewAnchor</c> are the renderer's,
 /// <c>BuildQualifyingObjectList</c> / <c>ObjectStillQualifies</c> are the lock-on's display-list
-/// walk, <c>ScorerLineOfSightQuery</c> is the terrain query and <c>OrientationCombine</c> is
-/// <c>angle_3d_orientation_combine @image@0x1C122</c> — the last named geometry seam.
+/// walk, and <c>ScorerLineOfSightQuery</c> is the terrain query.
 /// </remarks>
 public class PortedPlayerCombatEvents(PoolArena arena) : CountingPlayerCombatEvents
 {
     /// <summary>
-    /// C3a's geometry context, when the driver has one — then
+    /// The geometry context, when the driver has one — then
     /// <see cref="AccumulateShotTrajectory"/> runs the REAL snapshot instead of counting.
     /// </summary>
     /// <remarks>
-    /// A door census of <c>shot_trajectory_proximity_accum @image@0x08510</c> finds EIGHT near
-    /// callers and the port wired three.  <c>image@0x08483</c> — inside
-    /// <c>weapon_guidance_angle_track</c>, with <c>AL = 1</c> — was one of the five it left as an
-    /// out-call, and it is the ONLY caller on the recordings that passes 1, so the six-key cache's
-    /// <c>[0xB547]</c> hit flag never reached 1 in the port.  The driver's CS6 comparison found it
-    /// on 64 frames of 173046.
+    /// <c>shot_trajectory_proximity_accum @image@0x08510</c> has EIGHT near callers.
+    /// <c>image@0x08483</c> — inside <c>weapon_guidance_angle_track</c>, with <c>AL = 1</c> — is the
+    /// ONLY caller on the recordings that passes 1; without the real snapshot the six-key cache's
+    /// <c>[0xB547]</c> hit flag would never reach 1.
     /// </remarks>
     public Geometry.EngagementGeometryContext? Geometry { get; set; }
 
@@ -141,9 +134,9 @@ public class PortedPlayerCombatEvents(PoolArena arena) : CountingPlayerCombatEve
     /// <see cref="LockOnRenderList"/> — the real
     /// <c>qualifying_object_list_build</c> / <c>engagement_object_frustum_qualify</c> / chain walk /
     /// <c>object_screen_pos_project</c> — instead of the neutral answers.  A verification host
-    /// builds one over the trace's <c>render_slot_block</c> window (trace format v1.6 ask G1); a
-    /// future renderer builds one over its own display list.  Left null, the members keep the
-    /// counting behaviour C7 shipped so nothing that never had a list changes.
+    /// builds one over the trace's <c>render_slot_block</c> window (trace format v1.6); a
+    /// future renderer builds one over its own display list.  Left null, the members keep their
+    /// counting behaviour.
     /// </remarks>
     public LockOnRenderList? RenderList { get; set; }
 
@@ -153,31 +146,29 @@ public class PortedPlayerCombatEvents(PoolArena arena) : CountingPlayerCombatEve
     /// <remarks>
     /// When set, <see cref="RangeFromViewAnchor"/> runs
     /// <c>object_range_from_view_anchor @image@0x24448</c> for real over
-    /// <c>view_anchor_and_zoom [0xD88E]+22</c> (trace format v1.6 ask V1) instead of answering
+    /// <c>view_anchor_and_zoom [0xD88E]+22</c> (trace format v1.6) instead of answering
     /// <see cref="ViewAnchorRangeUnavailable"/>.
     /// </remarks>
     public CombatRegisters? Registers { get; set; }
 
     /// <summary>
-    /// the anchor is no longer unknown — see <see cref="Registers"/>; this constant stays as the
-    /// answer for a host that has no register file, and as the value an earlier pass measured.
+    /// The view-anchor range answered by a host that has no register file (see
+    /// <see cref="Registers"/>).
     /// </summary>
     /// <remarks>
     /// <para>
     /// <c>range_from_view_anchor @image@0x24448</c> is a Manhattan distance from the CAMERA, whose
-    /// position lives at DGROUP <c>[0xD88E..0xD899]</c> — six words that no combat-trace window
-    /// carries and that no combat code writes, so a port seeded from a stage record simply does not
-    /// have them.  Its one combat reader is <c>weapon_fire_spawn_record_fill</c>'s PATH-A gate
+    /// position lives at DGROUP <c>[0xD88E..0xD899]</c> — six words that no combat code writes
+    /// and that trace formats before v1.6 did not carry.  Its one combat reader is <c>weapon_fire_spawn_record_fill</c>'s PATH-A gate
     /// (<c>cmp ax,0x7d0 / jae</c> @<c>image@0x03960</c>), where a SMALL answer means "this launcher
     /// is near the camera, so give its shot the modelled muzzle offset" and a large one means "use
     /// the launcher's own position".
     /// </para>
     /// <para>
-    /// Makes every gated launcher NEAR, which is the permissive direction and was measured wrong:
-    /// it moved 379 arena bytes on 109 AI-shot frames of <c>173046</c>.  <c>0xFFFF</c> is the
-    /// conservative one, and on the recordings it is also the MEASURED one — every AI shot then lands
-    /// exactly where the machine put it.  That is evidence the gate is a player/near-camera nicety,
-    /// not a claim about the camera;
+    /// A zero answer would make every gated launcher NEAR, the permissive direction, and disagrees
+    /// with the recordings.  <c>0xFFFF</c> is the conservative one and the one the recordings agree
+    /// with — every AI shot then lands exactly where the original put it, evidence that the gate is a
+    /// near-camera nicety, not a claim about the camera.
     /// </para>
     /// </remarks>
     public const ushort ViewAnchorRangeUnavailable = 0xFFFF;

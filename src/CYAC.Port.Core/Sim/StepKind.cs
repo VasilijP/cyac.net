@@ -21,15 +21,15 @@ namespace CYAC.Port.Core.Sim;
 /// <c>kbd_event_wait_until_nonzero @image@0x204F8</c> and calls <c>scene_frame_timer_advance
 /// @image@0x0C120</c> <b>zero</b> times. So the shipped game already has phases that run no frame at
 /// all, the frame-time accumulator does not advance in them, and yet they must still take input —
-/// otherwise the key that closes the menu is the key that cannot be delivered.  The emulator's det era
+/// otherwise the key that closes the menu is the key that cannot be delivered.  A det-era recording
 /// models this with IDLE STEPS (CYEV v8 era-flag bit 0); the port models the same thing with this
 /// enum, so a recording and a port replay index input the same way.
 /// </para>
 /// <para>
 /// <b>The consequence worth stating out loud.</b> Step ordinal is NOT frame ordinal.  A log's step
 /// count is frames + UI-phase steps, and only <see cref="TickClock.FrameSteps"/> drives the
-/// accumulator.  Anything that used to read "step" as "frame" reads
-/// <see cref="TickClock.FrameSteps"/> instead.
+/// accumulator.  Anything that means "frame" reads <see cref="TickClock.FrameSteps"/>, not the step
+/// ordinal.
 /// </para>
 /// </remarks>
 public enum StepKind

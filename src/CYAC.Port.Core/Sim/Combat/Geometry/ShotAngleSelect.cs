@@ -15,8 +15,7 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// floor, and branch B replaces it outright inside a ±10-unit window around the reference range.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes <c>image@0x04CD0..0x04E3F</c> (
-///).  Every comparison against the clipped range is UNSIGNED
+/// Source of truth: the original's bytes <c>image@0x04CD0..0x04E3F</c>.  Every comparison against the clipped range is UNSIGNED
 /// (<c>jb</c>/<c>jae</c>/<c>ja</c>/<c>jbe</c>), which matters because
 /// <see cref="FirePosGeometry.HighWordClip"/> saturates at <c>0xFFFF</c>.
 /// </para>
@@ -70,7 +69,7 @@ public static class ShotAngleSelect
 
         if (clippedRange < 0x07D0)                                          // image@0x04D22 jae
         {
-            // The C2b seam.  0 of 27,177 P6 calls over the six v1.1 reference windows reach it.
+            // The world-grid seam.  0 of 27,177 calls over the six reference windows reach it.
             census.ShotSelectTerrain++;
             ushort score = context.Terrain.ScoreAt(view.FirePositionX, view.FirePositionZ);
             if (score > clippedRange)                                       // image@0x04D41 jbe

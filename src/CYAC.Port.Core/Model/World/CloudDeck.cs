@@ -6,17 +6,16 @@ namespace CYAC.Port.Core.Model.World;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Misnomer chain.</b> names the three functions that own this <c>sb_voice_pool_alloc_and_init
+/// <b>Misnomer chain.</b> The three functions that own this — <c>sb_voice_pool_alloc_and_init
 /// @image@0x2CC38</c>, <c>audio_voice_master_set_or_clear @image@0x2CD10</c> and
-/// <c>voice_pos_update_for_idx @image@0x2CD9E</c>, and the table <c>g_voice_nearptr_table
-/// [0xBC1E..0xBC2E]</c> — an "audio voice pool".  The bytes say otherwise: the spawn call is
+/// <c>voice_pos_update_for_idx @image@0x2CD9E</c> — and the table <c>g_voice_nearptr_table
+/// [0xBC1E..0xBC2E]</c> are named as an "audio voice pool".  The bytes say otherwise: the spawn call is
 /// <c>spawn(0x8A, &amp;record)</c> with the record's class word set to <c>0x51F6</c>, which is the
 /// <c>cloud</c> registry slot (<c>data/exe/meshes/cloud.json</c> <c>slot.dgroup</c>), the altitude
 /// comes from <c>[0xF100]</c> (the <c>.S</c> <c>mission_altitude</c> directive) and the
-/// per-frame update is a camera-relative POSITION wrap, not a pan law.  Report-only rename
-/// proposals: <c>cloud_deck_spawn</c>, <c>cloud_deck_visibility_apply</c>,
-/// <c>cloud_reposition_for_idx</c>, <c>g_cloud_object_nearptr[9]</c>.  (is outside this type's
-/// landing zone.)
+/// per-frame update is a camera-relative POSITION wrap, not a pan law.  Fitting names would be
+/// <c>cloud_deck_spawn</c>, <c>cloud_deck_visibility_apply</c>, <c>cloud_reposition_for_idx</c> and
+/// <c>g_cloud_object_nearptr[9]</c>.
 /// </para>
 /// <para>
 /// INT-only content: every number here is the shipped data's.
@@ -69,9 +68,9 @@ public static class CloudDeck
     /// </summary>
     public const int HalfWindowWorldUnits = 0x0040_0000 >> 8;
 
-    // The offsets are an authored placement table, so they are the tree's now —
-    // exe/tables/world.json, section cloudDeck — and the placement moved with them to
-    // CloudDeckLattice, which DataTree.CloudDeckLattice reads.
+    // The offsets are an authored placement table, so they live in the tree —
+    // exe/tables/world.json, section cloudDeck — and the placement is CloudDeckLattice, which
+    // DataTree.CloudDeckLattice reads.
 
     /// <summary>
     /// How many whole lattice periods the port instantiates around the wrapped cell, per axis.

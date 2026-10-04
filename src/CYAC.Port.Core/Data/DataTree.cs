@@ -235,6 +235,13 @@ public sealed class DataTree
             () => AdvisorTableRules.Validate(Read(AdvisorTableDto.DataPath, Json.AdvisorTableDto), Strings));
 
     /// <summary>
+    /// The cockpit radio's phrase pointer tables (<c>exe/tables/cockpit_radio.json</c>); the literals
+    /// they point at are in <see cref="Strings"/>.
+    /// </summary>
+    public CockpitRadioTablesDto CockpitRadio =>
+        Cached("cockpit_radio", () => Read(CockpitRadioTablesDto.DataPath, Json.CockpitRadioTablesDto));
+
+    /// <summary>
     /// The CREATE MISSION builder's formation offsets (<c>exe/tables/create_mission.json</c>), checked
     /// against the layout <see cref="CustomMissionVocabulary"/> names as they are read.
     /// </summary>
@@ -435,6 +442,82 @@ public sealed class DataTree
         return Cached($"driver:{name}", () => Read($"audio/drivers/{name}.json", Json.AudioDriverDto));
     }
 
+    // ------------------------------------------------------------------------------ Mac edition
+
+    /// <summary>The folder of the Mac cockpit documents, one sub-folder per display class.</summary>
+    public const string MacCockpitFolder = "mac/cockpits";
+
+    /// <summary>
+    /// The Mac display classes whose cockpits the tree carries (<c>13in</c>, <c>12in</c>), largest first;
+    /// empty when the originals had no Mac edition (it is optional input).
+    /// </summary>
+    public IReadOnlyList<string> MacClasses => Cached(
+        "mac-classes",
+        () =>
+        {
+            string directory = Info.Resolve(MacCockpitFolder);
+            if (!Directory.Exists(directory))
+            {
+                return (IReadOnlyList<string>)[];
+            }
+
+            return (IReadOnlyList<string>)[
+                .. Directory.EnumerateDirectories(directory)
+                    .Where(d => Directory.EnumerateFiles(d, "*.json").Any())
+                    .Select(d => Path.GetFileName(d))
+                    .OrderByDescending(ClassRank)
+                    .ThenBy(n => n, StringComparer.Ordinal),
+            ];
+        });
+
+    /// <summary>Whether the tree carries one aircraft's Mac cockpit in one class.</summary>
+    /// <param name="class">The display class folder, e.g. <c>"13in"</c>.</param>
+    /// <param name="basename">The aircraft's basename, e.g. <c>"p51"</c>.</param>
+    public bool HasMacCockpit(string @class, string basename)
+    {
+        ArgumentNullException.ThrowIfNull(@class);
+        ArgumentNullException.ThrowIfNull(basename);
+        return Info.Has($"{MacCockpitFolder}/{@class}/{basename}.json");
+    }
+
+    /// <summary>One aircraft's Mac cockpit document: its window and the tree files of its two layers.</summary>
+    /// <param name="class">The display class folder, e.g. <c>"13in"</c>.</param>
+    /// <param name="basename">The aircraft's basename, e.g. <c>"p51"</c>.</param>
+    /// <exception cref="DataTreeNotFoundException">The tree has no such cockpit.</exception>
+    public MacCockpitDocumentDto MacCockpit(string @class, string basename)
+    {
+        ArgumentNullException.ThrowIfNull(@class);
+        ArgumentNullException.ThrowIfNull(basename);
+        return Cached(
+            $"mac-cockpit:{@class}/{basename}",
+            () => Read($"{MacCockpitFolder}/{@class}/{basename}.json", Json.MacCockpitDocumentDto));
+    }
+
+    /// <summary>A Mac canopy layer's document, by the path a cockpit document names.</summary>
+    /// <param name="relativePath">E.g. <c>"mac/13in/canopy/p51.json"</c>.</param>
+    public MacCanopyDocumentDto MacCanopy(string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return Cached($"mac-canopy:{relativePath}", () => Read(relativePath, Json.MacCanopyDocumentDto));
+    }
+
+    /// <summary>A Mac ColorTable document, by the path a cockpit document names.</summary>
+    /// <param name="relativePath">E.g. <c>"mac/palettes/clut256.json"</c>.</param>
+    public MacColorTableDocumentDto MacColorTable(string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return Cached($"mac-clut:{relativePath}", () => Read(relativePath, Json.MacColorTableDocumentDto));
+    }
+
+    // The larger the window, the earlier the class is listed; unknown folders go last.
+    private static int ClassRank(string name) => name switch
+    {
+        "13in" => 3,
+        "12in" => 2,
+        "tiny" => 1,
+        _ => 0,
+    };
+
     // ------------------------------------------------------------------------------- lifecycle
 
     /// <summary>
@@ -445,8 +528,7 @@ public sealed class DataTree
     /// debris angles and the engagement phase attributes are DGROUP arrays every subsystem (or the
     /// renderer's static draw code) indexes, and a mission's vocabulary and rules are looked up by name
     /// from wherever the rules are asked about.  Everything else on this type is per-tree state and
-    /// stays here. The debris angles joined them; P4-R2, the same day — so did the phase attributes,
-    /// which the enemy gear rule reads.
+    /// stays here.
     /// </remarks>
     public void InstallGlobalTables()
     {

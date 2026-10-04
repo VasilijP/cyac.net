@@ -23,7 +23,7 @@ public readonly record struct CustomMissionClause(int Count, int EnemyClassId);
 /// The original keeps them as stride-2 <c>(type, row)</c> byte pairs in <c>g_create_mission_value_array
 /// [0xC2E4]</c> with <c>g_create_mission_widget_idx [0xC2E2]</c> as the PAIR COUNT (and the walk bound
 /// at <c>image@0x27F24</c>).  <see cref="ToValueArray"/> / <see cref="FromValueArray"/> are that wire
-/// form, so a host can carry a "Last Mission" blob and the tests can pin the encoding.
+/// form, so a host can carry a "Last Mission" blob.
 /// </para>
 /// <para>
 /// Nothing here is presentation: the words belong to <c>data/strings.json</c> and only their indices
@@ -188,7 +188,7 @@ public sealed record CustomMissionPicks
         return hash.ToHashCode();
     }
 
-    // The altitude table is the tree's now; ask CustomMissionAltitudes.Feet(AltitudeRow).
+    // The altitude table lives in the tree: CustomMissionAltitudes.Feet(AltitudeRow).
 
     /// <summary>The era the theatre follows — <c>[0x2A0E] = aircraftRow &gt;&gt; 1</c>.</summary>
     public int Era => CustomMissionVocabulary.EraForAircraftRow(PlayerAircraftRow);

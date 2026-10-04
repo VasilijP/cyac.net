@@ -28,7 +28,7 @@ namespace CYAC.Port.Core.Sim.Combat.Vm;
 /// <b>Three computed jump tables</b>, read from the image and reproduced as C# switches:
 /// <c>image@0x0577A</c> (10 entries, opcodes <c>0xD9..0xE2</c>), <c>image@0x05DF8</c> (9 entries,
 /// <c>rand8 &amp; 0x0F &lt;= 8</c>) and <c>image@0x05EC4</c> (16 entries, <c>rand8 &amp; 0x0F</c>).
-/// The last one explains C0's "unreachable <c>ret</c> @<c>image@0x05EE0</c>": that byte is the low
+/// The last one explains the apparently unreachable <c>ret</c> @<c>image@0x05EE0</c>: that byte is the low
 /// half of the table's fifteenth entry (<c>0x53C3</c> → <c>image@0x05CA3</c>), i.e. DATA.
 /// </para>
 /// <para>
@@ -250,11 +250,10 @@ public static class EngagementVm
         // jne 0x52C9 (epilogue) / jmp 0x5190` (image@0x052BF..0x052C6): a script that is still RUNNING
         // returns, and an ABANDONED one (flag 0x01 above, or a PC that was already 0xFFFF) re-enters the
         // script gate at image@0x05190, whose `je 0x54AA` hands the bandit to the free-AI manoeuvre
-        // selector.  Found flying Create Mission: every custom enemy carries flags 0x3F
-        // (engagement_slot_spawn_init @image@0x06DF0), so on acquiring the player it dropped its script
-        // and then flew straight for ever (phase 0x0B, timer 0xFFFF), where the original's same bandit
-        // re-arms its timer and manoeuvres.  Shipped
-        // bandits authored with flag 0x01 took the same wrong leg.
+        // selector.  Every CREATE MISSION enemy carries flags 0x3F (engagement_slot_spawn_init
+        // @image@0x06DF0), so on acquiring the player it takes the second leg: it re-arms its timer
+        // and manoeuvres rather than flying straight on (phase 0x0B, timer 0xFFFF).  Shipped bandits
+        // authored with flag 0x01 take the same leg.
         if (Pc() != 0xFFFF)                                               // image@0x052BF / 0x052C4 jne
         {
             return;                                                       // image@0x052C9 epilogue

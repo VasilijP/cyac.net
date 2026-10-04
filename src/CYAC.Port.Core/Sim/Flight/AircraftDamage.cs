@@ -19,12 +19,11 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// combat subsystem that write <c>s_aircraft_master</c> — the flight-kernel-adjacent half.
 /// </para>
 /// <para>
-/// <b>The write-set census is image-exhaustive</b> and was re-derived for this build two ways over
-///: (a) a disassembly sweep of every scanner-known function for a memory
-/// operand with no base and no index whose displacement lands in <c>[0xEF98, 0xF0C1]</c> (the master's
-/// 298 bytes), and (b) an opcode/ModRM byte-pattern scan of the whole image for the same operand form,
+/// <b>The write-set census is image-exhaustive</b>, derived two ways: (a) a disassembly sweep of every
+/// known function for a memory operand with no base and no index whose displacement lands in
+/// <c>[0xEF98, 0xF0C1]</c> (the master's 298 bytes), and (b) an opcode/ModRM byte-pattern scan of the whole image for the same operand form,
 /// which finds the same sites plus eight hits that fall inside mesh and pointer-table DATA regions
-/// (<c>image@0x391A7</c> is inside <c>mesh_me110sh</c>,:2411).  Outside the flight chain and the loader,
+/// (e.g. <c>image@0x391A7</c> is inside <c>mesh_me110sh</c>).  Outside the flight chain and the loader,
 /// only these functions write the master:
 /// </para>
 /// <list type="table">
@@ -42,11 +41,11 @@ namespace CYAC.Port.Core.Sim.Flight;
 ///   </item>
 ///   <item>
 ///     <term><c>scene_setup_or_camera_reset @image@0x2265A</c></term>
-///     <description><c>+0x122</c> — K8's flight-end channel</description>
+///     <description><c>+0x122</c> — the flight-end channel</description>
 ///   </item>
 ///   <item>
 ///     <term><c>cockpit_key_dispatch @image@0x2A3FF</c></term>
-///     <description><c>+0xA0</c>, <c>+0x124</c> — K5's cockpit-key channel</description>
+///     <description><c>+0xA0</c>, <c>+0x124</c> — the cockpit-key channel</description>
 ///   </item>
 ///   <item>
 ///     <term><c>active_aircraft_load_and_state_reset @image@0x224CA</c>,
@@ -211,7 +210,7 @@ public static class AircraftDamage
     /// <c>image@0x2B8A8..0x2B8D0</c>).
     /// </para>
     /// <para>
-    /// <c>master[+0xA0]</c> is the SAME field the cockpit '7'/'8'/'1'-'5' throttle keys write (K5's
+    /// <c>master[+0xA0]</c> is the SAME field the cockpit '7'/'8'/'1'-'5' throttle keys write (the
     /// cockpit channel) — an engine hit and a throttle key are two writers of one byte range.
     /// </para>
     /// </remarks>
@@ -333,9 +332,8 @@ public static class AircraftDamage
     /// (<see cref="ControlAxisState.RollDeadMasterOffset"/>).
     /// </para>
     /// <para>
-    /// This corrects <see cref="ControlAxisState.BaseDir"/>'s remark that the field is "a
-    /// per-aircraft constant that arrives with the <c>.fmd</c> and is <b>never re-written at
-    /// runtime</b>" — for the roll-dead instance it is, once, by this arm.
+    /// <see cref="ControlAxisState.BaseDir"/> otherwise arrives with the <c>.fmd</c> and is never
+    /// re-written at runtime; for the roll-dead instance it is, once, by this arm.
     /// </para>
     /// <para>
     /// <c>sar</c> is an ARITHMETIC shift, so a negative bound halves toward zero-minus-one in the

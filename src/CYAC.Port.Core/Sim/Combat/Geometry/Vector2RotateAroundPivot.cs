@@ -24,9 +24,9 @@ namespace CYAC.Port.Core.Sim.Combat.Geometry;
 /// port carries both rather than aliasing one to the other.
 /// </para>
 /// <para>
-/// Source of truth: the original's bytes <c>image@0x15B31..0x15C06</c> read. The
-/// callee <c>image@0x187CA</c> is a sign-magnitude 32×32 multiply returning <c>(A·B) &gt;&gt; 16</c> (the
-/// decode's PROPOSE <c>mul32_shr16</c>).
+/// Source of truth: the original's bytes <c>image@0x15B31..0x15C06</c>. The
+/// callee <c>image@0x187CA</c> is a sign-magnitude 32×32 multiply returning <c>(A·B) &gt;&gt; 16</c>
+/// (<c>mul32_shr16</c>).
 /// </para>
 /// </remarks>
 public static class Vector2RotateAroundPivot

@@ -6,9 +6,9 @@ namespace CYAC.Port.Core.Data;
 /// The one place the data tree's <c>"0xNNNN"</c> convention is implemented.
 /// </summary>
 /// <remarks>
-/// Addresses, near pointers and bit fields are written as hex STRINGS in the transformed data (L5:
-/// the tree is meant to be read and hand-edited, and a DGROUP offset printed as <c>18264</c> is
-/// unreadable next to the project's own citations). Magnitudes — counts, speeds, weights, bounds —
+/// Addresses, near pointers and bit fields are written as hex STRINGS in the transformed data (the
+/// tree is meant to be read and hand-edited, and a DGROUP offset printed as <c>18264</c> is
+/// unreadable next to the hex addresses the code is cited by). Magnitudes — counts, speeds, weights, bounds —
 /// stay JSON numbers.
 /// </remarks>
 public static class PortHex

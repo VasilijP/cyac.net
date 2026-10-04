@@ -10,10 +10,10 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Batch 6 ported <c>spawn_dispatch_object @image@0x06F33</c> but left its two allocator calls as
+/// <c>spawn_dispatch_object @image@0x06F33</c> reaches its two allocator calls through the
 /// <see cref="ILifecycleEvents.PoolInsert"/> / <see cref="ILifecycleEvents.ArenaWrite"/> seams, which
-/// <c>NullLifecycleEvents</c> answers with 0 — so a verification could REPLAY a spawn against a
-/// recorded arena but a cold-started port could not MAKE one.  This type is those bodies:
+/// <c>NullLifecycleEvents</c> answers with 0 — enough to REPLAY a spawn against a recorded arena, not
+/// to MAKE one.  This type is those bodies:
 /// <c>pool_arena_init @image@0x151B3</c>, <c>pool_arena_write_or_abort @image@0x15236</c>,
 /// <c>pool_object_append @image@0x1527E</c>, <c>pool_insert_no_parent @image@0x152A4</c>,
 /// <c>pool_insert_with_flag2 @image@0x1536C</c>, <c>pool_insert_with_bbox_or @image@0x153A1</c> and
@@ -106,7 +106,7 @@ public sealed class PoolObjectAllocator
     /// <remarks>
     /// <c>[0xB148]:= [0xB140] + 2</c> (<c>inc ax / inc ax</c> @<c>image@0x151D9</c>): the cursor
     /// starts TWO bytes past the base, which is what makes near offset 0 a usable null even though the
-    /// base itself is 0 (an earlier pass measured base <c>0x0000</c>, segment <c>0x7440</c>).
+    /// base itself is 0 (at runtime the original's base is <c>0x0000</c>, segment <c>0x7440</c>).
     /// </remarks>
     public void Initialise(ushort segment, int byteCount)
     {
@@ -313,7 +313,7 @@ public sealed class PoolObjectAllocator
 
 /// <summary>
 /// The lifecycle's out-calls with the ALLOCATOR wired in — what a running port hands
-/// <c>spawn_dispatch_object</c> where a verification hands it an oracle.
+/// <c>spawn_dispatch_object</c> where a verification hands it recorded state.
 /// </summary>
 /// <param name="allocator">The pool allocator.</param>
 /// <param name="arena">The arena the debris rotation reads its parent from.</param>
@@ -332,7 +332,7 @@ public sealed class SessionLifecycleEvents(PoolObjectAllocator allocator, PoolAr
     /// <summary>The kill-crosstalk census, when a host has switched it on.</summary>
     public KillCrosstalkCensus? Crosstalk { get; set; }
 
-    /// <summary>Cockpit-text calls the mission module made (the port has no cockpit text yet).</summary>
+    /// <summary>Cockpit-text calls the mission module made.</summary>
     public int CockpitTexts { get; private set; }
 
     /// <summary>Advisor actions requested.</summary>

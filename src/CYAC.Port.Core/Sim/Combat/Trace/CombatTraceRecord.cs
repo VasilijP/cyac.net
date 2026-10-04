@@ -7,7 +7,7 @@ namespace CYAC.Port.Core.Sim.Combat.Trace;
 /// </summary>
 /// <remarks>
 /// Bits 1..7 are RESET at CS0, so a frame's render arm must be read from its CS9 or CS10 record and
-/// never from CS0 — the direct analogue of K0's finding 4.6.
+/// never from CS0.
 /// </remarks>
 [Flags]
 public enum CombatTraceFlags : byte
@@ -155,21 +155,21 @@ public readonly struct CombatTraceRecord
     public ReadOnlySpan<byte> PlayerObject =>
         _buffer.AsSpan(Header.Field("playerObj"), Header.PoolObjectLength);
 
-    /// <summary>The pool arena's used region, when the leg was run with <c>--combat-trace-pool</c>.</summary>
+    /// <summary>The pool arena's used region, when the trace carries the pool.</summary>
     /// <remarks>Empty when <see cref="CombatTraceHeader.PoolLength"/> is 0.</remarks>
     public ReadOnlySpan<byte> Pool =>
         Header.PoolLength > 0 && Header.HasField("pool")
             ? _buffer.AsSpan(Header.Field("pool"), Header.PoolLength)
             : [];
 
-    /// <summary><b>138 bytes, <c>[0xED3C..0xEDC5]</c></b> from format v1.2: the window now carries
-    /// the span C3a had to reconstruct, and stops exactly at the snapshot-join window
-    /// <c>[0xEDC6]</c>; §13.1 (PROBE records only).  The length always comes from
+    /// <summary><b>138 bytes, <c>[0xED3C..0xEDC5]</c></b> from format v1.2: the window carries
+    /// the full span and stops exactly at the snapshot-join window <c>[0xEDC6]</c> (PROBE records
+    /// only).  The length always comes from
     /// <see cref="CombatTraceHeader.VmRegisterLength"/>, never from a constant.</summary>
     public ReadOnlySpan<byte> VmRegisters =>
         _buffer.AsSpan(Header.Field("probeVm"), Header.VmRegisterLength);
 
-    /// <summary>Subject 1 — the pool object the probe names (PROBE records only, §5).</summary>
+    /// <summary>Subject 1 — the pool object the probe names (PROBE records only).</summary>
     public ReadOnlySpan<byte> Subject1 =>
         _buffer.AsSpan(Header.Field("probeSubj1"), Header.PoolObjectLength);
 
@@ -208,7 +208,7 @@ public readonly struct CombatTraceRecord
 
     /// <summary>
     /// The near offset <see cref="Subject2"/> was read at, i.e. <c>g_acq_current_target
-    /// [0xED6F]</c> at the moment of the record.  Removes C1 §4.6.3's inference.  Null on a
+    /// [0xED6F]</c> at the moment of the record.  Null on a
     /// pre-v1.1 trace.
     /// </summary>
     public ushort? Subject2Offset => Header.HasField("probeSubj2Off")
@@ -251,11 +251,11 @@ public readonly struct CombatTraceRecord
     /// <c>mov si,ss:[0xED56] / mov di,0xED3C / mov cx,0xC / rep movsw</c> at
     /// <c>image@0x022C1..0x022CD</c>, so <c>[0xED3C..0xED53]</c> IS this object's first 24 bytes, and
     /// <c>weapon_fire_outcome_and_evasion_init</c> reads it past those 24 at
-    /// <c>image@0x08841</c>/<c>0x08851</c>.  It is a DIFFERENT object from both v1.2 subjects — C4
-    /// One measurement read <c>[0xED56] = 0x48F9</c> where both stamps said <c>0x4A41</c>, and on
-    /// the C0d canary the stamp differs from BOTH on 5,102 of 5,102 probe records.
+    /// <c>image@0x08841</c>/<c>0x08851</c>.  It is a DIFFERENT object from both v1.2 subjects:
+    /// one recorded call read <c>[0xED56] = 0x48F9</c> where both stamps said <c>0x4A41</c>, and in
+    /// one trace the stamp differs from BOTH on 5,102 of 5,102 probe records.
     /// <see cref="Subject3Offset"/> is 0 exactly when there was no object; the window is dumped from
-    /// the pool segment's head in that case, exactly like subject 2 (§13.4's rule, unchanged).
+    /// the pool segment's head in that case, exactly like subject 2.
     /// </remarks>
     public ReadOnlySpan<byte> Subject3 =>
         Header.HasField("probeSubj3")

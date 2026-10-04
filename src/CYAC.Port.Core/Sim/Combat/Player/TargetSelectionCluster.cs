@@ -29,37 +29,33 @@ public readonly record struct TargetQualifyRequest(
     byte Mode, ushort CandidateRef, ushort ShooterRef, ushort AimRecordRef);
 
 /// <summary>
-/// The TARGET-SELECTION cluster — the P22/P23/P24 probes and the last un-ported callee of the AI's
-/// acquisition state machine: <c>combat_target_score_and_fire @image@0x07952</c>,
+/// The TARGET-SELECTION cluster — the callees of the AI's acquisition state machine that pick and
+/// qualify a target: <c>combat_target_score_and_fire @image@0x07952</c>,
 /// <c>combat_target_range_and_angle_qualify @image@0x07C50</c>, <c>combat_target_qualify_from_globals
 /// @image@0x07DBA</c>, <c>target_sight_line_check @image@0x07DE6</c>,
 /// <c>target_engagement_eligibility_check @image@0x07904</c>, <c>target_type_filter_check
-/// @image@0x078D0</c>, <c>engagement_subject_pos_manhattan_dist (ex-weapon_fire_pos_manhattan_dist)
+/// @image@0x078D0</c>, <c>engagement_subject_pos_manhattan_dist
 /// @image@0x074B6</c> and <c>weapon_guidance_angle_track @image@0x08440</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// C3b kept this whole cluster behind <see cref="ITargetSelection"/> because nothing probed it, and
-/// paid for it with 513 unverifiable <c>enemy_target_acquisition_state_machine</c> calls (unchanged
-/// through C0c and C0d).  C0d's ask B3 added the three probes; this file is what spends them.
+/// It is the real body behind the per-node FSM's <see cref="ITargetSelection"/> seam.
 /// </para>
 /// <para>
 /// <b>Two DEAD skill-tier arms, both the same shipped shape.</b> In <see cref="RangeAndAngleQualify"/>
 /// the second block tests <c>([0xED59] &amp; 3) &gt;= 3</c> but is reached only when the first block's
 /// <c>&gt;= 2</c> already failed (<c>image@0x07CD5</c> → <c>image@0x07CE6</c>), so it can never run;
 /// in <see cref="ScoreAndFire"/> the same pattern appears with <c>&gt;= 1</c> then <c>&gt;= 2</c>
-/// (<c>image@0x07B40</c> → <c>image@0x07B4A</c>).  Both are transliterated as written and tripwired,
-/// not "cleaned up".
+/// (<c>image@0x07B40</c> → <c>image@0x07B4A</c>).  Both are transliterated as written and counted,
+/// not cleaned up.
 /// </para>
 /// <para>
-/// <b>the skill-tier block is PLAYER-ONLY.</b> <c>image@0x07B39</c> is inside the <c>cmp [0xc0],ax /
+/// <b>The skill-tier block is PLAYER-ONLY.</b> <c>image@0x07B39</c> is inside the <c>cmp [0xc0],ax /
 /// jne 0x7b5b</c> guard at <c>image@0x07B12</c>, so the tier reduction (like the chaff/flare decoy
 /// halving beside it) applies only when the scored candidate IS the player object — the AI discounting
 /// a shot aimed at the player, not a general skill scale.  It also subtracts <c>score &gt;&gt; 2</c>,
 /// not <c>score &gt;&gt; 1</c>: the <c>jmp 0x7b56</c> at <c>image@0x07B47</c> lands on a SECOND <c>shr
-/// ax,1</c>.  Both errors were invisible until trace format v1.4 put the scorer's own score and floor
-/// on the P22 record (ask E2); they are what made C6's two OPEN P22 calls open.  See the comment at
-/// the site.
+/// ax,1</c>.  See the comment at the site.
 /// </para>
 /// </remarks>
 public static class TargetSelectionCluster
@@ -74,7 +70,7 @@ public static class TargetSelectionCluster
     public const int RejectScore = 0x75;
 
     /// <summary>
-    /// <c>combat_target_score_and_fire @image@0x07952</c> — P22.  Pick a target for the shooter, or
+    /// <c>combat_target_score_and_fire @image@0x07952</c> — pick a target for the shooter, or
     /// answer 0 and leave a re-scan cooldown behind.
     /// </summary>
     /// <param name="context">The player-side context.</param>
@@ -248,8 +244,7 @@ public static class TargetSelectionCluster
 
         // image@0x07B0F..0x07B5A — the PLAYER-TARGET score adjustments.
         //
-        // CORRECTED by C0e, from trace format v1.4's own oracle (ask E2, the scorer's score/floor
-        // pair on the P22 EXIT record).  The bytes put BOTH inside the same guard:
+        // The bytes put BOTH inside the same guard:
         //
         //   image@0x07B0F  mov ax,[bp-0xa]        ; the selected candidate
         //   image@0x07B12  cmp [0xc0],ax          ; g_alt_object_farptr = the PLAYER
@@ -267,11 +262,7 @@ public static class TargetSelectionCluster
         // ax,1` and then `jmp 0x7b56`, which lands ON A SECOND `shr ax,1` (image@0x07B56, shared
         // with the dead arm below) before `sub [bp-0x28],ax` at image@0x07B58.  Two shifts, so the
         // subtrahend is `score >> 2`.
-        //
-        // Measured, on the three v12_b3b_upright_det calls that made it visible:
-        // the machine's own score at image@0x07B8E is 80 / 77 / 80 and the corrected port agrees on
-        // all three; before the fix the port answered 40 / 77 / 40 and picked a target twice where
-        // the machine picked none.
+
         if (registers.Word(PlayerCombatOffsets.PlayerObject) == selected)
         {
             ushort frame = registers.Word(PlayerCombatOffsets.MasterFrameCounter);
@@ -284,7 +275,7 @@ public static class TargetSelectionCluster
             }
 
             // image@0x07B39..0x07B5A — the skill tier's score bonus.  The `>= 2` block is DEAD (see
-            // the type's remarks); it is written out so the tripwire can fire if it ever runs.
+            // the type's remarks); it is written out so the census can count it if it ever runs.
             int tier = registers.Byte(PlayerCombatOffsets.EngagementSlotFlags) & 3;
             if (tier >= 1)
             {
@@ -299,7 +290,7 @@ public static class TargetSelectionCluster
         }
 
         // image@0x07B5B..0x07B8B — the score is scaled by 64 and divided by the class's per-slot
-        // divisor, prototype[+6 + slot] (C2's "proto +0x06 divisor").
+        // divisor, prototype[+6 + slot].
         ushort prototypeRef = arena.Word(blockRef);
         byte divisor = context.StaticData.Byte(prototypeRef + 6 + weaponSlot);
         // image@0x07B5B..0x07B77: `sub dx,dx` then six `shl ax,1 / rcl dx,1` — a ZERO-extended
@@ -478,7 +469,7 @@ public static class TargetSelectionCluster
     }
 
     /// <summary>
-    /// <c>combat_target_qualify_from_globals @image@0x07DBA</c> — P23: the six-argument wrapper the
+    /// <c>combat_target_qualify_from_globals @image@0x07DBA</c> — the six-argument wrapper the
     /// acquisition machine uses, which reads every argument but the mode from DGROUP.
     /// </summary>
     /// <param name="context">The player-side context.</param>
@@ -665,7 +656,7 @@ public static class TargetSelectionCluster
     }
 
     /// <summary>
-    /// <c>target_sight_line_check @image@0x07DE6</c> — P24: is the candidate inside the aim
+    /// <c>target_sight_line_check @image@0x07DE6</c> — is the candidate inside the aim
     /// record's cone, measured from the shooter's WEAPON axis rather than its airframe axis?
     /// </summary>
     /// <param name="context">The player-side context.</param>
@@ -732,7 +723,7 @@ public static class TargetSelectionCluster
         PoolArena arena = context.Arena;
         context.Census.GuidanceCalls++;
 
-        // image@0x08449..0x0845C — the aim record is prototype[+0x0E + 2·slot], as in P23.
+        // image@0x08449..0x0845C — the aim record is prototype[+0x0E + 2·slot], as in QualifyFromGlobals.
         int slot = registers.Byte(PlayerCombatOffsets.EngagementTypeSlot);
         ushort aimRecord = context.StaticData.Word(
             registers.Word(PlayerCombatOffsets.ActiveStatBlock) + 0x0E + (slot * 2));
@@ -797,8 +788,7 @@ public static class TargetSelectionCluster
     /// <item><description>
     /// the shooter's PITCH or ROLL inside <c>[0x0F0, 0xA50]</c> — the full Euler composition, the
     /// renderer's <c>angle_3d_orientation_combine @image@0x1C122</c> (<c>image@0x07F11..0x07F43</c>).
-    /// Closed by C8 — <see cref="OrientationCombine.Combine"/>; the
-    /// seam member <c>IPlayerCombatEvents.OrientationCombine</c> and its 1,097-byte driver
+    /// Ported as <see cref="OrientationCombine.Combine"/>.
     /// </description></item>
     /// <item><description>
     /// otherwise (near-level) — the linear shortcut: heading + <c>aim[0] &lt;&lt; 4</c> wrapped, and

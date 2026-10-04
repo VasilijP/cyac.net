@@ -43,7 +43,7 @@ namespace CYAC.Port.Core.Model.World;
 /// is NOT afterburner-gated at all — it picks a SIDE from
 /// <c>g_cockpit_aircraft_mode_flags [0xC332]</c> bit 0 and only when the object carries
 /// <c>+0x03 &amp; 0x80</c> or the model preview is up.  It is a different effect on a different
-/// aeroplane and is left un-ported (the port draws that mesh whole, as it did before).
+/// aeroplane and is left un-ported (the port draws that mesh whole).
 /// </para>
 /// </remarks>
 public static class FlameLeaves
@@ -84,7 +84,7 @@ public static class FlameLeaves
     /// </summary>
     /// <param name="basename">The mesh basename, or null.</param>
     /// <param name="lit">Whether the plume is drawn this frame.</param>
-    /// <param name="hidden">What the caller already hides (H18's ejection parts), or null.</param>
+    /// <param name="hidden">What the caller already hides (the ejection parts), or null.</param>
     /// <returns>The merged list, or <see langword="null"/> when nothing is hidden.</returns>
     public static IReadOnlyList<int>? Merge(
         string? basename, bool lit, IReadOnlyList<int>? hidden)

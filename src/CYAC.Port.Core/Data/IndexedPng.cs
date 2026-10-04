@@ -11,7 +11,7 @@ namespace CYAC.Port.Core.Data;
 /// <param name="Indices">One byte per pixel, row-major, top row first.</param>
 /// <param name="Palette">RGB triples, 8 bits per component, as the PNG's <c>PLTE</c> chunk holds them.</param>
 /// <remarks>
-/// The INDICES are the data (the indexed-PNG rule: indexed PNG keeps the round trip exact and is
+/// The INDICES are the data (indexed PNG keeps the round trip exact and is
 /// what a modder edits with palette awareness).  The palette in the PNG is the 6-bit VGA DAC value
 /// expanded to 8 bits by replication; the raw 6-bit values live in the JSON side-car beside it.
 /// </remarks>

@@ -11,10 +11,10 @@ namespace CYAC.Port.Core.Model.Cockpit;
 /// The kernel's seam <c>IKernelWorld.PostHudWarning(messageId, messageTable)</c> is the original's
 /// two pushes: a byte OFFSET in <c>AX</c> and the table's far segment in <c>CX</c>, always the
 /// literal <c>0x453D</c> at the flight sites (<c>image@0x2B5C6</c>, <c>image@0x2B62A</c>).  In the
-/// L1 image's own numbering that segment is <c>0x353D</c> — the base is
+/// unpacked image's own numbering that segment is <c>0x353D</c> — the base is
 /// <see cref="TableImageOffset"/> — and the run of NUL-terminated strings there is the
 /// <c>str_mentor_and_damage</c> zone of <c>exe/strings.json</c>, so the port reads it out of the
-/// DOCUMENT and never out of the image copy (H6b's law).
+/// DOCUMENT and never out of an image copy.
 /// </para>
 /// <para>
 /// The four ids the integer flight kernel already posts are <c>0x262</c> "THRUST LIMIT",
@@ -36,7 +36,7 @@ public sealed class HudMessageTable
     private HudMessageTable(IReadOnlyDictionary<int, string> byId) => _byId = byId;
 
     /// <summary>
-    /// The table's base in the L1 image — run-time segment <c>0x453D</c>, image segment
+    /// The table's base in the unpacked image — run-time segment <c>0x453D</c>, image segment
     /// <c>0x353D</c>.
     /// </summary>
     public const int TableImageOffset = 0x353D0;

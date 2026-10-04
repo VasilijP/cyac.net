@@ -40,7 +40,7 @@ public sealed class MarkingDiffException : Exception
 }
 
 /// <summary>
-/// A class's placements as OUR EDITS over the generated base: the <c>placements/&lt;class&gt;.diff.json</c>
+/// A class's placements as the port's EDITS over the generated base: the <c>placements/&lt;class&gt;.diff.json</c>
 /// document (<c>cyac.markings-diff/1</c>).
 /// </summary>
 /// <remarks>

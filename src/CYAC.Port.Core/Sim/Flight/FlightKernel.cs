@@ -10,12 +10,12 @@ namespace CYAC.Port.Core.Sim.Flight;
 /// <para>
 /// The original measures <c>dt</c> from a ~256.1 Hz PIT counter and scales it by the player's time
 /// compression: <c>g_scene_frame_dt_scaled [0xF11C]</c> is <c>5 &lt;&lt; shift</c> under
-/// <c>det_v1</c> — measured 5×416,760 / 10×37,526 / 20×53,696 records on the 184559 trace, plus 1×24
-/// for the first frame of each flight (K0-F2 note + the parent's 184559 addendum).
+/// <c>det_v1</c> — measured 5×416,760 / 10×37,526 / 20×53,696 records on one recorded trace, plus 1×24
+/// for the first frame of each flight.
 /// </para>
 /// <para>
-/// The port's law is the opposite (D1-c, human direction §9.1): "time compression = more sim steps
-/// per presented frame, never a larger dt".  That is a <b>FIX</b>-class quirk — a compressed
+/// The port does the opposite: time compression means more sim steps per presented frame, never a
+/// larger dt.  That is a deliberate fix of an original quirk — a compressed
 /// original session and a compressed port session are different trajectories by construction,
 /// because each step's <c>&gt;&gt; 8</c> truncates differently.
 /// </para>
@@ -23,7 +23,7 @@ namespace CYAC.Port.Core.Sim.Flight;
 public enum DtPolicy
 {
     /// <summary>
-    /// The port's law: <c>dt</c> is <see cref="TickClock.Dt"/>, and time compression multiplies the
+    /// The port's rule: <c>dt</c> is <see cref="TickClock.Dt"/>, and time compression multiplies the
     /// number of steps a presented frame runs (<see cref="TimeCompressionMode.StepMultiplier"/>).
     /// The scene-start <c>dt = 1</c> rule still applies to the first flight frame.
     /// </summary>
@@ -44,7 +44,7 @@ public enum DtPolicy
 /// <para>
 /// The three pieces are the original's three: the 298-byte <c>s_aircraft_master</c>
 /// (<see cref="Aircraft"/>), the world object <c>master[+0x11A]</c> points at
-/// (<see cref="Player"/>, K0 finding F1), and the DGROUP window the chain reads and writes outside
+/// (<see cref="Player"/>), and the DGROUP window the chain reads and writes outside
 /// them (<see cref="Window"/>).  Nothing else survives a frame: the accumulator block
 /// <c>[0xBB40..0xBB4B]</c> is zeroed at the top of every <c>aoa_physics_tick</c> and
 /// <c>mat3_vec3_scratch [0x0CD8..0x0CEB]</c> is written before it is read, so both are frame-local
@@ -90,7 +90,7 @@ public sealed class FlightKernelState
     /// <summary>
     /// How many flight frames this state has run since the flight engine armed.  Zero means the next
     /// frame is the scene's first, which the original runs with <c>dt = 1</c>
-    /// (<c>scene_frame_timer_reset @image@0x0C0F8</c>; K0 finding F2).
+    /// (<c>scene_frame_timer_reset @image@0x0C0F8</c>).
     /// </summary>
     public long FramesRun { get; private set; }
 
@@ -134,8 +134,8 @@ public readonly record struct FlightFrameInputs(
     int RecordedDt = 0);
 
 /// <summary>
-/// The DGROUP values the flight chain produced this frame — the exact write set measured ("What the chain actually
-/// WRITES").
+/// The DGROUP values the flight chain produced this frame — the exact write set measured on the
+/// original.
 /// </summary>
 /// <param name="PhysicsAccumulators">
 /// <c>g_aoa_physics_accum_block [0xBB40..0xBB4B]</c> — three <c>i32</c>, rebuilt from zero by every
@@ -184,8 +184,8 @@ public readonly record struct FlightKernelStepResult(
 /// </summary>
 /// <remarks>
 /// <para>
-/// INT-only.  The driver is 171 bytes of spine with eight verification stages on it; this class is that spine, with
-/// each stage delegated to the type that was verified against the genuine machine for it:
+/// INT-only.  The driver is 171 bytes of spine around seven stages; this class is that spine, with
+/// each stage delegated to its own type:
 /// </para>
 /// <list type="table">
 ///   <item><term>prologue</term><description><c>[0xF1B8]/[0xF1BA] := [0xE478]/[0xE47A]</c> (<c>image@0x2A6AE</c>/<c>0x2A6B4</c>) — here.</description></item>
@@ -202,13 +202,13 @@ public readonly record struct FlightKernelStepResult(
 /// <c>g_active_aircraft_master_ptr [0xF1BC] := BX</c> (<c>image@0x2A6A7</c>); in the port the "active
 /// master" is the <see cref="FlightKernelState.Aircraft"/> argument, so the global has no counterpart
 /// and the several helpers that re-read it (<c>image@0x2A70D</c>, <c>aoa_range_scanner</c>,
-/// <c>airspeed_threshold_for_control</c>) simply take the aircraft.  An earlier pass measured the chain
-/// player-only: one distinct master pointer over ~86,000 flight frames of three recordings.
+/// <c>airspeed_threshold_for_control</c>) simply take the aircraft.  The chain is
+/// player-only: one distinct master pointer was measured over ~86,000 flight frames of three recordings.
 /// </para>
 /// <para>
-/// <b>Verification.</b> Every stage is exact against the genuine machine on all 86,287 complete flight frames of the
-/// three K0 traces, and this driver runs them CLOSED-LOOP — seeded once from the first frame, then
-/// driven by inputs alone — in <c>FlightKernelClosedLoopTests</c>.
+/// <b>Verification.</b> Every stage is exact against the original on all 86,287 complete flight frames of
+/// the three reference recordings, and this driver reproduces them CLOSED-LOOP — seeded once from the
+/// first frame, then driven by inputs alone.
 /// </para>
 /// </remarks>
 public static class FlightKernel
@@ -219,8 +219,7 @@ public static class FlightKernel
     /// <remarks>
     /// <c>scene_frame_timer_reset @image@0x0C0F8</c> seeds <c>[0xF11C]</c> with 1 and the flight
     /// engine's first armed frame reads it before the timer has advanced.  Measured on every stage
-    /// and probe record of the first flight step of all three K0 traces (060418 step 92,764;
-    /// 185356 step 241,878; 184559 step 192,642) — K0 finding F2, amendment.
+    /// and probe record of the first flight step of all three recorded traces.
     /// </remarks>
     public const int SceneStartDt = 1;
 
@@ -258,6 +257,10 @@ public static class FlightKernel
     /// <param name="random">The kernel's one <c>prng_rand8</c> draw.</param>
     /// <param name="world">Where the three UI notifications and the landing-zone query go.</param>
     /// <param name="velocity">The <c>aoa_physics_tick</c> seam; <see cref="VelocityDynamics.Instance"/> by default.</param>
+    /// <param name="observer">
+    /// The observation-only stage seam (<see cref="IFlightStageObserver"/>); null (the default) runs the
+    /// kernel unobserved.
+    /// </param>
     /// <returns>The per-stage censuses and the frame's DGROUP write set.</returns>
     public static FlightKernelStepResult Step(
         FlightKernelState state,
@@ -265,7 +268,8 @@ public static class FlightKernel
         int dt,
         IKernelRandom random,
         IKernelWorld world,
-        IVelocityDynamics velocity)
+        IVelocityDynamics velocity,
+        IFlightStageObserver? observer = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(random);
@@ -289,6 +293,8 @@ public static class FlightKernel
         // ── S1 → S2 : the driver's own heading-accumulator block (image@0x2A6CC..0x2A6F4) ────
         int savedAccumulator = MassAccumulatorStage.Run(aircraft);
 
+        observer?.OnStage(FlightKernelStage.BeforeControlIntegration, state, dt);
+
         // ── S2 → S3 : control integration, both arms (image@0x2A6F9..0x2A70D) ───────────────
         ControlIntegrationResult integration = ControlIntegrationStage.Run(
             aircraft,
@@ -300,6 +306,7 @@ public static class FlightKernel
             velocity,
             world,
             random);
+        observer?.OnStage(FlightKernelStage.AfterControlIntegration, state, dt);
 
         // The driver re-reads [0xF1BC], follows master[+0x11A] and saves the world object's CURRENT
         // altitude (image@0x2A70D..0x2A722) — the argument stage S5 consumes.  It is the PRE-physics
@@ -308,12 +315,15 @@ public static class FlightKernel
 
         // ── S3 → S4 : aircraft_physics_apply_velocity @image@0x2BD26 ────────────────────────
         ApplyVelocityResult applied = ApplyVelocityStage.Run(aircraft, player, window, dt);
+        observer?.OnStage(FlightKernelStage.AfterApplyVelocity, state, dt);
 
         // ── S4 → S5 : damage_or_crash_check @image@0x2C07C (image@0x2A726) ──────────────────
         CrashCheckResult crash = DamageCheckStage.CheckCrash(aircraft, player, window, previousAltitude, world);
+        observer?.OnStage(FlightKernelStage.AfterCrashCheck, state, dt);
 
         // ── S5 → S6 : damage_recovery_or_tilt @image@0x2C184 (image@0x2A72F) ────────────────
         GroundTiltOutcome tilt = DamageCheckStage.ApplyGroundTilt(aircraft, player, state.ControlThresholdFps);
+        observer?.OnStage(FlightKernelStage.AfterGroundTilt, state, dt);
 
         // ── S6 → S7 : restore the heading accumulator (image@0x2A732..0x2A743) ──────────────
         MassAccumulatorStage.Restore(aircraft, savedAccumulator);
@@ -342,12 +352,13 @@ public static class FlightKernel
     /// <param name="streams">The random kernel; the flight kernel draws from <c>Sim.Other</c>.</param>
     /// <param name="world">Where the UI notifications go.</param>
     /// <param name="velocity">The velocity-dynamics seam; <see cref="VelocityDynamics.Instance"/> by default.</param>
+    /// <param name="observer">The observation-only stage seam; null by default.</param>
     /// <returns>The per-stage censuses and the frame's DGROUP write set.</returns>
     /// <remarks>
     /// This overload is <see cref="DtPolicy.TickClock"/> by construction: <c>dt</c> is
     /// <see cref="TickClock.Dt"/> (<see cref="SceneStartDt"/> on the flight's first frame), so a
     /// session the player time-compresses runs MORE STEPS rather than bigger ones and cannot
-    /// reproduce a compressed original recording — that is the FIX, and
+    /// reproduce a compressed original recording — that is deliberate, and
     /// <see cref="DtPolicy.Recorded"/> is how a recording is verified.
     /// </remarks>
     public static FlightKernelStepResult Step(
@@ -356,7 +367,8 @@ public static class FlightKernel
         TickClock clock,
         RandomStreams streams,
         IKernelWorld world,
-        IVelocityDynamics? velocity = null)
+        IVelocityDynamics? velocity = null,
+        IFlightStageObserver? observer = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(clock);
@@ -367,6 +379,7 @@ public static class FlightKernel
             ResolveDt(DtPolicy.TickClock, state, clock, inputs.RecordedDt),
             new SimStreamKernelRandom(streams.SimOther),
             world,
-            velocity ?? VelocityDynamics.Instance);
+            velocity ?? VelocityDynamics.Instance,
+            observer);
     }
 }

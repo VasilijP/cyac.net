@@ -1,14 +1,14 @@
 namespace CYAC.Port.Core.Sim.Combat.Geometry;
 
 /// <summary>
-/// <c>grid_2d_tallest_obstacle_score_at (ex-grid_2d_object_proximity_score_at) @image@0x21CEB</c> — the 2-D terrain-grid proximity score
+/// <c>grid_2d_tallest_obstacle_score_at @image@0x21CEB</c> — the 2-D terrain-grid proximity score
 /// the shot-angle selector falls back on when the target is closer than <c>0x7D0</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The world grid is C2b's subsystem, so this is a seam.  MEASURED: the arm that reaches it is taken <b>0
-/// times in 27,177 observed calls</b> across all six reference windows, so verification arms it with
-/// <see cref="UnavailableTerrainProximity"/> — a TRIPWIRE that names itself if a recording ever
+/// The world grid is a separate subsystem, so this is a seam.  The arm that reaches it is taken <b>0
+/// times in 27,177 calls</b> across the six reference windows, so verification arms it with
+/// <see cref="UnavailableTerrainProximity"/>, which throws and names itself if a recording ever
 /// gets there.
 /// </para>
 /// <para>
@@ -28,7 +28,7 @@ public interface ITerrainProximity
 
 /// <summary>The tripwire terrain seam: it throws, naming the arm that is missing.</summary>
 /// <remarks>
-/// The K5/C2 convention — "the FSM did not run" must be a visible decision, never a silent default.
+/// The convention: "the FSM did not run" must be a visible decision, never a silent default.
 /// A verification catches this and counts the call as unverifiable rather than reporting a pass.
 /// </remarks>
 public sealed class UnavailableTerrainProximity : ITerrainProximity
@@ -39,9 +39,9 @@ public sealed class UnavailableTerrainProximity : ITerrainProximity
     /// <inheritdoc/>
     public ushort ScoreAt(int x, int z) => throw new EngagementGeometrySeamException(
         "engagement_shot_angle_select_by_range @image@0x04D29 reached the terrain-grid sub-path "
-            + "(grid_2d_tallest_obstacle_score_at @image@0x21CEB), which is C2b's world grid.  "
-            + "This arm fired 0 times in 27,177 P6 calls over the six v1.1 reference windows; the "
-            + "tripwire has now fired, so the world-grid seam must be wired up.");
+            + "(grid_2d_tallest_obstacle_score_at @image@0x21CEB), the world grid.  "
+            + "This arm never fired in the reference recordings; it has fired now, so the "
+            + "world-grid seam must be wired up.");
 }
 
 /// <summary>A seam the kernel needed and did not have.</summary>
@@ -81,9 +81,9 @@ public sealed class EngagementGeometrySeamException : InvalidOperationException
 /// callers: the cache <c>[0xB53E..0xB547]</c> records which node, target, weapon type and hit-check
 /// flag last refreshed it, and the per-shot FSM's own <c>AL = 1</c> call additionally MOVES the
 /// current snapshot along the target's heading (the ACTIVE path).  Neither the cache nor the other
-/// callers are inside a P6 probe window, so a verification feeds this seam from the trace and
+/// callers are inside a traced probe window, so a verification feeds this seam from the trace and
 /// censuses its write set (<c>[0xEDB0..0xEDC7]</c> + <c>[0xEDC8..0xEDDF]</c> + the cache) instead of
-/// comparing it — the same rule C2 applied to the world-grid query.
+/// comparing it — the same rule as for the world-grid query.
 /// </para>
 /// <para>
 /// <see cref="TargetSnapshotAccumulator"/> is the real thing and is what the port's own runtime
@@ -260,7 +260,7 @@ public sealed class EngagementGeometryCensus
     /// <summary>
     /// Its hit-check path refused the acquisition machine's "no weapon slot" sentinel
     /// <c>[0xED64] == 0xFF</c> (<c>image@0x0812C</c>) instead of indexing 0x20C bytes past the
-    /// prototype's four-entry weapon-slot table (<c>image@0x085C1</c>) — quirk
+    /// prototype's four-entry weapon-slot table (<c>image@0x085C1</c>) as the original does — quirk
     /// <c>acq-no-weapon-slot-indexes-past-the-table</c>.
     /// </summary>
     public long SnapshotNoWeaponSlot { get; set; }
@@ -271,7 +271,7 @@ public sealed class EngagementGeometryCensus
     /// <summary>Its perturbation-cache hit (<c>image@0x04D19</c> via <c>0x04D14</c>).</summary>
     public long ShotSelectPerturbHit { get; set; }
 
-    /// <summary>Its terrain-grid sub-path (<c>image@0x04D29</c>) — the C2b seam.</summary>
+    /// <summary>Its terrain-grid sub-path (<c>image@0x04D29</c>) — the world-grid seam.</summary>
     public long ShotSelectTerrain { get; set; }
 
     /// <summary>Its branch A, the altitude clamp (<c>image@0x04D59</c>).</summary>
@@ -448,6 +448,9 @@ public sealed class EngagementGeometryContext
 
     /// <summary>The per-arm census this run fills.</summary>
     public EngagementGeometryCensus Census { get; } = new();
+
+    /// <summary>The AI's sub-unit carry (quirk <c>ai-dt-carry</c>); off by default, which is the original's truncation.</summary>
+    public NodeDtCarry DtCarry { get; } = new();
 
     /// <summary>The named view of <see cref="Registers"/>.</summary>
     public EngagementAngleView View => new(Registers);

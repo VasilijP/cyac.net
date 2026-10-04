@@ -13,13 +13,11 @@ namespace CYAC.Port.Core.Model.World;
 /// class record's filter word are named <c>ClassFilterBit*</c>.
 /// </para>
 /// <para>
-/// Sources of truth (bytes &gt; scanner &gt; docs): KNOWN_FIELDS["s_pool_arena_entry"]</c>; and the
-/// decoded readers/writers cited per member.
+/// Sources: the readers and writers cited per member.
 /// </para>
 /// <para>
-/// The bit map is <b>not</b> complete: B20-L2 explicitly files "s_pool_arena_entry.flags_u16
-/// deserves a formal KNOWN_FIELDS bit map" as an open, consolidation-sized job.  The
-/// <c>Unknown*</c> members are placeholders for that work, not assertions that the bits are unused.
+/// The bit map is <b>not</b> complete.  The <c>Unknown*</c> members are placeholders, not assertions
+/// that the bits are unused.
 /// </para>
 /// </remarks>
 [Flags]
@@ -32,7 +30,7 @@ public enum WorldObjectFlags : ushort
     /// bit0 — <b>active</b>.  Cleared objects are skipped by every walker.
     /// </summary>
     /// <remarks>
-    /// The most heavily cross-validated bit in the struct: CV3 lists six independently verified
+    /// The most heavily cross-validated bit in the struct: six independently verified
     /// readers (<c>subsystem15x09_expire_slot</c>, <c>target_departure_cleanup</c>,
     /// <c>object_pool_init_3_slots</c>, <c>object_is_engaged_check</c>,
     /// <c>spawn_dispatch_object</c>, <c>per_frame_object_pixel_render</c>), plus the Box-View test
@@ -54,9 +52,6 @@ public enum WorldObjectFlags : ushort
     /// @0x1536C</c> sets it (<c>or byte [si+2],2</c> @<c>image@0x1538C</c>) exactly when
     /// <c>+0x12/+0x14/+0x16</c> are all zero.
     /// </para>
-    /// <para>
-    /// / both are earlier misreadings;
-    /// </para>
     /// </remarks>
     NoOrientation = 0x0002,
 
@@ -70,7 +65,7 @@ public enum WorldObjectFlags : ushort
     /// Set by <c>pool_entry_flags_set_bit3 @0x1594C</c> (<c>or byte es:[bx+2],8</c>
     /// @<c>image@0x15981</c>) and cleared by <c>pool_entry_flags_clear_bit3 @0x15901</c>
     /// (<c>and byte es:[bx+2],0xF7</c> @<c>image@0x15936</c>) during teardown / callback-list reset.
-    /// The "registered" reading is the decoded pair's inference, not a byte fact.
+    /// The "registered" reading is an inference from the pair, not a byte fact.
     /// </remarks>
     Registered = 0x0008,
 
@@ -115,7 +110,7 @@ public enum WorldObjectFlags : ushort
     /// blue, "Friendlies and bailed-out pilots"), set ⇒ <c>0xFF0C</c> (lt. red, "Hostiles"), matching
     /// the manual's Identification Key for Box View p.67.  Sole writer image-wide: <c>or byte
     /// es:[bx+3],4</c> @<c>image@0x0A1D4</c> in <c>wld_or_s_asset_parser</c>, taken when the
-    /// <c>.S</c> spawn record's flag byte has bit6 set (closed by an earlier reading). Not present in
+    /// <c>.S</c> spawn record's flag byte has bit6 set.  Not present in
     /// any class filter word — it is a runtime bit.
     /// </remarks>
     Hostile = 0x0400,
@@ -140,7 +135,7 @@ public enum WorldObjectFlags : ushort
     /// <c>world_object_frustum_clip_test</c> @<c>image@0x28AA9</c>.
     /// </para>
     /// <para>
-    /// No writer was found by the same sweep, which is consistent with it being OR-ed in from the
+    /// No writer is known, which is consistent with it being OR-ed in from the
     /// class record's filter word at insert (<c>pool_insert_with_bbox_or @0x153A1</c>) like
     /// <see cref="ClassFilterBit9"/>; that is a hypothesis, the readers are bytes.
     /// </para>

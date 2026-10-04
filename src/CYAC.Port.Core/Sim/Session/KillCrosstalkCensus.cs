@@ -8,17 +8,17 @@ namespace CYAC.Port.Core.Sim.Session;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Symptom (a) was "right after I shot down an enemy, strange polygons appeared on MY plane — like
-/// an opening parachute rendered at OUR coordinates", symptom (b) "enemies were firing at the place
-/// where the shot-down plane crashed into the ground".  Both are questions about IDENTITY, so both
-/// are answered by counting identities rather than by looking at pictures:
+/// It measures two symptoms: (a) a kill's debris — an opening parachute — drawn at the PLAYER's
+/// coordinates, and (b) enemies firing at the place where a shot-down aircraft crashed.  Both are
+/// questions about IDENTITY, so both are answered by counting identities rather than by looking at
+/// pictures:
 /// </para>
 /// <list type="number">
 ///   <item><description>
 ///     every arm of the destruction pool (<c>slot_alloc_and_activate @image@0x2C4F6</c> →
 ///     <c>slot_ext_ptr_init_with_tag @image@0x2C447</c>) records the PARENT the original passes
 ///     (<c>[bp+0x10]</c>, pushed from <c>[0xED56]</c> at <c>image@0x08ACE</c>), the ext object's
-///     resulting world position and the PLAYER's own — so "a chute at our coordinates" becomes a
+///     resulting world position and the PLAYER's own — so debris at the player's coordinates becomes a
 ///     number;
 ///   </description></item>
 ///   <item><description>
@@ -55,9 +55,9 @@ public sealed class KillCrosstalkCensus
 
     /// <summary>How near the player an armed ext object has to be to count as "on the player".</summary>
     /// <remarks>
-    /// The acceptance number.  20 world units is the ext objects' own birth offset
+    /// 20 world units is the ext objects' own birth offset
     /// (<c>mov cx,0x14</c> @<c>image@0x2C47E</c>); an aircraft mesh is ~60 units across, so 300 is
-    /// generous — an object that close to the eye IS "on my plane".
+    /// generous — an object that close to the eye is on the player's aircraft.
     /// </remarks>
     public const double PlayerProximityWorldUnits = 300.0;
 

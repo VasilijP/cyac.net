@@ -280,8 +280,7 @@ public static class WorldGridQuery
     }
 
     /// <summary>
-    /// The D1 "neither mask" arm — <c>jne 0x2872E</c> at <c>image@0x286FE</c>, which the verified
-    /// emulator lift DECLINED and this port implements.
+    /// The D1 "neither mask" arm — <c>jne 0x2872E</c> at <c>image@0x286FE</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -296,11 +295,10 @@ public static class WorldGridQuery
     /// <para>
     /// So the arm walks the PREVIOUS query's arena at two arbitrary offsets and treats whatever it
     /// finds as null-terminated arrays of object near pointers.  It is not a "no result" arm: it is
-    /// a genuine read of stale structure, and it can return an object.  The emulator lift measured
-    /// <b>0 of 145,684</b> calls reaching it (2,463 + 143,221 = 145,684 exactly), and the six v1.4
-    /// reference windows plus their pool variants show 100,373 P20 calls all taking a live branch,
-    /// so this arm is never reached by any recording — but it is reachable by construction and the port implements it
-    /// rather than declining.
+    /// a genuine read of stale structure, and it can return an object.  No recording reaches
+    /// it (<b>0 of 145,684</b> calls in one measurement; the six reference windows plus their pool
+    /// variants show 100,373 grid-query calls all taking a live branch), but it is reachable by
+    /// construction and the port implements it.
     /// </para>
     /// </remarks>
     /// <param name="context">The query context.</param>
@@ -324,8 +322,8 @@ public static class WorldGridQuery
                 "world_grid_frustum_query_and_select @image@0x286FE took the D1 'neither mask' arm "
                     + $"(routing mask 0x{state.RoutingMask:X4}) and the stale g_world_grid_query_seg "
                     + $"[0x2FAE] = 0x{stale:X4} names neither arena, so the port cannot say which "
-                    + "bytes the machine would have walked.  This arm fired 0 times in 145,684 lift "
-                    + "calls and 0 of 100,373 traced P20 calls — report the recording that reached it.");
+                    + "bytes the machine would have walked.  This arm never fired in the reference "
+                    + "recordings — report the recording that reached it.");
         }
 
         // SI after the prologue's second `rep movsw`; DI is the copy's own destination cursor.

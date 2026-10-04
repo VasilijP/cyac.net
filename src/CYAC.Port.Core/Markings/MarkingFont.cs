@@ -8,7 +8,7 @@ namespace CYAC.Port.Core.Markings;
 /// <see cref="StrokeShape"/> union and text is a union of glyphs.
 /// </summary>
 /// <remarks>
-/// A sans, slightly stencil-like look: it is KNOWLEDGE we author, loaded from <c>font.json</c>
+/// A sans, slightly stencil-like look: it is KNOWLEDGE the port authors, loaded from <c>font.json</c>
 /// (embedded; an override directory may replace it).  Unknown characters draw nothing and still
 /// advance.
 /// </remarks>

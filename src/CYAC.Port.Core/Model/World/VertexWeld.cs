@@ -9,20 +9,20 @@ namespace CYAC.Port.Core.Model.World;
 /// <para>
 /// At ε = 1 the rule fires three times in the shipped fleet. The first is the P-51's canopy/spine corner on the
 /// left, LOD2 <c>v4 (-4,7,-20)</c> beside <c>v28 (-4,8,-20)</c> where the mirrored right side uses the single
-/// <c>v3 (4,8,-20)</c> (<c>P19_geometry_report.md</c> §2.4, §4.3 — verified against the raw <c>.PNT</c> bytes).
+/// <c>v3 (4,8,-20)</c> (verified against the raw <c>.PNT</c> bytes).
 /// Its three consequences are the unfilled triangle behind the canopy, a 30-unit crack down the flank and a
-/// hairline along the rear belly; The other two are the Yak-9's LOD2 pair <c>v52→v35</c> and <c>v51→v36</c>, a
-/// mirror-symmetric pair of one-unit steps at the nose underside (x ±4, records 33–36), which a viewer
-/// confirmed as wanted on.
+/// hairline along the rear belly.  The other two are the Yak-9's LOD2 pair <c>v52→v35</c> and <c>v51→v36</c>, a
+/// mirror-symmetric pair of one-unit steps at the nose underside (x ±4, records 33–36), which close the
+/// same way.
 /// </para>
 /// <para>
-/// <b>The rule is deliberately narrow</b> (the report's own definition of an un-welded corner):
+/// <b>The rule is deliberately narrow</b>:
 /// two distinct vertices within ε whose pair NO record bridges, and which BOTH carry a boundary
 /// edge (an edge used by exactly one polygon).  A pair a record already joins is a real edge of
 /// the model; a pair with no open edge is a fold the model closes another way; neither is touched.
 /// Vertices inside an articulation run (a gear leg, a canopy) are never welded, so the runs stay
 /// what the transform published.  At ε = 1 the rule fires on the P-51 corner and on nothing else in
-/// the six flyables, and on those three welds across every class (<c>VertexWeldTests</c> pins both).
+/// the six flyables, and on those three welds across every class.
 /// </para>
 /// <para>
 /// <b>What a weld does.</b>  The lower index survives; every record that used the other index is

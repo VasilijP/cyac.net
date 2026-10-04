@@ -12,8 +12,8 @@ namespace CYAC.Port.Core.Sim.Session;
 /// @image@0x32532</c>, after the containers are parsed and the pool is closed.
 /// </summary>
 /// <remarks>
-/// This is H4 §5 A2 closed. The permissive <c>ITargetAcquisition</c> seam is replaced by C2b's own
-/// <see cref="WorldGridQuery"/>, so a projectile's re-acquisition and both sides' fire gates now get
+/// It replaces the permissive <c>ITargetAcquisition</c> seam with the ported
+/// <see cref="WorldGridQuery"/>, so a projectile's re-acquisition and both sides' fire gates get
 /// the answer the scene actually justifies instead of a constant "clear".
 /// </remarks>
 public sealed class SessionWorldGrid
@@ -102,8 +102,8 @@ public sealed class SessionWorldGrid
 }
 
 /// <summary>
-/// <c>world_grid_frustum_query_and_select @image@0x28540</c> for a RUNNING host — C2b's ported
-/// query over the session's own grid, replacing H4's permissive constant-zero seam.
+/// <c>world_grid_frustum_query_and_select @image@0x28540</c> for a RUNNING host — the ported
+/// query over the session's own grid, in place of a permissive constant-zero seam.
 /// </summary>
 /// <param name="grid">The session's spatial index.</param>
 /// <param name="registers">The combat register file (the query's DGROUP staging area).</param>
@@ -195,7 +195,7 @@ public sealed class SessionWorldGridAcquisition(
         }
         catch (WorldGridSeamException)
         {
-            // A scene the port's index cannot describe: answer the permissive way an earlier pass did, and count
+            // A scene the port's index cannot describe: answer permissively (0), and count
             // it, rather than killing the sortie.
             SeamMisses++;
             selectionPoint = default;

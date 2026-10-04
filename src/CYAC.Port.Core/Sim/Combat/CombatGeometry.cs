@@ -32,9 +32,8 @@ public readonly record struct CombatBearing(short Heading, short Elevation);
 /// Source of truth: the original's bytes.
 /// </para>
 /// <para>
-/// A note on <c>0x99</c>: Capstone's 16-bit output in this repo prints <c>CWD</c> as <c>cdq</c> and
-/// <c>CBW</c> as <c>cwde</c>.  Every one of them here operates on <c>AX</c>/<c>DX</c> and is read as
-/// the 16-bit form.
+/// Every <c>CWD</c> (<c>0x99</c>) and <c>CBW</c> here operates on <c>AX</c>/<c>DX</c> — the 16-bit
+/// forms.
 /// </para>
 /// </remarks>
 public static class CombatGeometry
