@@ -10,19 +10,15 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every number in this file was measured off the reference atlas</b>
-/// (a captured frame of the original, 320×200 frames in the game's own palette).  A
-/// Python transcription of exactly these rules — — rebuilds <c>02_main_menu</c>,
-/// <c>02b_main_menu_credits_focused</c> and <c>14_credits</c> with <b>zero</b> mismatching pixels
-/// outside the emulator's own mouse pointer, and <c>FrontEndPixelTests</c> asserts the same thing
-/// about THIS code.  So it is not a look-alike; it is the original's own layout, drawn at whatever
-/// resolution the window has.
+/// <b>Every number in this file comes from captured frames of the original</b> (320×200, in the
+/// game's own palette).  These rules rebuild the main menu, the main menu with Credits focused and
+/// the credits screen with <b>zero</b> mismatching pixels outside the mouse pointer: it is the
+/// original's own layout, drawn at whatever resolution the window has.
 /// </para>
 /// <para>
-/// The relationship to M1's <see cref="Menu.FlightMenuRenderer"/>: the ESC menu bar is a DIFFERENT
-/// widget (<c>menu_filled_rect_draw</c>) with its own, lighter bevel ramp, and it is deliberately
-/// left untouched here — must keep passing.  What the two share is the idea (design pixels at an
-/// integer scale) and the font.
+/// The ESC menu bar (<see cref="Menu.FlightMenuRenderer"/>) is a DIFFERENT widget
+/// (<c>menu_filled_rect_draw</c>) with its own, lighter bevel ramp.  What the two share is the idea
+/// (design pixels at an integer scale) and the font.
 /// </para>
 /// </remarks>
 public sealed class FrontEndPainter
@@ -40,12 +36,12 @@ public sealed class FrontEndPainter
     public const int SunkenFillIndex = 23;
 
     /// <summary>The RAISED ramp: outer, inner, inner shadow, outer shadow.</summary>
-    /// <remarks>Measured on <c>02</c>'s <c>Create Mission</c> button at (12, 93, 130, 15).</remarks>
+    /// <remarks>As on the main menu's <c>Create Mission</c> button at (12, 93, 130, 15).</remarks>
     public static readonly (int Outer, int Inner, int InnerShadow, int OuterShadow) Raised =
         (16, 15, 26, 0);
 
     /// <summary>The SUNKEN ramp — the same shape with the light coming from the bottom right.</summary>
-    /// <remarks>Measured on <c>02</c>'s focused <c>Fly Historic Mission</c> at (12, 75, 130, 15).</remarks>
+    /// <remarks>As on the main menu's focused <c>Fly Historic Mission</c> at (12, 75, 130, 15).</remarks>
     public static readonly (int Outer, int Inner, int InnerShadow, int OuterShadow) Sunken =
         (0, 26, 7, 16);
 
@@ -77,7 +73,7 @@ public sealed class FrontEndPainter
     /// The letterbox around the design space at a non-exact fit: index 26 (73,73,73).
     /// </summary>
     /// <remarks>
-    /// The concept asks for "the panel fill's dark tone".  26 is the widget bevel's own inner shadow
+    /// Index 26 is the widget bevel's own inner shadow
     /// — the darkest grey the ramp uses before black — so the border reads as part of the same
     /// object rather than as a hole cut in the screen.  A port choice; the original never shows one,
     /// because it is 320×200 and nothing else.
@@ -88,9 +84,9 @@ public sealed class FrontEndPainter
     /// <c>propbold</c> codepoint 0x17 — the solid ► on the LEFT of a focused button.
     /// </summary>
     /// <remarks>
-    /// Measured, not assumed: 0x17 is a 4-wide advance with three inked columns forming a triangle
-    /// whose apex is on the right, and it reproduces <c>02</c>'s left mark at pen x = 15 exactly.
-    /// (M1's 0x14 is a different glyph — the arrow-with-a-tail of the View menu's "Player → Target".)
+    /// 0x17 is a 4-wide advance with three inked columns forming a triangle whose apex is on the
+    /// right, and it reproduces the main menu's left mark at pen x = 15 exactly.  (0x14 is a different
+    /// glyph — the arrow-with-a-tail of the View menu's "Player → Target".)
     /// </remarks>
     public const char FocusMarkLeft = '\u0017';
 
@@ -98,8 +94,8 @@ public sealed class FrontEndPainter
     public const char FocusMarkRight = '\u0018';
 
     /// <summary>
-    /// The two marks as STRINGS, once: <c>char.ToString</c> allocates, and a focused button drew two
-    /// of them every frame (48 B per front-end frame, which the hangar's allocation test caught).
+    /// The two marks as STRINGS, once: <c>char.ToString</c> allocates, and a focused button draws two
+    /// of them every frame.
     /// </summary>
     public static readonly string FocusMarkLeftText = FocusMarkLeft.ToString();
 
@@ -136,7 +132,7 @@ public sealed class FrontEndPainter
     /// 320×200 design centred, everything opaque.
     /// </summary>
     /// <remarks>
-    /// Integer for the reason M1b gives: these widgets are made of one-pixel bevel lines and a
+    /// Integer because these widgets are made of one-pixel bevel lines and a
     /// one-row emboss under every glyph, and a fractional scale re-quantises each of them
     /// independently until the object stops being the original's.
     /// </remarks>
@@ -166,7 +162,7 @@ public sealed class FrontEndPainter
         /// <param name="frame">
         /// The same pixels <paramref name="target"/> was built over, column-major with
         /// <c>target.ColumnStride</c> between columns.  An empty span means "no region may be
-        /// taken", which is what the pixel tests that render into their own buffer pass.
+        /// taken".
         /// </param>
         /// <param name="palette">The game's 256-colour palette, widened to 8 bits.</param>
         /// <param name="scale">Host pixels per design pixel; ≥ 1.</param>
@@ -335,7 +331,7 @@ public sealed class FrontEndPainter
     /// no colour key: the whole 112 × <c>height</c> rectangle is copied, background and all.  It is
     /// invisible because the sheets' background is palette index 20, which is RGB-identical to the
     /// panel's own index 7 (one of the six duplicate entries in the shipped palette, the same
-    /// aliasing F1 found in <c>largev</c>).  Reproducing the plain blit rather than colour-keying it
+    /// aliasing <c>largev</c> shows).  Reproducing the plain blit rather than colour-keying it
     /// is what makes the diff against the original's screen exact — and it is what the original does.
     /// </remarks>
     /// <param name="surface">The surface.</param>
@@ -515,10 +511,10 @@ public sealed class FrontEndPainter
     /// widget's own rectangle, with the two odd corners.
     /// </summary>
     /// <remarks>
-    /// Measured off a captured frame of the original: the CREATE
-    /// MISSION picker panel <c>[0x4BE8] = (21,75,220,83)</c> is drawn as (20,74,222,85), and every
+    /// In captured frames of the original the CREATE MISSION picker panel
+    /// <c>[0x4BE8] = (21,75,220,83)</c> is drawn as (20,74,222,85), and every
     /// picker row's <c>(x, y, col_width, 11)</c> as its own rectangle grown by one.  It is the same
-    /// object MISSION SELECTION's mission rows wear (F2's own <c>RowEdgeLight</c> / <c>RowEdgeDark</c>
+    /// object MISSION SELECTION's mission rows wear (its <c>RowEdgeLight</c> / <c>RowEdgeDark</c>
     /// / corner 18 / corner 24), which is why the indices agree.  A FOCUSED row swaps the two edge
     /// colours and takes the sunken fill, exactly as a list button does.
     /// </remarks>
@@ -596,7 +592,7 @@ public sealed class FrontEndPainter
     /// one-row ink line the string's own width with its emboss one row below.
     /// </summary>
     /// <remarks>
-    /// The same shape F1 drew by hand for CHOOSE ACTIVITY's title; the historic-chain screens reuse it
+    /// The shape of CHOOSE ACTIVITY's title; the historic-chain screens reuse it
     /// for the screen title (MISSION SELECTION), each mission row's title, and the description's title.
     /// </remarks>
     /// <param name="surface">The surface.</param>
@@ -625,7 +621,7 @@ public sealed class FrontEndPainter
     /// <c>MissionEntry.InsigniaIndex</c> (source-x = <c>idx &lt;&lt; 5</c>, <c>image@0x256C2</c>).  Its
     /// background is palette index 9, which is TRANSPARENT: a pixel is drawn only where it is not 9, so
     /// the mission-row's box fill (or the description bar's) shows through the roundel's gaps.  Cell
-    /// width, origin and the key were all measured against the original's screen.
+    /// width, origin and the key all match the original's screen.
     /// </remarks>
     /// <param name="surface">The surface.</param>
     /// <param name="strip">The <c>insigv</c> pixels (128×11).</param>

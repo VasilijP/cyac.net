@@ -19,7 +19,7 @@ public static class AudioFormat
     /// </summary>
     /// <remarks>
     /// 256 Hz: the game's <c>pit_install_256hz</c> drives the tick the driver's cmd-06 sequencer
-    /// advances on (a recorded session's inter-tick spacing agrees).  One tick
+    /// advances on.  One tick
     /// is <see cref="SamplesPerTick"/> = 187.5 output samples, which is why the generator's ramps
     /// are interpolated rather than stepped.
     /// </remarks>
@@ -29,8 +29,7 @@ public static class AudioFormat
     public const double SamplesPerTick = (double)SampleRate / TickRate;
 
     /// <summary>
-    /// The scale from the generator's nominal −1..+1 to signed 16-bit, kept identical to the
-    /// emulator's mixer so a port WAV and an emulator WAV of the same sound have the same level.
+    /// The scale from the generator's nominal −1..+1 to signed 16-bit.
     /// </summary>
     public const double Int16Scale = 22_000.0;
 }

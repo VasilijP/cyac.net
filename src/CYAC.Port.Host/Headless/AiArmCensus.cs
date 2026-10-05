@@ -10,8 +10,7 @@ namespace CYAC.Port.Host.Headless;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The investigation this was written for ("sometimes the AI gets stuck and just flies away") needs
-/// to distinguish "the bandit decided not to engage" from "a gate the bandit never reached refused".
+/// It distinguishes "the bandit decided not to engage" from "a gate the bandit never reached refused".
 /// A pose census says WHERE an aeroplane is and what phase it is in; it cannot say which of the
 /// <c>weapon_fire_combat_loop_per_shot @image@0x0416C</c> arms or of
 /// <c>combat_target_score_and_fire @image@0x07952</c>'s five exits the sortie took.  Those counters
@@ -81,9 +80,8 @@ public static class AiArmCensus
     /// Every public integer counter of a census object, in declaration order.
     /// </summary>
     /// <remarks>
-    /// The player-side census is a plain property bag with no <c>Lines()</c> of its own, and it is
-    /// added to by many slices; reflecting over it keeps this instrument correct when a counter is
-    /// added without anybody remembering to list it here.
+    /// The player-side census is a plain property bag with no <c>Lines()</c> of its own; reflecting
+    /// over it keeps this instrument correct when a counter is added there and not listed here.
     /// </remarks>
     /// <param name="census">The census object.</param>
     /// <returns>Name/value pairs.</returns>

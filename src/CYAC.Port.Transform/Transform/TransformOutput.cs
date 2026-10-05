@@ -18,7 +18,7 @@ namespace CYAC.Port.Transform.Transform;
 /// Bytes of MACHINE CODE the output records rather than converts: a <c>.DRV</c>/<c>.SP</c> driver body, and
 /// anything else whose meaning is "instructions".  They are explained — the output says what the code IS and what
 /// its ABI is — so they belong in neither the unknown nor the unexplained column; they are counted separately so
-/// the L4 burn-down stays honest in both directions.
+/// the unknown-byte count stays honest in both directions.
 /// </param>
 public sealed record TransformOutput(
     string Path,

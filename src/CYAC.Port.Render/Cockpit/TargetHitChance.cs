@@ -16,11 +16,9 @@ namespace CYAC.Port.Render.Cockpit;
 /// (<c>muldiv16_signed_shr8</c> at <c>image@0x03216</c>).
 /// </para>
 /// <para>
-/// The concept's <c>(open)</c> — "the HUD reads 81% and the designator 1% in the same frame, so they
-/// are not the same quantity" — is <b>refuted</b>: the designator's leading digit was hidden behind
-/// the cockpit's black gunsight post.
-/// a captured frame of the original shows the same label clear of the
-/// post reading <c>80%</c>, and <c>20_mig21_cfg02_notarget.png</c> reads <c>81%</c> plainly.
+/// A frame in which the HUD reads 81% and the designator 1% does not show two quantities: the
+/// designator's leading digit is hidden behind the cockpit's black gunsight post.  Captured frames
+/// of the original show the same label clear of the post reading <c>80%</c> and <c>81%</c>.
 /// </para>
 /// <para>
 /// <b>Why the formula lives here and not in <c>EngagementFireAuthority</c>.</b>  The sim-side body
@@ -121,9 +119,9 @@ public static class TargetHitChance
         // (`lcall 0x1000:0x020A`, image@0x02ADE) shifts all 32 bits; the divide is
         // `9a 98 17 1d 20` = `lcall 0x201D:0x1798` → `image@0x11968` = `f7 f3 cb` = `DIV BX; RETF`,
         // an UNSIGNED 32-over-16 divide.
-        // The mask made the reading WRAP every 0x400 units of `scaledRange`, i.e. every 2^22 world
-        // units (16,384 ft) of Manhattan range: a far target's chance climbed to 100 %, snapped to
-        // 0 and climbed again.
+        // Masking the dividend to 16 bits would make the reading WRAP every 0x400 units of
+        // `scaledRange`, i.e. every 2^22 world units (16,384 ft) of Manhattan range: a far target's
+        // chance would climb to 100 %, snap to 0 and climb again.
         uint quotient = unchecked((uint)(scaledRange << 6)) / inputs.PrototypeDivisor;
         if (quotient > ushort.MaxValue)
         {

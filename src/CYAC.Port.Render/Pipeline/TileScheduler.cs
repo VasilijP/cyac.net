@@ -197,7 +197,7 @@ internal sealed class TileScheduler : IDisposable
     /// spin loses the race allocates 24 bytes on whichever thread lost it.  That is a one-off, but
     /// it is a one-off that lands INSIDE a frame, at a moment the schedule picks, which is precisely
     /// what makes "a steady-state frame allocates nothing" flaky rather than false (the other, larger
-    /// half of the same flake was the per-worker scratch — see
+    /// source of the same flake is the per-worker scratch — see
     /// <c>DisplayListDrawer.EqualiseWorkerScratch</c>).  Doing it here moves the allocation into the
     /// pool's construction, where it belongs.
     /// </para>
@@ -258,9 +258,8 @@ internal sealed class TileScheduler : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The one thing left to tidy: the helpers are BACKGROUND
-    /// threads, so they never hold the process open, but a renderer that is dropped left its helpers
-    /// parked forever.  That is harmless in the host (one renderer for the life of the process) and
+    /// The helpers are BACKGROUND threads, so they never hold the process open, but a renderer that is
+    /// dropped without this leaves its helpers parked forever.  That is harmless in the host (one renderer for the life of the process) and
     /// in the tests, and it is still hygiene — a test class that builds a renderer per case, or a
     /// future tool that opens several, accumulates parked threads and their stacks.
     /// </para>

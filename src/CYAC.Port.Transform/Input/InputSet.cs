@@ -104,7 +104,7 @@ public sealed record InputDiagnostic(InputDiagnosticKind Kind, string Provenance
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the P0 hash manifest, widened by P1 of: someone drops one or more files — plain or zipped,
+/// Someone drops one or more files — plain or zipped,
 /// with or without folders inside — and the port has to find what it needs.  So a location may be a
 /// directory (searched recursively) or a <c>.zip</c> (entries in any folder; one zip inside a zip is
 /// opened too), and several locations are searched as one.

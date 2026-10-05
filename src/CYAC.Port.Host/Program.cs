@@ -63,13 +63,34 @@ public static class Program
             return 0;
         }
 
-        return Parser.Default.ParseArguments<FlyOptions>(args)
+        string[] parsed = WithOptionalValues(args ?? []);
+        return Parser.Default.ParseArguments<FlyOptions>(parsed)
             .MapResult(
                 options => Run(options, args ?? []),
                 // --help and --version are not usage errors: they print and succeed, so a script can
                 // chain on them.
                 errors => errors.All(e => e is HelpRequestedError or VersionRequestedError
                     or HelpVerbRequestedError) ? 0 : 1);
+    }
+
+    /// <summary>
+    /// Options whose value is OPTIONAL (<c>--events [out.json]</c>), which CommandLineParser cannot declare: a bare
+    /// occurrence (last on the line, or followed by another option) becomes <c>--events=-</c>
+    /// (<see cref="FlyOptions.EventsPrintOnly"/>).
+    /// </summary>
+    /// <param name="args">The command line.</param>
+    /// <returns>The command line the parser sees.</returns>
+    internal static string[] WithOptionalValues(IReadOnlyList<string> args)
+    {
+        List<string> result = new List<string>(args.Count);
+        for (int i = 0; i < args.Count; i++)
+        {
+            bool bare = string.Equals(args[i], "--events", StringComparison.Ordinal)
+                        && (i + 1 >= args.Count || args[i + 1].StartsWith('-'));
+            result.Add(bare ? "--events=" + FlyOptions.EventsPrintOnly : args[i]);
+        }
+
+        return [.. result];
     }
 
     private static int Run(FlyOptions options, IReadOnlyList<string> args)
@@ -93,6 +114,42 @@ public static class Program
         options.Home = Absolute(options.Home);
         options.Game = Absolute(options.Game);
         options.Shot = Absolute(options.Shot);
+        options.ReplayLog = Absolute(options.ReplayLog);
+        options.RecordDirectory = Absolute(options.RecordDirectory);
+        // The movie's own paths too: EnsureAssetsReachable moves the working directory beside the executable.
+        // ffmpeg is started in the launch directory, so the relative output file in --pipe lands here too.
+        options.Movie = Absolute(options.Movie);
+        options.Profile = Absolute(options.Profile);
+        options.CameraTrack = Absolute(options.CameraTrack);
+        options.Wav = Absolute(options.Wav);
+        options.Mux = Absolute(options.Mux);
+        if (options.Events is { } eventsPath && eventsPath != FlyOptions.EventsPrintOnly)
+        {
+            options.Events = Absolute(eventsPath);   // The events file, likewise
+        }
+        LaunchDirectory = Directory.GetCurrentDirectory();
+        options.RecordNamedOnCommandLine = LongOptionsOn(args).Contains("record");
+        options.RecorderArmed = true;
+
+        // A movie (and a replay's audio-only pass) is an offline render: no window, no device, and the
+        // statistics file is never opened for writing.
+        if (options.Movie is not null || (options.ReplayLog is not null && options.Wav is not null && !options.Watch))
+        {
+            options.Headless = true;
+        }
+
+        // The calibration gunner is a headless census: never a window.
+        if (options.Gunner is not null)
+        {
+            options.Headless = true;
+        }
+
+        // `--dump-track <log> <out.json>`: the log's recorded views as an editable camera track.  It reads
+        // the log alone (no data tree, no window) and exits.
+        if (options.DumpTrack is { } dumpTrack && dumpTrack.Any())
+        {
+            return RunDumpTrack(options, [.. dumpTrack], Console.Out);
+        }
 
         // `--preflight` runs the startup checks and exits, before anything opens a data tree or a window.
         if (options.Preflight)
@@ -159,6 +216,24 @@ public static class Program
             return RunRenderScene(options, tree, args);
         }
 
+        // `--movie <log>`: the offline movie render; and `--replay-log <log> --wav <file>`: its audio-only pass
+        // (the same loop, no frames), bit-identical to the WAV a movie of the same replay writes.
+        if (options.Movie is not null)
+        {
+            return RunMovie(options, tree, args, options.Movie, options.AudioOnly);
+        }
+
+        if (options.ReplayLog is not null && options.Wav is not null && !options.Watch)
+        {
+            return RunMovie(options, tree, args, options.ReplayLog, audioOnly: true);
+        }
+
+        // `--replay-log <file>`: the LOG decides the sortie; headless verification unless --watch.
+        if (options.ReplayLog is not null)
+        {
+            return RunLogReplay(options, tree, args, readout && options.DrawReadout, settings);
+        }
+
         if (options.SeedTrace is not null && !File.Exists(options.SeedTrace))
         {
             Console.Error.WriteLine($"seed trace not found: {options.SeedTrace}");
@@ -176,29 +251,28 @@ public static class Program
             return 1;
         }
 
+        // The calibration gunner: a headless census, never rendered, never recorded.
+        if (options.Gunner is not null)
+        {
+            return Headless.GunnerCensus.Run(options, tree, Console.Out);
+        }
+
         readout &= options.DrawReadout;
         return options.Headless
             ? RunHeadless(options, tree, readout, settings, stats)
             : RunWindow(options, tree, readout, settings, stats);
     }
 
+    /// <summary>SHA-256 of the raw pixel rows, first 16 hex digits: the exactness check.</summary>
+    private static string PixelHash(uint[] rows)
+    {
+        byte[] digest = System.Security.Cryptography.SHA256.HashData(
+            System.Runtime.InteropServices.MemoryMarshal.AsBytes(rows.AsSpan()));
+        return Convert.ToHexString(digest.AsSpan(0, 8)).ToLowerInvariant();
+    }
+
     /// <summary>
-    /// THE TWO MODES.
-    /// </summary>
-    /// <param name="options">The command line.</param>
-    /// <returns>
-    /// True for MENU mode: <c>fly</c> with no <c>--mission</c>, no <c>--test-flight</c> and no
-    /// <c>--seed-trace</c> opens the shell at CHOOSE ACTIVITY and the original's flow.  False for
-    /// DIRECT mode, which is exactly what the port did before F1 — no shell, no menu, the debrief
-    /// overlay (ESC opens the menu, whose Restart Mission flies it again), and the sortie's end
-    /// goes nowhere.
-    /// </returns>
-    /// <remarks>
-    /// Keeping direct mode untouched is what keeps the headless runs and the recorded replays
-    /// exactly what they were: not one line of the pre-F1 window path changes.
-    /// </remarks>
-    /// <summary>
-    /// re-renders a scene dump (<see cref="SceneDumpDocument"/>) headless: the dump's own options,
+    /// Re-renders a scene dump (<see cref="SceneDumpDocument"/>) headless: the dump's own options,
     /// with whatever the command line names on top, into one PNG.
     /// </summary>
     /// <param name="options">The parsed options; <c>RenderScene</c> is the dump.</param>
@@ -241,6 +315,9 @@ public static class Program
         if (given.Contains("seam-mask")) render = render with { SeamMask = !string.Equals(options.SeamMask?.Trim(), "off", StringComparison.OrdinalIgnoreCase) };
         if (given.Contains("edges")) render = render with { Edges = FlightRasterizer.ParseEdges(options.Edges) };
         if (given.Contains("alpha")) render = render with { Alpha = FlightRasterizer.ParseAlpha(options.Alpha) };
+        if (given.Contains("smoke-profile")) render = render with { SmokeProfileExponent = Math.Clamp(options.SmokeProfile, 1, 8) };
+        if (given.Contains("smoke-render")) render = render with { SmokeRender = FlightRasterizer.ParseSmokeRender(options.SmokeRender) };
+        if (given.Contains("smoke-resolution")) render = render with { SmokeResolution = FlightRasterizer.ParseSmokeResolution(options.SmokeResolution) };
         if (given.Contains("lod")) render = render with { Lod = FlightRasterizer.ParseLod(options.Lod) };
         if (given.Contains("tile")) render = render with { TileSize = Math.Clamp(options.Tile, 4, 8192) };
         if (given.Contains("threads")) render = render with { Threads = options.Threads > 0 ? Math.Min(options.Threads, 256) : Environment.ProcessorCount };
@@ -281,6 +358,59 @@ public static class Program
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         PngWriter.WriteBgra(output, rows, width, height);
+
+        // `--render-repeat N`: the render alone, N more times, so the frame time can be read
+        // without the mesh build and the PNG write that the total below includes.
+        if (options.RenderRepeat > 0)
+        {
+            double best = double.MaxValue, sum = 0.0, maxTile = 0.0, tileSum = 0.0;
+            using SceneRenderer shared = new SceneRenderer();
+            uint[] buffer = new uint[width * height];
+
+            // WARM UP UNTIL TIERED.  .NET tiered compilation runs the hot loops as unoptimised
+            // tier-0 code until the runtime re-JITs them (~1 s of activity): the first frames of a
+            // run are 3–5× slower with identical pixels.  Two warm-up frames are nowhere near
+            // enough; warm up for at least 3 s of wall clock and 4 frames.
+            long warmStart = Stopwatch.GetTimestamp();
+            int warmFrames = 0;
+            while (warmFrames < 4 || Stopwatch.GetElapsedTime(warmStart).TotalSeconds < 3.0)
+            {
+                document.RenderInto(meshes, buffer, width, height, worldRows, render, out stats, null, shared);
+                warmFrames++;
+            }
+
+            string hash = PixelHash(buffer);
+            bool deterministic = true;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);
+            StringBuilder frames = new StringBuilder();
+            for (int i = 0; i < options.RenderRepeat; i++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                document.RenderInto(meshes, buffer, width, height, worldRows, render, out stats, null, shared);
+                double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                frames.Append(CultureInfo.InvariantCulture, $"{(i > 0 ? " " : string.Empty)}{ms:F1}/{stats.Display.TileMilliseconds:F0}");
+                best = Math.Min(best, ms);
+                sum += ms;
+                maxTile = Math.Max(maxTile, stats.Display.MaxTileMilliseconds);
+                tileSum += stats.Display.TileMilliseconds;
+                deterministic &= PixelHash(buffer) == hash;
+            }
+
+            string gcs = $"gc {GC.CollectionCount(0) - gc0}/{GC.CollectionCount(1) - gc1}/{GC.CollectionCount(2) - gc2}";
+
+            // The hash is of the RAW pixel rows (not the PNG), so it is the reference every exact
+            // optimisation must reproduce; "det" says every repeat produced the same pixels.
+            Console.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"render-repeat: {options.RenderRepeat} frame(s)  min {best:F2} ms  mean {sum / options.RenderRepeat:F2} ms  "
+                    + $"{stats.Display.Fragments:N0} fragments ({stats.Display.Candidates:N0} candidates, {stats.Display.FragmentsDropped:N0} dropped, longest list {stats.Display.MaxFragmentList})  "
+                    + $"tiles Σ {tileSum / options.RenderRepeat:F1} ms, max {maxTile:F2} ms (Σ opaque {stats.Display.OpaqueMilliseconds:F1} / translucent {stats.Display.TranslucentMilliseconds:F1} / resolve {stats.Display.ResolveMilliseconds:F1} ms this frame)  {stats.Display.BinEntries:N0} bin entries  "
+                    + $"{stats.Display.Translucent:N0} translucent / {stats.Display.Opaque:N0} opaque primitives  threads {render.Threads} tile {render.TileSize}  "
+                    + $"hash {hash} det {(deterministic ? "yes" : "NO")}  {gcs}"));
+            Console.WriteLine($"render-frames (ms/Σtile ms, after {warmFrames} warm-up frames): {frames}");
+        }
         DisplayFrameStats display = stats.Display;
         Console.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
@@ -330,7 +460,7 @@ public static class Program
         // `--custom` is a DIRECT-MODE start like `--mission`: it names the sortie outright, so the
         // menu is not opened.
         return options.Mission is null && options.TestFlight is null && options.SeedTrace is null
-            && options.Custom is null;
+            && options.Custom is null && options.LeashRecordingPath is null;
     }
 
     private static int RunWindow(
@@ -345,7 +475,7 @@ public static class Program
             return 1;
         }
 
-        RunGameWindow(options, game);
+        RunGameWindow(options, game, settings);
         return 0;
     }
 
@@ -355,14 +485,16 @@ public static class Program
     /// </summary>
     /// <param name="options">The command line.</param>
     /// <param name="game">The game the window draws.</param>
+    /// <param name="settings">The settings store, whose file <c>controls.json</c> sits beside.</param>
     /// <remarks>
-    /// M1 fix — the menu's Exit runs on mode-13hx's RENDER thread
+    /// The menu's Exit runs on mode-13hx's RENDER thread
     /// (<c>EngineWindow.RenderThreadMain</c> → <c>rasterizer.Render</c>), and Silk.NET's window may
-    /// only be closed from its own thread: closing it from the rasterizer threw a
+    /// only be closed from its own thread: closing it from the rasterizer throws a
     /// <c>NullReferenceException</c> inside <c>ViewImplementationBase.DoRender</c>.  The action
     /// therefore only RAISES a flag, and the window closes itself on its next Update tick.
     /// </remarks>
-    private static void RunGameWindow(FlyOptions options, Startup.GameSession game)
+    private static void RunGameWindow(
+        FlyOptions options, Startup.GameSession game, PortSettingsStore settings)
     {
         IWindow window = Window.Create(WindowOptionsFor(options));
         bool exitRequested = false;
@@ -378,12 +510,40 @@ public static class Program
         // ESC is the original's menu key (image@0x00E95), so the vendored window must not close on it
         // (mode-13hx local change `CommonOptions.CloseOnEscape`, external/mode-13hx/VENDOR.md).
         options.CloseOnEscape = false;
+        InstallControls(options, settings);
         using (EngineWindow engine = new EngineWindow(window, options, game.Rasterizer))
         {
             engine.Run();
         }
 
+        options.Controls?.SaveIfChanged();
+
         game.Finish();
+    }
+
+    /// <summary>
+    /// The WINDOW's input map: <c>controls.json</c> (beside <c>settings.json</c>, or
+    /// <c>--controls</c>) over the code defaults, handed to mode-13hx as <c>CommonOptions.InputMap</c>
+    /// so its window runs the <c>InputPoller</c> (keyboard, mouse and SDL gamepads) instead of the
+    /// legacy key loops.
+    /// </summary>
+    /// <param name="options">The command line; gains <c>Controls</c> and <c>InputMap</c>.</param>
+    /// <param name="settings">The settings store, whose directory the file shares.</param>
+    /// <remarks>
+    /// Called on the two WINDOWED paths only, just before the engine window is built.  Headless runs,
+    /// replays and <c>--render-scene</c> never reach it, so they need neither the file nor
+    /// SDL and every <c>Control.Value</c> stays 0 for them.
+    /// </remarks>
+    private static void InstallControls(FlyOptions options, PortSettingsStore settings)
+    {
+        ControlsStore controls = ControlsStore.Open(
+            ControlsStore.Resolve(settings.Path, options.ControlsPath), options);
+        options.Controls = controls;
+        options.InputMap = controls.Map;
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"controls: {controls.Path}{(File.Exists(controls.Path) ? string.Empty : " (not yet written - defaults)")}; "
+                + $"{controls.Map.Actions.Count} actions; ESC menu > Controls... / Input Devices... to edit"));
     }
 
     /// <summary>
@@ -478,10 +638,13 @@ public static class Program
             }
         };
         options.CloseOnEscape = false;
+        InstallControls(options, settings);
         using (EngineWindow engine = new EngineWindow(window, options, boot))
         {
             engine.Run();
         }
+
+        options.Controls?.SaveIfChanged();
 
         game?.Finish();
         game?.Dispose();
@@ -592,11 +755,9 @@ public static class Program
 
         if (options.Frames > 0)
         {
-            // The SHELL's headless proof route.  `--headless` never opens the shell by itself
-            // (protocol §5: the batteries, the replays and every --frame-count run in the project
-            // are flights and must stay what they were); `--frontend` asks for it explicitly, and
-            // it is how every visual claim about the front end is made without a window (protocol
-            // §6).
+            // The SHELL's headless route.  `--headless` never opens the shell by itself (headless
+            // runs and replays are flights and must stay what they were); `--frontend` asks for it
+            // explicitly, and renders the front end without a window.
             if (options.FrontEnd)
             {
                 RenderShellFrames(options, tree, readout, settings, stats);
@@ -615,6 +776,384 @@ public static class Program
         return exit;
     }
 
+    /// <summary>
+    /// <c>--movie</c> and the audio-only replay pass: builds the <see cref="Movie.MovieRequest"/> from the command
+    /// line and runs <see cref="Movie.MovieRenderer"/>.
+    /// </summary>
+    /// <param name="options">The parsed options.</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="args">The process arguments (which settings rows the command line pins).</param>
+    /// <param name="logPath">The recorded sortie.</param>
+    /// <param name="audioOnly">Render the audio only.</param>
+    /// <returns>The exit code.</returns>
+    private static int RunMovie(FlyOptions options, DataTree tree, IReadOnlyList<string> args, string logPath, bool audioOnly)
+    {
+        if (audioOnly && options.Wav is null)
+        {
+            Console.Error.WriteLine("movie: --audio-only needs --wav <file>.");
+            return 1;
+        }
+
+        Movie.MuxRetime retime;
+        try
+        {
+            retime = Movie.MuxRetimes.Parse(options.MuxRetime);
+        }
+        catch (InvalidDataException error)
+        {
+            Console.Error.WriteLine("movie: " + error.Message);
+            return 1;
+        }
+
+        string output = options.OutputDirectory
+            ?? (audioOnly && options.Wav is not null
+                ? Path.GetDirectoryName(Path.GetFullPath(options.Wav))!
+                : Path.Combine(LaunchDirectory ?? Directory.GetCurrentDirectory(), "movie_" + Path.GetFileNameWithoutExtension(logPath)));
+        Movie.MovieRequest request = new Movie.MovieRequest
+        {
+            LogPath = Absolute(logPath)!,
+            OutputDirectory = output,
+            ProfilePath = Absolute(options.Profile),
+            LiveSettingsPath = PortSettingsStore.Resolve(tree.Root, options.SettingsPath),
+            CommandLineNames = PortSettingsStore.NamesOnCommandLine(args),
+            Fps = options.MovieFps,
+            Speed = options.MovieSpeed,
+            FromSeconds = options.MovieFrom,
+            ToSeconds = options.MovieTo >= 0 ? options.MovieTo : null,
+            CameraTrackPath = Absolute(options.CameraTrack),
+            CameraPreset = options.CameraPreset,
+            HoldView = LongOptionsOn(args).Contains("view"),
+            PipeArguments = options.Pipe,
+            WavPath = Absolute(options.Wav),
+            MuxPath = Absolute(options.Mux),
+            MuxRetime = retime,
+            AudioOnly = audioOnly,
+            PresentPlayerRaw = string.Equals(options.PresentPlayer?.Trim(), "raw", StringComparison.OrdinalIgnoreCase),
+            EncoderThreads = options.MovieThreads,
+            SceneDumpFrames = ParseFrameList(options.MovieScene),
+            WorkingDirectory = LaunchDirectory,
+            SidecarPath = audioOnly && options.Wav is not null ? Path.ChangeExtension(Absolute(options.Wav)!, ".audio.json") : null,
+        };
+        Movie.MovieResult result = Movie.MovieRenderer.Run(request, options, tree, Console.Out);
+        return result.ExitCode;
+    }
+
+    /// <summary><c>--movie-scene 0,59,120</c>: the output frame indices to dump; blanks and junk are
+    /// skipped.</summary>
+    /// <param name="list">The option's value, or null.</param>
+    internal static HashSet<long> ParseFrameList(string? list)
+    {
+        HashSet<long> frames = [];
+        foreach (string part in (list ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long frame) && frame >= 0)
+            {
+                frames.Add(frame);
+            }
+        }
+
+        return frames;
+    }
+
+    /// <summary>
+    /// <c>--dump-track &lt;log&gt; &lt;out.json&gt;</c>: writes the views the pilot recorded as an editable
+    /// <c>cyac-camera-track/1</c> (<see cref="Movie.CameraTrack.FromRecordedViews"/>), limited to
+    /// <c>--from..--to</c> when given.
+    /// </summary>
+    /// <param name="options">The parsed options (<c>--from</c>/<c>--to</c>).</param>
+    /// <param name="paths">The log and the output file.</param>
+    /// <param name="console">Where to print.</param>
+    /// <returns>0, or 1 when the log cannot be read or the file written.</returns>
+    internal static int RunDumpTrack(FlyOptions options, IReadOnlyList<string> paths, TextWriter console)
+    {
+        if (paths.Count != 2)
+        {
+            console.WriteLine("dump-track: give the log and the output file: --dump-track <log> <out.json>.");
+            return 1;
+        }
+
+        try
+        {
+            Core.Sim.InputLog log = Core.Sim.InputLogCodec.FromFileBytes(File.ReadAllBytes(paths[0]));
+            IReadOnlyList<Core.Sim.ViewInputEvent> views = log.Views();
+            double? to = options.MovieTo >= 0 ? options.MovieTo : null;
+            Movie.CameraTrack track = Movie.CameraTrack.FromRecordedViews(views, options.MovieFrom, to);
+            string comment = views.Count == 0
+                ? $"{Path.GetFileName(paths[0])} records no views (it predates view recording): the cockpit"
+                : string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"the views recorded in {Path.GetFileName(paths[0])} ({views.Count} view event(s)); t = simulated seconds = step x {Movie.MovieClock.StepSeconds:R}");
+            File.WriteAllText(paths[1], track.ToJson(comment));
+            console.WriteLine(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"dump-track: {track.Keys.Count} key(s) from {views.Count} recorded view event(s) → {paths[1]}"));
+            return 0;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            console.WriteLine($"dump-track: {error.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Replays a recorded sortie (<c>--replay-log</c>): headless, verifying every checkpoint and the final state
+    /// (exit 0, or 1 with the first divergent step), or with <c>--watch</c> in the normal window.
+    /// </summary>
+    /// <param name="options">The options; rebuilt from the log's header (<see cref="SessionLogs.ApplyReplay"/>).</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="args">The raw command line (to list the ignored simulation options).</param>
+    /// <param name="readout">Whether the window's readout is drawn.</param>
+    /// <param name="settings">The settings store.</param>
+    /// <returns>The exit code.</returns>
+    /// <remarks>
+    /// The session is reopened by <see cref="OpenSession"/> — the same factory a live sortie uses — and the
+    /// replayer rides on <see cref="FlightSession.Step"/>: nothing here steps the simulation differently.
+    /// </remarks>
+    private static int RunLogReplay(
+        FlyOptions options, DataTree tree, IReadOnlyList<string> args, bool readout, PortSettingsStore settings)
+    {
+        string path = options.ReplayLog!;
+        if (EmulatorRecording.IsEmulatorRecording(path))
+        {
+            return RunLeashReplay(options, tree, args, readout, settings);
+        }
+
+        Core.Sim.InputLog log;
+        try
+        {
+            log = Core.Sim.InputLogCodec.FromFileBytes(File.ReadAllBytes(path));
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"replay-log: cannot replay {path}: {error.Message}");
+            return 1;
+        }
+
+        IReadOnlyList<string> ignored;
+        try
+        {
+            ignored = SessionLogs.ApplyReplay(options, log, LongOptionsOn(args));
+        }
+        catch (InvalidDataException error)
+        {
+            Console.Error.WriteLine($"replay-log: {path}: {error.Message}");
+            return 1;
+        }
+
+        Core.Sim.InputLogSession recorded = log.Header.Session!;
+        uint steps = log.Header.StepCount ?? 0;
+        string engines = string.Join(
+            " -> ",
+            log.KernelSegments().Select(k => FlightRasterizer.PhysicsWord(k.Kernel) + "@" + k.FromStep.ToString(CultureInfo.InvariantCulture)));
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"replay-log: {path} - {recorded.Kind} {recorded.MissionAsset ?? recorded.Aircraft}, {steps:N0} steps ({steps * FlightSession.StepSeconds:F0} s), {log.Events.Count:N0} events, {log.Checkpoints.Count} checkpoints, engines {engines}, recorded {recorded.RecordedUtc} on {recorded.HostPlatform} ({recorded.EndReason})"));
+        if (ignored.Count > 0)
+        {
+            Console.WriteLine(
+                "replay-log: the log decides the sortie and every simulation option; ignored: "
+                    + string.Join(", ", ignored.Select(n => "--" + n)));
+        }
+
+        bool mismatch = false;
+        string here = SessionLogs.DataIdentity(tree);
+        if (recorded.DataIdentity is { } identity && !string.Equals(identity, here, StringComparison.Ordinal))
+        {
+            mismatch = true;
+            Console.Error.WriteLine(
+                $"replay-log: WARNING - the log was recorded on data tree {identity} ({recorded.DataDistribution}), "
+                    + $"this tree is {here} ({tree.Info.DistributionId}); the replay may diverge"
+                    + (options.Strict ? " (--strict: refusing)" : string.Empty));
+        }
+
+        if ((log.Header.FlightKernel is { } flight && flight != Core.Sim.Flight.FlightKernelEra.Current)
+            || (log.Header.CombatKernel is { } combat && !CombatKernelEra.CanRun(combat)))
+        {
+            mismatch = true;
+            Console.Error.WriteLine(
+                "replay-log: WARNING - the log names a kernel era this build does not run; "
+                    + "the replay may diverge" + (options.Strict ? " (--strict: refusing)" : string.Empty));
+        }
+
+        if (mismatch && options.Strict)
+        {
+            return 1;
+        }
+
+        if (recorded.PortVersion is { } version
+            && !string.Equals(version, SessionLogs.PortVersion(), StringComparison.Ordinal))
+        {
+            Console.WriteLine($"replay-log: recorded by port {version}, replaying on {SessionLogs.PortVersion()}");
+        }
+
+        if (options.Watch)
+        {
+            // A watched replay is not a sortie: it never counts in the statistics.
+            options.Headless = false;
+            PortStatsStore quiet = PortStatsStore.Disabled(
+                PortStatsStore.Resolve(tree.Root, options.StatsPath), "a replay is not a sortie");
+            return RunWindow(options, tree, readout, settings, quiet);
+        }
+
+        // The events timeline: `--events` prints every event, `--events <file>` also writes it; without it the kills
+        // alone are printed.
+        bool allEvents = LongOptionsOn(args).Contains("events");
+        string? eventsFile = allEvents && options.Events is { } named && named != FlyOptions.EventsPrintOnly
+            ? Absolute(named)
+            : null;
+        int exit = ReplayHeadless(options, tree, out SessionReplayer replayed, out SortieEvents events);
+        IReadOnlyList<SortieEvent> shown = allEvents ? events.Events : [.. events.Kills];
+        string killCount = allEvents ? string.Create(CultureInfo.InvariantCulture, $" ({events.Kills.Count()} kill(s))") : string.Empty;
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"replay-log: {(allEvents ? "events" : "kills")}: {shown.Count}{killCount}{(shown.Count > 0 ? string.Empty : " - none")}"));
+        foreach (SortieEvent e in shown)
+        {
+            Console.WriteLine("  " + e.Line);
+        }
+
+        if (eventsFile is not null)
+        {
+            try
+            {
+                events.Write(eventsFile, path, replayed.StepCount);
+                Console.WriteLine($"replay-log: events → {eventsFile}");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"replay-log: cannot write {eventsFile}: {error.Message}");
+                return exit == 0 ? 1 : exit;
+            }
+        }
+
+        return exit;
+    }
+
+    /// <summary>
+    /// <c>--replay-log &lt;emulator recording&gt;</c>: the LEASHED replay, headless (every step pinned and checked;
+    /// exit 0, or 1 on a pinning failure; the flight half's own first divergence against <c>S7</c> is reported) or,
+    /// with <c>--watch</c>, in the normal window.
+    /// </summary>
+    /// <param name="options">The parsed options.</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="args">The raw command line.</param>
+    /// <param name="readout">Whether the window's readout is drawn.</param>
+    /// <param name="settings">The settings store.</param>
+    /// <returns>The exit code.</returns>
+    private static int RunLeashReplay(
+        FlyOptions options, DataTree tree, IReadOnlyList<string> args, bool readout, PortSettingsStore settings)
+    {
+        string path = options.ReplayLog!;
+        if (options.Watch)
+        {
+            options.Headless = false;
+            options.LeashRecordingPath = path;
+            options.ReplayLog = null;
+            PortStatsStore quiet = PortStatsStore.Disabled(
+                PortStatsStore.Resolve(tree.Root, options.StatsPath), "a replay is not a sortie");
+            return RunWindow(options, tree, readout, settings, quiet);
+        }
+
+        FlightSession session;
+        try
+        {
+            session = OpenLeashedSession(options, tree, path, Console.Out);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or Core.Sim.Recording.LeashPinningException)
+        {
+            Console.Error.WriteLine($"replay-log: cannot leash {path}: {error.Message}");
+            return 1;
+        }
+
+        using LeashedReplay leash = session.Leash!;
+        bool allEvents = LongOptionsOn(args).Contains("events");
+        string? eventsFile = allEvents && options.Events is { } named && named != FlyOptions.EventsPrintOnly
+            ? Absolute(named)
+            : null;
+        SortieEvents events = new SortieEvents();
+        Stopwatch clock = Stopwatch.StartNew();
+        try
+        {
+            while (session.StepsRun < leash.StepCount)
+            {
+                session.Step();
+                events.Observe(session);
+            }
+        }
+        catch (Core.Sim.Recording.LeashPinningException)
+        {
+            // recorded on the leash; the verdict below says where
+        }
+
+        clock.Stop();
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"replay-log: {leash.Verdict()} [{clock.Elapsed.TotalSeconds:F1} s wall]"));
+        IReadOnlyList<SortieEvent> shown = allEvents ? events.Events : [.. events.Kills];
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"replay-log: {(allEvents ? "events" : "kills")}: {shown.Count}{(shown.Count > 0 ? string.Empty : " - none")} (t = port seconds; emulator step = {leash.Engine.FirstStep:N0} + t x {Core.Sim.TickClock.TicksPerSecond / Core.Sim.TickClock.StepTicks:F4})"));
+        foreach (SortieEvent e in shown)
+        {
+            Console.WriteLine("  " + e.Line);
+        }
+
+        if (eventsFile is not null)
+        {
+            try
+            {
+                events.Write(eventsFile, path, leash.StepCount);
+                Console.WriteLine($"replay-log: events → {eventsFile}");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"replay-log: cannot write {eventsFile}: {error.Message}");
+                return 1;
+            }
+        }
+
+        return leash.Failed ? 1 : 0;
+    }
+
+    /// <summary>
+    /// The headless replay loop: reopen the sortie through <see cref="OpenSession"/> and run
+    /// <see cref="FlightSession.Step"/> to the log's last step.
+    /// </summary>
+    /// <param name="options">Options already rebuilt by <see cref="SessionLogs.ApplyReplay"/>.</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="replay">The replayer, for its counts.</param>
+    /// <returns>0 when the replay is exact (or only warned), 1 when it diverged.</returns>
+    internal static int ReplayHeadless(FlyOptions options, DataTree tree, out SessionReplayer replay) =>
+        ReplayHeadless(options, tree, out replay, out _);
+
+    /// <summary><see cref="ReplayHeadless(FlyOptions, DataTree, out SessionReplayer)"/> with the sortie's
+    /// <see cref="SortieEvents"/> timeline observed after every step (read-only).</summary>
+    /// <param name="options">Options already rebuilt by <see cref="SessionLogs.ApplyReplay"/>.</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="replay">The replayer, for its counts.</param>
+    /// <param name="events">The events timeline.</param>
+    /// <returns>0 when the replay is exact (or only warned), 1 when it diverged.</returns>
+    internal static int ReplayHeadless(FlyOptions options, DataTree tree, out SessionReplayer replay, out SortieEvents events)
+    {
+        FlightSession session = OpenSession(options, tree);
+        session.CheatEnemyHitPoints = Math.Clamp(options.FoeHitPoints, 0, 255);   // as the rasterizer sets it
+        replay = session.Replay!;
+        events = new SortieEvents();
+        Stopwatch clock = Stopwatch.StartNew();
+        while (session.StepsRun < replay.StepCount)
+        {
+            session.Step();
+            events.Observe(session);
+        }
+
+        clock.Stop();
+        Console.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"replay-log: {replay.Verdict()} [{clock.Elapsed.TotalSeconds:F1} s wall]"));
+        return replay.Failed ? 1 : 0;
+    }
+
     private static int RunReplay(FlyOptions options, DataTree tree)
     {
         string? logPath = options.OutputDirectory is null
@@ -629,13 +1168,11 @@ public static class Program
         log?.WriteLine("step,exact");
 
         // With --cold-start the FIRST segment is the port's own state, so the replay proves the
-        // cold start as well as the loop. H5a addendum: it must be the SAME cold start the host
-        // would FLY.  This built a Test-Flight (FREE.S, PARKED) cold start unconditionally, so
-        // replaying a HISTORIC mission's recording seeded frame 1 with a stationary aeroplane —
-        // one divergent byte at `master[+0x000]` (vel_forward's low byte), after which the trace's
-        // own record gap re-seeded the loop and hid it.  With --mission the seed now comes from
-        // MissionColdStart, i.e. from the same FlightColdStart.Create call the mission session
-        // uses (MissionSession.FlightSeed).
+        // cold start as well as the loop.  It must be the SAME cold start the host would FLY: a
+        // Test-Flight (FREE.S, PARKED) cold start would seed a HISTORIC mission's recording with a
+        // stationary aeroplane at frame 1.  With --mission the seed comes from MissionColdStart,
+        // i.e. from the same FlightColdStart.Create call the mission session uses
+        // (MissionSession.FlightSeed).
         FlightSeedResult? cold = null;
         string coldDescription = string.Empty;
         if (options.ColdStartReplay)
@@ -740,7 +1277,7 @@ public static class Program
             session, script, options, tree, readout, settings, stats, recorder);
 
         // Headless sound: --wav renders the sortie's audio frame by frame into a file, which is how
-        // a builder listens to a run that never opens a window.
+        // a run that never opens a window can be listened to.
         using HostAudio? audio = CreateAudio(options, tree, options.Wav, headless: true);
         if (audio is not null)
         {
@@ -983,7 +1520,7 @@ public static class Program
             }
         }
 
-        // The wording says what the numbers ARE.  Since R3b the background is the resolve's terminal
+        // The wording says what the numbers ARE.  The background is the resolve's terminal
         // function and nothing paints it, so these are not painted-pixel counts: they are the
         // frame's horizon GEOMETRY, expressed as the split the background WOULD paint over the whole
         // target (SceneFrameStats.BackgroundIfPainted).
@@ -1062,14 +1599,14 @@ public static class Program
             Console.WriteLine(
                 $"   MESH VERTICES: {rasterizer.MeshVertexDisagreements.Count} LOD(s) whose exe INLINE "
                     + $"block disagrees with the .PNT block the port uses — {classes} "
-                    + "(§11 — a transform ask)");
+                    + "(a transform ask)");
         }
 
         foreach ((string klass, int lod, int components) in rasterizer.MeshClampCensus)
         {
             Console.WriteLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"   mesh {klass} LOD{lod}: {components} inline vertex component(s) clamped into the class record's own AABB (§11 — a transform defect)"));
+                $"   mesh {klass} LOD{lod}: {components} inline vertex component(s) clamped into the class record's own AABB (a transform defect)"));
         }
 
         if (rasterizer.ProjectionCensus is { } projection)
@@ -1171,7 +1708,7 @@ public static class Program
         // The run is over: a sortie still in the air is ABANDONED, and the statistics log says
         // what every sortie of this run came to.  Done here, after the readout, so the summary
         // reads in the order the events happened.
-        recorder.Abandon(rasterizer.Session, "the run ended");
+        recorder.Abandon(rasterizer.LiveSession, "the run ended");   // The player's sortie, not a watched replay on screen
         foreach (string line in recorder.Log)
         {
             Console.WriteLine($"   {line}");
@@ -1325,7 +1862,7 @@ public static class Program
         {
             Console.WriteLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"   F1 last outcome: {outcome.Choice.Describe} — "
+                $"   F1 last outcome: {outcome.Choice.Describe()} — "
                     + $"{(outcome.Ended ? outcome.Accomplished ? "ACCOMPLISHED" : "not accomplished" : "no outcome")}"
                     + $", {outcome.Seconds:F0} s, {outcome.Kills} kill(s), "
                     + $"{outcome.RoundsFired:N0} round(s) [{outcome.MissionKey}]"));
@@ -1376,7 +1913,7 @@ public static class Program
     /// time for no one.
     /// </param>
     internal static HostAudio? CreateAudio(
-        FlyOptions options, DataTree tree, string? wav, bool headless)
+        FlyOptions options, DataTree tree, string? wav, bool headless, bool streamWav = false)
     {
         bool on = !string.Equals(options.Sound?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
         if (!on)
@@ -1410,8 +1947,8 @@ public static class Program
             options.AudioReset?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
 
         // Which live device to open.  The value is read here and the ORDER lives in
-        // AudioOutputSelector, so the policy is a pure function the tests can state for
-        // Windows and Linux from this machine.
+        // AudioOutputSelector, so the policy is a pure function of the request and the
+        // operating system.
         AudioOutputKind outputKind = AudioOutputKinds.Parse(options.AudioOutput, out string? warning);
         if (warning is not null)
         {
@@ -1433,7 +1970,8 @@ public static class Program
             audibleRadiusFeet: options.SoundRadius,
             outsideLowPassHz: options.EngineLowPass,
             resetOnReopen: resetOnReopen,
-            outputKind: outputKind);
+            outputKind: outputKind,
+            streamWav: streamWav);
     }
 
     internal static FlightRasterizer CreateRasterizer(
@@ -1522,7 +2060,7 @@ public static class Program
                 : meshes.TryGet(GroundGrid.MeshBasename);
         bool ballsFixed = !string.Equals(groundBalls, "classic", StringComparison.OrdinalIgnoreCase);
 
-        // The `sun` object — H3c §0.5 decoded it and left it undrawn; H5b's item 4 asks for it.
+        // The `sun` object: the original decodes it and leaves it undrawn; the port draws it.
         MeshModel? sunMesh = options.NoSun ? null : meshes.TryGet(SunDisc.MeshBasename);
         MeshModel? probeMesh = string.IsNullOrWhiteSpace(options.EffectProbe)
             ? null
@@ -1582,17 +2120,37 @@ public static class Program
 
         // The COCKPIT: the panel picture, the compositor pack's alpha channel, the region overlay
         // masks and the dial slots, all out of documents.  A null pair simply flies without a
-        // cockpit, which is what --cockpit off asks for anyway.
-        CockpitArt? cockpitArt = CockpitAssets.Load(tree, session.AircraftBasename, palette);
+        // cockpit, which is what --cockpit off asks for anyway.  The art comes through the edition
+        // factory the Port Settings "Cockpit art" row also swaps through, one composed art per
+        // edition (the aircraft is this sortie's).
+        string cockpitAircraft = session.AircraftBasename;
+        Dictionary<string, CockpitArt?> cockpitEditions = new Dictionary<string, CockpitArt?>(StringComparer.Ordinal);
+        CockpitArt? LoadCockpitEdition(string edition)
+        {
+            if (!cockpitEditions.TryGetValue(edition, out CockpitArt? art))
+            {
+                art = CockpitAssets.LoadEdition(tree, cockpitAircraft, palette, edition);
+                cockpitEditions[edition] = art;
+            }
+
+            return art;
+        }
+
+        CockpitArt? cockpitArt = LoadCockpitEdition(options.CockpitArt?.Trim() ?? CockpitArt.DosEdition);
         CockpitFont? cockpitFont = cockpitArt is null ? null : CockpitAssets.LoadFont(tree);
 
         // The canopy hit decal the HUD's damage pass stamps on the glass.
         HudDecal? hitDecal = cockpitArt is null ? null : CockpitAssets.LoadHitDecal(tree);
         if (cockpitArt is not null)
         {
+            string fineArt = cockpitArt.HasFineArt
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"; art {cockpitArt.Edition} {cockpitArt.FineWidth}x{cockpitArt.FineHeight}")
+                : string.Empty;
             Console.WriteLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"cockpit: {cockpitArt.Basename} ({cockpitArt.AssetSuffix}v.pic), viewport "
+                $"cockpit: {cockpitArt.Basename} ({cockpitArt.AssetSuffix}v.pic{fineArt}), viewport "
                     + $"{cockpitArt.Viewport.Width}x{cockpitArt.Viewport.Height}, "
                     + $"{cockpitArt.SpanPixels:N0} compositor + {cockpitArt.InBandArtPixels:N0} "
                     + $"in-band art pixel(s) over it, "
@@ -1685,8 +2243,15 @@ public static class Program
         rasterizer.MeshFactory = BuildMeshes;
         rasterizer.ApplyMarkingsInitial(markingsMode);
 
-        // The in-flight ESC menu bar.  It is drawn in propbold, the font whose metrics the six
-        // screenshots' title boxes and popup widths are measured against — NOT the cockpit's 4x6.
+        // The "Cockpit art" row swaps the panel's art live through the same cache.
+        rasterizer.CockpitArtFactory = LoadCockpitEdition;
+        if (options.CockpitArt?.Trim() is { Length: > 0 } requestedEdition)
+        {
+            rasterizer.ApplyCockpitEdition(requestedEdition);
+        }
+
+        // The in-flight ESC menu bar.  It is drawn in propbold, the font whose metrics the original's
+        // title boxes and popup widths follow — NOT the cockpit's 4x6.
         // A tree without it flies without a menu, and says so once rather than throwing.
         CockpitFont? menuFont = CockpitAssets.LoadFont(tree, CockpitAssets.MenuFontName);
         if (menuFont is not null)
@@ -1695,7 +2260,7 @@ public static class Program
             {
                 FlightMenuController menu = new FlightMenuController(
                     rasterizer, tree, menuFont, options.MenuOpacity, options.ResolveMenuScale(),
-                    settings, stats);
+                    settings, stats, new InputDialogHost(options));
                 rasterizer.AttachMenu(menu);
                 Console.WriteLine(string.Create(
                     CultureInfo.InvariantCulture,
@@ -1713,6 +2278,10 @@ public static class Program
                 Console.Error.WriteLine($"the ESC menu is not available ({error.Message}).");
             }
         }
+
+        // The watch door: a replay of a recording, opened on a COPY of this run's options, so nothing
+        // the log writes reaches the run.
+        rasterizer.OpenReplay = path => OpenReplaySession(options, tree, path);
 
         // The settings store now has a rasterizer to push its live values into.  It is done AFTER
         // the menu is attached so the two menu rows (opacity and scale) reach the controller, and
@@ -1733,6 +2302,79 @@ public static class Program
         }
 
         return rasterizer;
+    }
+
+    /// <summary>
+    /// Opens a session RECORDING's replay the way <c>--replay-log X --watch</c> does
+    /// (<see cref="SessionLogs.ApplyReplay"/>, then <see cref="OpenSession"/>), on a COPY of
+    /// <paramref name="runOptions"/>.
+    /// </summary>
+    /// <param name="runOptions">The run's options (not changed).</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="path">The <c>.cyaclog</c>.</param>
+    /// <returns>The replay's session (its <see cref="FlightSession.Replay"/> drives every step).</returns>
+    /// <exception cref="InvalidDataException">The file is not a port sortie recording.</exception>
+    internal static FlightSession OpenReplaySession(FlyOptions runOptions, DataTree tree, string path)
+    {
+        ArgumentNullException.ThrowIfNull(runOptions);
+        Core.Sim.InputLog log = Core.Sim.InputLogCodec.FromFileBytes(File.ReadAllBytes(path));
+        FlyOptions copy = runOptions.CopyForReplay();
+        copy.LeashRecordingPath = null;
+        copy.ReplayLog = path;
+        SessionLogs.ApplyReplay(copy, log, []);
+        FlightSession session = OpenSession(copy, tree);
+        session.CheatEnemyHitPoints = Math.Clamp(copy.FoeHitPoints, 0, 255);   // as the rasterizer sets it
+        return session;
+    }
+
+    /// <summary>
+    /// The recordings browser's events scan (the main menu's Review Film → Events): the headless replay
+    /// (<see cref="ReplayHeadless(FlyOptions, DataTree, out SessionReplayer, out SortieEvents)"/>'s loop) with the
+    /// <see cref="SortieEvents"/> watcher, on a copy of the run's options; cancellable between steps.
+    /// </summary>
+    /// <param name="runOptions">The run's options (not changed).</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="path">The <c>.cyaclog</c>.</param>
+    /// <param name="cancel">Stops the scan between steps.</param>
+    /// <returns>The events and the replay's verdict.</returns>
+    internal static (IReadOnlyList<SortieEvent> Events, string Verdict) ScanReplayEvents(
+        FlyOptions runOptions, DataTree tree, string path, CancellationToken cancel)
+    {
+        FlightSession session = OpenReplaySession(runOptions, tree, path);
+        SessionReplayer replay = session.Replay!;
+        SortieEvents events = new SortieEvents();
+        while (session.StepsRun < replay.StepCount)
+        {
+            cancel.ThrowIfCancellationRequested();
+            session.Step();
+            events.Observe(session);
+        }
+
+        return (events.Events, replay.Verdict());
+    }
+
+    /// <summary>
+    /// The recordings browser's services for this run (the main menu's Review Film screen, built through
+    /// <c>FlightFactory.ReplayServices</c>): the recordings folder, the home folder, the live settings, the profiles
+    /// (the two profile folders under the home folder), whether ffmpeg is on the PATH, and the two workers (a
+    /// render, an events scan), each on a copy of <paramref name="options"/>.
+    /// </summary>
+    /// <param name="options">The run's options.</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="settings">The live settings store (its file is what a render reads with no profile).</param>
+    internal static Movie.ReplayServices ReplayServicesFor(FlyOptions options, DataTree tree, PortSettingsStore settings)
+    {
+        string home = SessionLogs.HomeDirectory(tree);
+        return new Movie.ReplayServices
+        {
+            RecordingsDirectory = SessionLogs.RecordingDirectory(options, tree),
+            HomeDirectory = home,
+            LiveSettingsPath = settings.Path,
+            Profiles = [.. Movie.ReplayServices.ProfilesIn(Path.Combine(home, "profiles")), .. Movie.ReplayServices.ProfilesIn(Path.Combine(home, "doc", "profiles"))],
+            FfmpegAvailable = Movie.FfmpegPipeSink.Locate(null) is not null,
+            StartRender = plan => Movie.ReplayRenderJob.Start(plan, options, tree, Console.Out),
+            ScanEvents = (path, cancel) => ScanReplayEvents(options, tree, path, cancel),
+        };
     }
 
     /// <summary>
@@ -1841,10 +2483,16 @@ public static class Program
     /// </summary>
     internal static FlightSession OpenSession(FlyOptions options, DataTree tree)
     {
+        // A watched EMULATOR recording: every door opens it leashed (LeashedReplay.Open reopens through here with the
+        // path cleared, so the sortie itself is built by the code below exactly as for any other run).
+        if (options.LeashRecordingPath is { } leashPath)
+        {
+            return OpenLeashedSession(options, tree, leashPath, Console.Out);
+        }
         FlightSession session = OpenSessionCore(options, tree);
 
-        // The PLAYER-FATE machine (an authorised deviation, human).  Built here so a --respawn
-        // also gets one; --fate off leaves the pre-H9 behaviour untouched.
+        // The PLAYER-FATE machine (a deliberate deviation from the original).  Built here so a --respawn
+        // also gets one; --fate off leaves the original's behaviour untouched.
         bool passive = string.Equals(
             options.Fate?.Trim() ?? "on", "off", StringComparison.OrdinalIgnoreCase);
         session.EnableFate(Math.Max(0.0, options.FateHold), passive);
@@ -1863,10 +2511,14 @@ public static class Program
         session.CheatMissionKills = Math.Max(0, options.MissionKills);
 
         // The per-round gunnery trail.  Built here so a --respawn gets one too; --rounds off leaves
-        // the H17 look (one tracer per burst). the hit volume is the VERIFIED KERNEL's own
-        // class-record box, read out of the mission's combat static surface, so nothing has to be
-        // attached from the rasterizer.
-        if (!string.Equals(options.Rounds?.Trim() ?? "on", "off", StringComparison.OrdinalIgnoreCase))
+        // one tracer per burst.  The hit volume is the kernel's own class-record box, read out of the
+        // mission's combat static surface, so nothing has to be attached from the rasterizer.  Under
+        // precise gunnery (the default) the precise module replaces the grey-round trail, so the trail
+        // is not constructed (a settings row may still create an idle one, for a live switch back to
+        // classic).
+        bool precise = options.PreciseGunneryResolved && session.Mission is not null;
+        if (!precise
+            && !string.Equals(options.Rounds?.Trim() ?? "on", "off", StringComparison.OrdinalIgnoreCase))
         {
             session.Gunnery = new GunneryRounds
             {
@@ -1879,7 +2531,7 @@ public static class Program
         }
 
         // The long-lived smoke layer, built here so a --respawn gets one too; --smoke-trail off
-        // leaves H23's look (the sim's own 15 puffs at the original's own durations).
+        // leaves the original's look (the sim's own 15 puffs at the original's own durations).
         if (!string.Equals(
                 options.SmokeTrail?.Trim() ?? "on", "off", StringComparison.OrdinalIgnoreCase))
         {
@@ -1900,6 +2552,11 @@ public static class Program
                     options.WreckSmokeColor, 0, SmokeTrail.WreckTrailMaxColor),
                 WreckSizeScale = Math.Max(0.0, options.WreckSmokeSize),
                 Fate = session.Fate,
+
+                // The chimney test scenario.
+                ChimneyCount = Math.Clamp(options.Chimneys, 0, 64),
+                ChimneyIntervalSeconds = Math.Max(0.01, options.ChimneyInterval),
+                ChimneyRadiusFeet = Math.Max(0.0, options.ChimneyRadius),
             };
         }
 
@@ -1932,9 +2589,179 @@ public static class Program
             // fly away and never come back.  Unset is ON, except under a --replay,
             // which verifies against the original's law (off) unless the option says otherwise.
             capped.Context.Lifecycle.AdmitterColdStart = options.AdmitterColdStartResolved;
+
+            // The AI's SUB-UNIT CARRY (quirk `ai-dt-carry`, Combat.Geometry.NodeDtCarry): with the sleep cap a node
+            // runs every step, and rate·dt>>8 at dt 5 drops every rate below 52 — a parked F-86 could
+            // hold a 44° climb to 95,539 ft.  Unset is ON, except under a --replay.
+            capped.Context.Node.Geometry.DtCarry.Enabled = options.DtCarryResolved;
+
+            // The cockpit RADIO: the wingmen's calls (kill / hit / sighting), the script's lines, the player's damage
+            // texts and the fire notices, in the original's single HUD slot.  Presentation only: its dice are the
+            // Fx.Indicators stream and its cooldown stamp lives in the radio, so the simulation and every
+            // replay are untouched (CockpitRadio).
+            capped.Radio = CreateCockpitRadio(session, capped, tree);
+
+            // Precise gunnery: the knobs, then the module (built before the recorder attaches, so the header states
+            // the law the sortie opens in).  The world (gun table, prototype names, un-conditioned hit meshes) is
+            // built once per data tree.
+            capped.SetGunneryKnobs(Core.Sim.Gunnery.GunneryKnobs.From(
+                options.BulletRadius, options.BulletPower, options.ArmourKappa) with
+            {
+                // The AI difficulty tables (σ_AI, λ per level): the replayed log's, else the options'.
+                AiAimSigmaMilliMrad = options.AiAimSigmaResolved,
+                AiLeadFractionMilli = options.AiLeadFractionResolved,
+            });
+            capped.SetGunneryRegionKnobs(options.GunneryRegionKnobsLoaded
+                ?? Core.Sim.Gunnery.GunneryRegionKnobs.ParseOption(options.GunneryRegions));
+
+            // Propellers are not hit surfaces, and the AI carries --ai-ammo-factor × its real belts; a replay of an
+            // older log (no hitModel / aiAmmoFactorPermille in its header) flies the law it was recorded under.
+            capped.GunneryHitModel = options.HitModelResolved;
+            capped.SetAiAmmoFactor(options.AiAmmoFactorPermilleResolved);
+
+            // The prop-era toughness (--prop-toughness, default 0.5; a replay takes the header's, absent = 1000).
+            capped.SetPropToughness(options.PropToughnessPermilleResolved);
+
+            // The model scale (aircraft drawn and, in precise, hit at it), set before the recorder attaches so the
+            // header states the opening value; the classes are the engagement prototypes'.
+            capped.ModelScaleClasses = ModelScaleClassesFor(tree);
+            capped.SetModelScale(options.ModelScalePermilleResolved);
+
+            // The pivot law: ground-fade for a live sortie, the header's for a replay (absent = the body pivot).
+            capped.ModelScaleLaw = options.ModelScaleLawResolved;
+            session.GunneryWorld = GunneryWorldFor(tree);
+
+            // The collision law (--collision, default mesh; a replay takes the header's, absent = original), the
+            // scenery knob and the theater's solid scenery, all before the module is installed and the recorder
+            // attaches.
+            capped.CollisionLaw = options.CollisionLawResolved;
+
+            // The AI-aim law (--ai-aim, default lead; a replay takes the header's, absent = unscaled) and k.
+            capped.AiAimLaw = options.AiAimLawResolved;
+            capped.AiAimScaleExponentPermille = options.AiAimScaleExponentPermilleResolved;
+            capped.SetSceneryCollisions(options.CollisionSceneryResolved);
+            capped.SetAiAiCollisions(options.CollisionAiAiResolved);   // Before the recorder attaches
+            capped.CollisionScenery = tree.Theaters.TryGetValue(session.TheaterAssetName, out Core.Model.Mission.MissionDefinition? theaterCatalog)
+                ? session.GunneryWorld.SceneryFor(theaterCatalog)
+                : null;
+            if (precise)
+            {
+                session.ApplyGunneryMode(Core.Sim.Gunnery.GunneryMode.Precise);
+            }
+
+            // A log recorded under combat era det_v1 replays under its own law: no fuel mirror
+            // (MissionSession.FuelMirror).
+            if (options.ReplayLogLoaded?.Header.CombatKernel is { } recordedEra
+                && recordedEra.Era == CombatKernelEra.CombatEraV1)
+            {
+                capped.FuelMirror = false;
+            }
+
+            // A log recorded before combat era det_v1.2 replays without the explosion deadline
+            // (MissionSession.ExplosionDeadline: schedule_weapon_timer @image@0x1003C and the sustain tick's
+            // destroyed-flag arm @image@0x1004A were counted only).
+            if (options.ReplayLogLoaded?.Header.CombatKernel is { } olderEra
+                && (olderEra.Era == CombatKernelEra.CombatEraV1 || olderEra.Era == CombatKernelEra.CombatEraV11))
+            {
+                capped.ExplosionDeadline = false;
+            }
+        }
+
+        // The SESSION FLIGHT RECORDER, or the replay.  Attached here, last, so every door that opens a
+        // sortie (window, menu, restart, headless) gets the same treatment, and the session is complete
+        // before the recorder reads anything off it.
+        if (options.ReplayLogLoaded is { } replayLog)
+        {
+            session.Replay = new SessionReplayer(replayLog, options.Strict);
+        }
+        else if (options.RecordsSessions && session.Mission is not null)
+        {
+            SessionRecording.Start(
+                session,
+                SessionLogs.Identity(session, options, tree),
+                SessionLogs.RecordingDirectory(options, tree),
+                DateTime.Now);
         }
 
         return session;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataTree, Core.Sim.Gunnery.GunneryWorld> GunneryWorlds = new();
+
+    /// <summary>The run's precise-gunnery world for a data tree, built once.</summary>
+    /// <param name="tree">The data tree.</param>
+    internal static Core.Sim.Gunnery.GunneryWorld GunneryWorldFor(DataTree tree) =>
+        GunneryWorlds.GetValue(tree, Core.Sim.Gunnery.GunneryWorld.FromTree);
+
+    /// <summary>The classes <c>model-scale</c> applies to, built once per data tree.</summary>
+    /// <param name="tree">The data tree.</param>
+    internal static Core.Model.World.ModelScaleClasses ModelScaleClassesFor(DataTree tree) =>
+        ModelScaleClassSets.GetValue(tree, Core.Model.World.ModelScaleClasses.FromTree);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataTree, Core.Model.World.ModelScaleClasses> ModelScaleClassSets = new();
+
+    /// <summary>Builds the mission's <see cref="CockpitRadio"/> from the tree's strings and the session's
+    /// presentation dice.</summary>
+    /// <param name="session">The session (its <c>Fx.Indicators</c> stream).</param>
+    /// <param name="mission">The mission session.</param>
+    /// <param name="tree">The data tree.</param>
+    internal static CockpitRadio CreateCockpitRadio(FlightSession session, MissionSession mission, DataTree tree)
+    {
+        Dictionary<int, string> literals = new Dictionary<int, string>();
+        foreach (ExeStringZoneDto zone in tree.Strings.Zones ?? [])
+        {
+            foreach (ExeStringDto literal in zone.Strings ?? [])
+            {
+                if (literal.Dgroup is { } address && literal.Text is { } text)
+                {
+                    literals[PortHex.Parse(address)] = text;
+                }
+            }
+        }
+
+        Dictionary<ushort, string> prototypeNames = new Dictionary<ushort, string>();
+        foreach (EngagementPrototypeDto prototype in tree.Engagement.Prototypes ?? [])
+        {
+            if (prototype.Name is { } name && prototype.Dgroup is { } dgroup)
+            {
+                prototypeNames[(ushort)PortHex.Parse(dgroup)] = name;
+            }
+        }
+
+        HudMessageTable hudMessages = HudMessageTable.From(tree.Strings);
+        Core.Sim.FxRandomStream dice = session.FxIndicators;
+        return new CockpitRadio(
+            mission.Combat.Registers,
+            mission.Combat.Arena,
+            mission.Context.StaticData,
+            prototypeNames,
+            literals,
+            hudMessages.Text,
+            () => (int)dice.NextBounded(256),
+            bound => (int)dice.NextBounded((ulong)Math.Max(1, bound)),
+            tree.InFlightStrings);
+    }
+
+    /// <summary>
+    /// Opens an EMULATOR recording LEASHED (<see cref="LeashedReplay.Open"/>): the recording's facts decide the
+    /// sortie, and every step is pinned to its recorded state.
+    /// </summary>
+    /// <param name="options">The run's options (mutated by the recording's facts).</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="path">The recording (<c>.ftr</c>, <c>.evq</c> or <c>.det.json</c>).</param>
+    /// <param name="console">Where the leash's notices go.</param>
+    internal static FlightSession OpenLeashedSession(FlyOptions options, DataTree tree, string path, TextWriter console)
+    {
+        string? saved = options.LeashRecordingPath;
+        options.LeashRecordingPath = null;
+        try
+        {
+            return LeashedReplay.Open(options, tree, path, console);
+        }
+        finally
+        {
+            options.LeashRecordingPath = saved;
+        }
     }
 
     /// <summary>The session the options ask for, before the fate machine is attached.</summary>
@@ -1949,9 +2776,8 @@ public static class Program
             return FlightSession.FromCustom(
                 tree,
                 picks,
-                // P1 (parent) — the statistics TITLE is the story without its closing quote glyph
-                // (the F8: "the composed sentence without the quote marks"; the opening one is
-                // drawn separately by the screen and never composed).
+                // The statistics TITLE is the story without its closing quote glyph (the opening
+                // one is drawn separately by the screen and never composed).
                 CreateMissionSentence.Compose(strings, CustomPairs(picks)).TrimEnd('"'),
                 CustomMissionSpec.SeedFor(picks),
                 options.StickLatch);
@@ -2052,6 +2878,10 @@ public static class Program
                 + $"alt {view.AltitudeFeet:N0} ft, {view.AirspeedFps} ft/s, "
                 + $"throttle {view.ThrottlePercent} %"));
     }
+
+    /// <summary>The working directory the process was started in (before it can move beside the
+    /// executable).</summary>
+    internal static string? LaunchDirectory { get; private set; }
 
     private static string? Absolute(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path);

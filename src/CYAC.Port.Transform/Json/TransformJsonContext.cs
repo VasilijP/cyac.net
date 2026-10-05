@@ -13,7 +13,7 @@ namespace CYAC.Port.Transform.Json;
 // doctrine as CYAC.Port.Core/Schema/SchemaJson.cs: no reflection-based serialisation anywhere, so
 // the tool stays trimming-friendly and every document's shape is visible in one place.
 //
-// WriteIndented: the data tree is meant to be read and hand-edited (transform-plan L5).
+// WriteIndented: the data tree is meant to be read and hand-edited.
 // WhenWritingNull: an absent optional field (a fidelity note, an unknown-byte tail) is omitted
 // rather than emitted as null, which keeps the common case clean; the readers all treat a missing
 // field as "none".
@@ -44,6 +44,12 @@ namespace CYAC.Port.Transform.Json;
 [JsonSerializable(typeof(MissionVocabularyDto))]
 [JsonSerializable(typeof(FlightMenusDto))]
 [JsonSerializable(typeof(PlanesAtlasDto))]
+[JsonSerializable(typeof(MacForkIndexDto))]
+[JsonSerializable(typeof(MacPictDto))]
+[JsonSerializable(typeof(MacCanopyDto))]
+[JsonSerializable(typeof(MacDialsDto))]
+[JsonSerializable(typeof(MacBoxesDto))]
+[JsonSerializable(typeof(MacColorTableDto))]
 internal sealed partial class TransformJsonContext : JsonSerializerContext
 {
     // The tree is read by people.  The default encoder escapes every non-ASCII character and both

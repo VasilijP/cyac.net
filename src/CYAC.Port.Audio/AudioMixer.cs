@@ -42,12 +42,12 @@ public interface IStereoAudioSource
 /// really owns: the master volume and the source slots.
 /// </para>
 /// <para>
-/// <b>The two unbuilt slots</b> are named because the architecture has to have a place for them (H11
-/// 1): <see cref="MusicVoice"/> for a <c>.SNG</c> stream re-rendered on an OPL2-class synth
+/// <b>The two unbuilt slots</b> are named because the architecture has to have a place for them:
+/// <see cref="MusicVoice"/> for a <c>.SNG</c> stream re-rendered on an OPL2-class synth
 /// (front-end only in effect — a loaded song FREEZES the SFX generators, see
 /// <see cref="AdlToneEngine"/>), and <see cref="PcmVoice"/> for the 50 raw 8-bit 7,168 Hz
-/// <c>.SND</c> speech clips (briefing / debrief tiers, never in flight).  Both are out of H11's
-/// build scope and both are simply <c>null</c>.
+/// <c>.SND</c> speech clips (briefing / debrief tiers, never in flight).  Neither is built;
+/// both are simply <c>null</c>.
 /// </para>
 /// </remarks>
 public sealed class AudioMixer

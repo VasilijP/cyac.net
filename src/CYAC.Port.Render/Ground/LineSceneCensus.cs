@@ -147,7 +147,7 @@ public sealed class LineSceneCensus
     /// <param name="lod">The LOD.</param>
     /// <remarks>
     /// The gear leaves are the paint-tree leaves that carry a 9-byte ARTICULATION BLOCK
-    /// (<see cref="GearArticulation"/>, H3b); a line record inside one is a leg that swings with
+    /// (<see cref="GearArticulation"/>); a line record inside one is a leg that swings with
     /// <c>g_gear_retract_angle_bam [0xEF96]</c>.
     /// </remarks>
     private static HashSet<int> GearRecordsOf(MeshModel mesh, MeshLod lod)

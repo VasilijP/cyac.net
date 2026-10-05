@@ -268,17 +268,37 @@ public sealed class SceneDumpDocument
     /// <param name="options">The render options.</param>
     /// <param name="stats">What the frame drew.</param>
     /// <param name="skipped">Receives the basenames of instances the library could not resolve (see <see cref="Snapshot"/>).</param>
+    /// <param name="reuse">A renderer to draw with, or null for a fresh one disposed after the frame.</param>
     /// <returns>Row-major, red-high pixels, <c>width × height</c>.</returns>
     public uint[] Render(
         MeshLibrary meshes, int width, int height, int worldRows, SceneRenderOptions options,
-        out SceneFrameStats stats, ICollection<string>? skipped = null)
+        out SceneFrameStats stats, ICollection<string>? skipped = null, SceneRenderer? reuse = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
-        worldRows = Math.Clamp(worldRows, 1, height);
         uint[] pixels = new uint[width * height];
+        using SceneRenderer? owned = reuse is null ? new SceneRenderer() : null;
+        RenderInto(meshes, pixels, width, height, worldRows, options, out stats, skipped, reuse ?? owned!);
+        return FrameImage.ToRows(pixels, width, height, height, blueHigh: false);
+    }
+
+    /// <summary>
+    /// Renders the dump into the caller's column-major buffer on the caller's renderer.
+    /// </summary>
+    /// <remarks>
+    /// Nothing is allocated per call beyond the scene snapshot, so a repeat loop (<c>--render-repeat</c>)
+    /// does not trigger large-object-heap collections, whose stop-the-world pauses would be counted on
+    /// every busy worker's tile stopwatch.
+    /// </remarks>
+    public void RenderInto(
+        MeshLibrary meshes, uint[] pixels, int width, int height, int worldRows, SceneRenderOptions options,
+        out SceneFrameStats stats, ICollection<string>? skipped, SceneRenderer renderer)
+    {
+        ArgumentNullException.ThrowIfNull(pixels);
+        ArgumentNullException.ThrowIfNull(renderer);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pixels.Length, width * height);
+        worldRows = Math.Clamp(worldRows, 1, height);
         PixelTarget target = new PixelTarget(pixels, width, worldRows, height, PixelChannelOrder.RedHigh);
-        using SceneRenderer renderer = new SceneRenderer();
         if (PaletteColors() is { } palette)
         {
             renderer.SetPalette(palette);
@@ -286,7 +306,6 @@ public sealed class SceneDumpDocument
 
         stats = renderer.Render(
             target, Snapshot(meshes, skipped), CameraPose(), new CameraLens(HorizontalFovDegrees), Colors(), options);
-        return FrameImage.ToRows(pixels, width, height, height, blueHigh: false);
     }
 
     private static Rgb24 Rgb(int[]? triple, Rgb24 fallback) =>
@@ -383,6 +402,9 @@ public sealed class SceneDumpOptions
     public double MaxDrawDistanceWorldUnits { get; set; }
     public bool ClassicCull { get; set; }
     public string Alpha { get; set; } = nameof(AlphaMode.Blend);
+    public string SmokeRender { get; set; } = nameof(CYAC.Port.Render.SmokeRender.Splat);
+    public int SmokeResolution { get; set; } = SceneRenderOptions.DefaultSmokeResolution;
+    public int SmokeProfile { get; set; } = SceneRenderOptions.DefaultSmokeProfileExponent;
     public string Edges { get; set; } = nameof(EdgeMode.Analytic);
     public bool Articulation { get; set; } = true;
     public string Horizon { get; set; } = nameof(HorizonStyle.Refined);
@@ -418,6 +440,9 @@ public sealed class SceneDumpOptions
         MaxDrawDistanceWorldUnits = o.MaxDrawDistanceWorldUnits,
         ClassicCull = o.ClassicCull,
         Alpha = o.Alpha.ToString(),
+        SmokeRender = o.SmokeRender.ToString(),
+        SmokeResolution = o.SmokeResolution,
+        SmokeProfile = o.SmokeProfileExponent,
         Edges = o.Edges.ToString(),
         Articulation = o.Articulation,
         Horizon = o.Horizon.ToString(),
@@ -453,6 +478,12 @@ public sealed class SceneDumpOptions
         MaxDrawDistanceWorldUnits = MaxDrawDistanceWorldUnits,
         ClassicCull = ClassicCull,
         Alpha = Enum.TryParse<AlphaMode>(Alpha, true, out AlphaMode alpha) ? alpha : AlphaMode.Blend,
+        // An Alpha of "Volumetric" (an older dump form) reads as the volumetric smoke look.
+        SmokeRender = string.Equals(Alpha, "Volumetric", StringComparison.OrdinalIgnoreCase)
+            ? CYAC.Port.Render.SmokeRender.Volumetric
+            : Enum.TryParse<SmokeRender>(SmokeRender, true, out SmokeRender smoke) ? smoke : CYAC.Port.Render.SmokeRender.Splat,
+        SmokeResolution = Math.Clamp(SmokeResolution, 1, 8),
+        SmokeProfileExponent = Math.Clamp(SmokeProfile, 1, 8),
         Edges = Enum.TryParse<EdgeMode>(Edges, true, out EdgeMode edges) ? edges : EdgeMode.Analytic,
         Articulation = Articulation,
         Horizon = Enum.TryParse<HorizonStyle>(Horizon, true, out HorizonStyle horizon) ? horizon : HorizonStyle.Refined,

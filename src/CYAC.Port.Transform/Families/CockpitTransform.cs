@@ -22,7 +22,7 @@ namespace CYAC.Port.Transform.Families;
 /// <b>What is proved and what is not.</b> For VGA (Mode-X) and MCGA the generator is solved
 /// constructively: parse → spans → regenerate reproduces all 12 packs byte-for-byte, so those documents
 /// are the pack.  The CGA and TANDY packs drive dormant modes and the EGA packs are a different program
-/// family carrying the unresolved <c>mov ds,[bp+6]</c> anomaly (needs a sub-mode-1 recording): for those
+/// family carrying the unresolved <c>mov ds,[bp+6]</c> anomaly: for those
 /// six-plus-twelve the document carries the region census that does hold — header entry points,
 /// pixel-data extent, element list — and the regions it cannot explain travel verbatim in sibling files,
 /// counted.
@@ -246,7 +246,7 @@ public sealed class CockpitTransform : IFamilyTransform
                 (mode == CockpitPackMode.Ega
                     ? "the EGA packs are a second program family whose `mov ds,[bp+6]` prologue is " +
                       "unresolved; settling it needs a sub-mode-1 recording"
-                    : "this is a dormant mode (a reviewed decision), so no generator was written"),
+                    : "this is a dormant mode, so no generator was written"),
         };
 
         return

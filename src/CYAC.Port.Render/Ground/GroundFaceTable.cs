@@ -20,8 +20,8 @@ namespace CYAC.Port.Render.Ground;
 /// 1991 renderer painted every pixel whose centre it touched at full colour and the road stayed a crisp line
 /// to the horizon.  The port's rule settles it: <i>drawn width = max(physical width, on-screen
 /// floor)</i>.  Applying that to a ribbon means WIDENING the quad in the ground plane until it meets the
-/// floor, rather than dimming it — which is what <see cref="GroundBand"/> does (whose construction it
-/// inherited when the layer folded into the pipeline), and only when the floor actually binds; at every closer
+/// floor, rather than dimming it — which is what <see cref="GroundBand"/> does, and only when the floor
+/// actually binds; at every closer
 /// range the quad is drawn exactly as authored.
 /// </para>
 /// <para>
@@ -76,7 +76,7 @@ public sealed class GroundFaceTable
     /// and they are exactly the three linear features the theatre draws: <c>road</c> LOD1 <b>48 ×
     /// 16,384</b> ft, <c>river</c> LOD1 <b>1,024 × 8,192</b> ft and <c>strip</c> <b>448 × 8,672</b>
     /// ft.  The next widest thing in the list is a <c>rural</c> field at 2: 1 and a <c>city</c>
-    /// block at 2: 1, so the threshold has an order of magnitude of clearance either side (H15
+    /// block at 2: 1, so the threshold has an order of magnitude of clearance either side.
     /// </remarks>
     public const double RibbonAspect = 4.0;
 

@@ -10,17 +10,15 @@ namespace CYAC.Port.Host.Menu;
 /// <para>
 /// Not one of the fifty-four labels is written in this source file: the titles, the item texts and
 /// the accelerator texts all come from the shipping executable through <c>cyac-transform</c>
-/// (<c>FlightMenuExeTable</c>), which is the transform-first law — the port ships knowledge, not
+/// (<c>FlightMenuExeTable</c>): no original data is embedded — the port ships knowledge, not
 /// data.  What the port DOES add is in <see cref="FlightMenuActions"/>: what each id means.
 /// </para>
 /// <para>
 /// <b>Why the document is parsed here rather than through <c>DataTree</c>.</b> Every other exe-table
-/// has a typed reader in <c>CYAC.Port.Core</c>, whose DTOs the transform shares.  This type's
-/// landing zone excludes <c>CYAC.Port.Core</c> entirely, so the host reads the document itself.  It
-/// uses the <c>System.Text.Json</c> DOM rather than a reflection-based deserialise, so nothing here
-/// needs a serialisation context and nothing trims away.  <b>(open)</b> this should move
-/// the DTO into <c>CYAC.Port.Core.Data</c> beside <c>CockpitLayoutDto</c> and give <c>DataTree</c> a
-/// <c>FlightMenus</c> property, at which point this parser becomes three lines.
+/// has a typed reader in <c>CYAC.Port.Core</c>, whose DTOs the transform shares.  This one has no
+/// DTO in <c>CYAC.Port.Core</c>, so the host reads the document itself.  It uses the
+/// <c>System.Text.Json</c> DOM rather than a reflection-based deserialise, so nothing here needs a
+/// serialisation context and nothing trims away.
 /// </para>
 /// </remarks>
 public sealed class FlightMenuTable

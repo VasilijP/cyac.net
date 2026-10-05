@@ -13,8 +13,8 @@ namespace CYAC.Port.Render.Ground;
 /// of <c>city</c> is a street, every line record of <c>strip</c> is a runway marking, every line
 /// record of <c>eject2</c>/<c>eject3</c>/<c>eject4</c> is a parachute shroud line, the whole of
 /// <c>bullet</c> is one tracer.  <see cref="LineWidthModel.ClassOf"/> is that mapping, and it is a
-/// census of the shipped meshes rather than a taste (a census lists all 167 line records
-/// in the tree, and all 127 that the port draws at <c>--lod max</c>).
+/// reading of the shipped meshes rather than a taste: it covers all 167 line records in the
+/// tree, and all 127 that the port draws at <c>--lod max</c>.
 /// </para>
 /// </remarks>
 public enum LineWidthClass
@@ -62,8 +62,8 @@ public enum LineWidthClass
 }
 
 /// <summary>
-/// How wide a LINE is drawn: a physical width in FEET, floored by an on-screen minimum in host pixels.  H17 extends
-/// it with <see cref="LineWidthClass.Rope"/> and <see cref="LineWidthClass.Strut"/> and a per-MESH override table.
+/// How wide a LINE is drawn: a physical width in FEET, floored by an on-screen minimum in host pixels, with a
+/// per-MESH override table for the meshes whose lines fit no class.
 /// </summary>
 /// <param name="RoadFeet">Width of a <see cref="LineWidthClass.Road"/> line.</param>
 /// <param name="RiverFeet">Width of a <see cref="LineWidthClass.River"/> line.</param>
@@ -86,8 +86,8 @@ public enum LineWidthClass
 /// </param>
 /// <param name="ThreadFade">
 /// Whether a THREAD thinner than the on-screen floor is DIMMED by the fraction of a pixel it really covers as well
-/// as widened to the floor (<see cref="ThreadCoverage"/>).  On by default; off restores H15's one rule for every
-/// class, which is the A/B.
+/// as widened to the floor (<see cref="ThreadCoverage"/>).  On by default; off widens every class to the floor
+/// without dimming it.
 /// </param>
 /// <remarks>
 /// <para>
@@ -147,9 +147,8 @@ public readonly record struct LineWidthModel(
     /// A tracer: <b>0.5 feet</b> — the projectile CORE.
     /// </summary>
     /// <remarks>
-    /// At full width a tracer round reads as a sausage, which is arcade-y; the projectile is drawn
-    /// smaller with a special-effect halo instead.  The bright body of a tracer is its glow, not its slug, so
-    /// the core shrinks to a third and <see cref="TracerHalo"/> paints the light around it.
+    /// The bright body of a tracer is its glow, not its slug, so the core is drawn small and
+    /// <see cref="TracerHalo"/> paints the light around it.
     /// </remarks>
     public const double DefaultTracerFeet = 0.5;
 
@@ -158,9 +157,8 @@ public readonly record struct LineWidthModel(
     /// </summary>
     /// <remarks>
     /// A crater's crack, a hangar's corner edge and a flare's star-burst are DRAWN LINES on an
-    /// object, not structural members three feet through; at 3 ft every one of them read as a
-    /// sausage at close range.  It is still <b>(open)</b> — no byte in the image gives an object's
-    /// detail lines a width — but the on-screen floor is what decides their
+    /// object, not structural members three feet through.  No byte in the image gives an object's
+    /// detail lines a width; the on-screen floor is what decides their
     /// size at any range they are actually seen at, and 0.5 ft only bites inside about 60 feet.
     /// </remarks>
     public const double DefaultLineFeet = 0.5;
@@ -199,8 +197,7 @@ public readonly record struct LineWidthModel(
     public const double DefaultTracerFloorHostPixels = 1.5;
 
     /// <summary>
-    /// An ordinary round: <b>0.15 feet</b> (1.8 inches — thinner, white and longer reads most
-    /// naturally).  A .50-calibre slug is half an inch; the streak is its
+    /// An ordinary round: <b>0.15 feet</b> (1.8 inches).  A .50-calibre slug is half an inch; the streak is its
     /// motion over a frame, not its body, and 0.15 ft is under every floor past about 20 feet, so
     /// what is seen is the floor width at the streak's real coverage.
     /// </summary>
@@ -208,8 +205,9 @@ public readonly record struct LineWidthModel(
 
     /// <summary>
     /// The round's own floor: <b>1 host pixel</b> at 1,920.  The general floor is off and a
-    /// 0.25 ft streak at a thousand feet is a fifth of a pixel; without a floor of its own the
-    /// raster would drop it entirely.  With one, the thread rule dims it to that fifth.
+    /// 0.15 ft streak at a thousand feet is about a ninth of a pixel at 1,920; without a floor of its
+    /// own the raster would drop it entirely.  With one, the thread rule dims it to its coverage
+    /// (clamped up to <see cref="MinThreadCoverage"/>).
     /// </summary>
     public const double DefaultRoundFloorHostPixels = 1.0;
 
@@ -248,8 +246,8 @@ public readonly record struct LineWidthModel(
     /// The smallest coverage a sub-floor THREAD is drawn at: <b>0.25</b>.
     /// </summary>
     /// <remarks>
-    /// The rule is that a rope below the on-screen floor "must render as a semi-transparent
-    /// anti-aliased thread (coverage), never vanish".  The coverage is the honest one — <c>drawn
+    /// A rope below the on-screen floor renders as a semi-transparent anti-aliased thread (its
+    /// coverage) and never vanishes.  The coverage is the honest one — <c>drawn
     /// width / floor width</c> — but it is clamped up to a quarter so that a shroud line at a
     /// thousand feet is still faintly there — it never vanishes; on a
     /// bright sky a quarter-coverage black thread still lands a quarter of the way to black.
@@ -281,7 +279,7 @@ public readonly record struct LineWidthModel(
     /// <para>
     /// The rule is <i>widen, never dim</i>: <c>road</c>, <c>river</c>, <c>mark</c> and
     /// <c>tracer</c> are all things the 1991 renderer kept crisp to the horizon or things that emit
-    /// light, and dimming them by their sub-pixel coverage made the roads fade out.
+    /// light, and dimming them by their sub-pixel coverage would make the roads fade out.
     /// </para>
     /// <para>
     /// A parachute shroud and a gear leg are neither.  They are matte dark members a few inches
@@ -349,14 +347,14 @@ public readonly record struct LineWidthModel(
     /// <remarks>
     /// Scaled with the width so the floor is an ANGLE, not a number of pixels: 1.5 px at 1,920 is
     /// 3 px at 3,840, and a 4K frame shows the same picture as a 1080p one, larger.  That is the
-    /// same rule the horizon band follows (H12 §0: the lens, not the window).
+    /// same rule the horizon band follows: the lens, not the window.
     /// </remarks>
     public double FloorPixelsFor(int hostWidthPixels) =>
         FloorHostPixels <= 0
             ? 0.0
             : FloorHostPixels * hostWidthPixels / FloorReferenceWidth;
 
-    /// <summary>The floor for one class: the tracer takes the larger of its own and the general floor, H22 the grey
+    /// <summary>The floor for one class: the tracer takes the larger of its own and the general floor, the grey
     /// round likewise its own, every other class the general one.</summary>
     /// <param name="hostWidthPixels">The window's width.</param>
     /// <param name="lineClass">The line's class.</param>
@@ -385,7 +383,7 @@ public readonly record struct LineWidthModel(
     ///   <item><description><b><c>eject2</c> / <c>eject3</c> / <c>eject4</c> = the PARACHUTE
     ///   SHROUD LINES</b> — 6 / 8 / 6 records in palette 0 (black), each running from the pilot's
     ///   harness (<c>y ≈ 14</c>) up to the canopy rim (<c>y</c> = 90, 125, 182), lengthening 19 →
-    ///   29 → 47 feet as the canopy inflates through the three stages of the H7 ejection
+    ///   29 → 47 feet as the canopy inflates through the three stages of the ejection
     ///   sequence.</description></item>
     ///   <item><description><b>every jet's NOSE-GEAR LEG is one LINE record</b> in the third gear
     ///   articulation leaf — <c>f86</c> 86, <c>f4</c> 61, <c>mig15</c> 56, <c>mig21</c> 62 — and the
@@ -422,7 +420,7 @@ public readonly record struct LineWidthModel(
     /// The eighteen aircraft meshes in <c>data/exe/meshes</c> plus the two glide bombs
     /// (<c>hell</c>, <c>hells</c>) and the jettisoned <c>canopy</c>.  Spelled out rather than
     /// derived from a class flag because the mesh library does not publish the class record's
-    /// <c>+0x01</c> byte (the JET / has-an-engine bits, H11/H13), and a list that a census produced
+    /// <c>+0x01</c> byte (the JET / has-an-engine bits), and an explicit list
     /// is checkable — <c>LineSceneCensus</c> prints exactly which meshes fell in which class.
     /// </remarks>
     private static bool IsAirframe(string basename) => basename switch

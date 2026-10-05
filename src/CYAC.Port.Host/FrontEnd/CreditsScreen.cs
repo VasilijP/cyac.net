@@ -9,7 +9,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <remarks>
 /// <para>
 /// <b>The credits list is PAINTED INTO the picture.</b>  The names and the roles
-/// ("Additional Programming", "Technical Director", …) exist nowhere in the L1 image as text — they
+/// ("Additional Programming", "Technical Director", …) exist nowhere in the executable as text — they
 /// are pixels of <c>2a.lib/credv.pic</c>, which the transform already publishes as
 /// <c>data/images/credv.png</c>.  So this screen has nothing to typeset: a diff of
 /// a captured frame of the original against the shipped picture leaves
@@ -17,7 +17,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </para>
 /// <para>
 /// The button is the screen's only widget, so it always has the focus and carries the
-/// <c>► ◄</c> marks — which is how the reference draws it, on a RAISED bevel with the grey label.
+/// <c>► ◄</c> marks — as the original draws it, on a RAISED bevel with the grey label.
 /// </para>
 /// </remarks>
 public sealed class CreditsScreen : FrontEndScreen

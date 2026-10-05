@@ -29,6 +29,13 @@ namespace CYAC.Port.Host.Input;
 /// genuine press after a genuine release always can.  The cost is that a key tapped and released
 /// inside one host frame may be missed, which is true of any polled keyboard.
 /// </para>
+/// <para>
+/// On a windowed run the table is filled by mode-13hx's <c>InputPoller</c> from
+/// <c>controls.json</c>, so a control may come from a key, a mouse button or a gamepad
+/// (<see cref="FlyOptions.PadDefaults"/>), and five analog actions add <c>Control.Value</c>
+/// readings: the stick pair, the look pair (turned into snap views by <see cref="LookSnap"/>) and
+/// an absolute throttle.  With no input map every <c>Value</c> is 0 and none of them is reported.
+/// </para>
 /// </remarks>
 public sealed class ControlInputSource : IFlightInputSource
 {
@@ -49,13 +56,11 @@ public sealed class ControlInputSource : IFlightInputSource
         (FlyControls.Flaps, CockpitKeys.FlapKey),
         (FlyControls.Gear, CockpitKeys.GearKey),
 
-        // This table is the wrong door and it BROKE the working keys: the loop over it runs FIRST in
+        // The map-window zoom controls do NOT belong in this table: the loop over it runs FIRST in
         // Sample and, for an active control, sets `_releasedRun[control] = 0` after emitting the
-        // press — so the `Edged(MapWindowZoomIn)` below it always found the edge already spent and
-        // returned false.  `.` and `,` stopped zooming the moment these two lines were added.  The
-        // zoom is not a cockpit key anyway: CockpitKeys.Apply has no arm for 0x21/0x22, so the
-        // cooked keys went to the flight kernel and were counted as unmodelled.  PageUp/PageDown now
-        // reach the zoom through the MENU controls instead — see the windowZoomStep block below.
+        // press, so the `Edged(MapWindowZoomIn)` below it would find the edge already spent.  The
+        // zoom is not a cockpit key either: CockpitKeys.Apply has no arm for 0x21/0x22.
+        // PageUp/PageDown reach the zoom through the MENU controls — see the windowZoomStep block.
     ];
 
     private static readonly ControlEnum[] ViewBindings =
@@ -70,7 +75,7 @@ public sealed class ControlInputSource : IFlightInputSource
 
     /// <summary>
     /// The scancode→view-id map, as (function key index, shifted) → view (byte-derived at
-    /// <c>image@0x33256..0x332CA</c>). F9 now selects <see cref="ViewMode.Map"/>, the port's own map
+    /// <c>image@0x33256..0x332CA</c>). F9 selects <see cref="ViewMode.Map"/>, the port's own map
     /// screen; the dispatch's own answer for <c>0x4300</c> is <c>mov ax,0x0C</c>
     /// @<c>image@0x33288</c>.
     /// </summary>
@@ -88,7 +93,7 @@ public sealed class ControlInputSource : IFlightInputSource
         ViewMode.TargetCockpit, ViewMode.ExternalTarget, ViewMode.Circling, ViewMode.Missile,
     ];
 
-    /// <summary>The combat ladder arms the kernel owns, with their COOKED key codes (C10).</summary>
+    /// <summary>The combat ladder arms the kernel owns, with their COOKED key codes.</summary>
     private static readonly (ControlEnum Control, int Key)[] CombatBindings =
     [
         (FlyControls.Chaff, CombatKeyLadder.ChaffKey),
@@ -109,8 +114,7 @@ public sealed class ControlInputSource : IFlightInputSource
     // ENVELOPE, Shift-3 = TARGET, Shift-4 = YEAGER (manual: "The Map Window (Shift-1)", "press
     // Shift-2 [for] the flight envelope", "the Target Window (press Shift-3)", "Press Shift-4 to
     // turn the Yeager Window on"; the Help items 0x406..0x409 push cooked 0x21/0x40/0x23/0x24 at
-    // image@0x21790..0x217A2). Bound the keys in [0xF1CB] BIT order, which is visible at
-    // the window: "there are greyed out placeholders already, under Help".
+    // image@0x21790..0x217A2), not the [0xF1CB] bit order.
     private static readonly CockpitOverlayFlags[] OverlayToggleBindings =
     [
         CockpitOverlayFlags.Map, CockpitOverlayFlags.Envelope,
@@ -122,10 +126,12 @@ public sealed class ControlInputSource : IFlightInputSource
         FlyControls.WeaponPrevious, FlyControls.WeaponNext, FlyControls.RadarToggle, FlyControls.Eject,
         FlyControls.CockpitToggle, FlyControls.FlightInfoToggle, FlyControls.NavCycle,
         FlyControls.MapCentre, FlyControls.MapFit,
+        FlyControls.PhysicsToggle,                      // J
 
         // The two situational-awareness letters.  They are read as EDGES under the Ctrl
         // modifier, so their arming runs have to exist before Edge can ask for them.
         FlyControls.NearestBogey, FlyControls.NearestFriendly,
+        FlyControls.DamageReport,                       // D
     ];
 
     /// <summary>
@@ -148,7 +154,7 @@ public sealed class ControlInputSource : IFlightInputSource
 
     /// <summary>
     /// The FRONT END's own keys.  Four of them are controls the flight already owns and are read a
-    /// second way (the same trick M1 plays with the arrows); the shell decides the meaning,
+    /// second way (the same trick the menu plays with the arrows); the shell decides the meaning,
     /// because while a sortie is up nothing reads this list at all.
     /// </summary>
     private static readonly (ControlEnum Control, FrontEndKey Key)[] FrontEndBindings =
@@ -168,6 +174,10 @@ public sealed class ControlInputSource : IFlightInputSource
         (FlyControls.MenuHome, FrontEndKey.Home),        // Home  — image@0x27AE8's 0x4700 arm
         (FlyControls.MenuEnd, FrontEndKey.End),          // End   — its 0x4F00 arm
         (FlyControls.CockpitToggle, FrontEndKey.BackUp), // Backspace — widget 0's accelerator 0x08
+
+        // REVIEW FILM's page keys: the stats panel's PgUp / PgDn, read a second way like Home / End.
+        (FlyControls.MenuPageUp, FrontEndKey.PageUp),
+        (FlyControls.MenuPageDown, FrontEndKey.PageDown),
     ];
 
     /// <summary>The arrow keys, which are the STICK controls read as edges.</summary>
@@ -180,12 +190,24 @@ public sealed class ControlInputSource : IFlightInputSource
     ];
 
     /// <summary>
+    /// The menu-only arrows (the pad's D-pad by default) and the stick control whose edge already
+    /// carries the same arrow, so a key bound to both is never counted twice.
+    /// </summary>
+    private static readonly (ControlEnum Control, ControlEnum Twin, FlightMenuKey Menu, FrontEndKey FrontEnd)[] MenuOnlyArrowBindings =
+    [
+        (FlyControls.MenuUp, FlyControls.StickForward, FlightMenuKey.Up, FrontEndKey.Up),
+        (FlyControls.MenuDown, FlyControls.StickBack, FlightMenuKey.Down, FrontEndKey.Down),
+        (FlyControls.MenuLeft, FlyControls.StickLeft, FlightMenuKey.Left, FrontEndKey.Left),
+        (FlyControls.MenuRight, FlyControls.StickRight, FlightMenuKey.Right, FrontEndKey.Right),
+    ];
+
+    /// <summary>
     /// The type-ahead letters whose key is NOT already a flight key, so they have a control of their
     /// own (<c>FlyControls.MenuTypeAheadFirst + index</c>).  The other thirteen letters and the six
     /// bound digits are read from the edges this frame has already computed, which is why none of
     /// them appears here — see <c>TypeAhead</c>.
     /// </summary>
-    private const string TypeAheadCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    internal const string TypeAheadCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     /// <summary>
     /// The control a type-ahead character is read through: its own when
@@ -202,8 +224,10 @@ public sealed class ControlInputSource : IFlightInputSource
         2 => FlyControls.Chaff,                         // C
         4 => FlyControls.Eject,                         // E
         5 => FlyControls.Flaps,                         // F
+        3 => FlyControls.DamageReport,                  // D the damage report (manual p.53)
         6 => FlyControls.Gear,                          // G
         7 => FlyControls.FlightInfoToggle,              // H
+        9 => FlyControls.PhysicsToggle,                 // J the physics engine
         12 => FlyControls.MapCentre,                    // M
         13 => FlyControls.MapFit,                       // N
         15 => FlyControls.DebugScreenshot,              // P screenshot (also F12)
@@ -224,7 +248,7 @@ public sealed class ControlInputSource : IFlightInputSource
 
     /// <summary>Whether the character at this index has a control of its very own.</summary>
     /// <param name="index">The character's index.</param>
-    private static bool HasOwnControl(int index) =>
+    internal static bool HasOwnControl(int index) =>
         TypeAheadControl(index) == FlyControls.MenuTypeAheadFirst + index;
 
     /// <summary>Every control whose press edge this frame has already resolved, and what it was.</summary>
@@ -431,12 +455,16 @@ public sealed class ControlInputSource : IFlightInputSource
         // has its door: the ESC menu's Restart Mission, --respawn and the script words.
         bool radarEdge = Edged(FlyControls.RadarToggle);
 
+        // J, the physics-engine switch: one edge, no modifier.
+        bool physicsEdge = Edged(FlyControls.PhysicsToggle);
+
         // The two SITUATIONAL-AWARENESS keys.  Ctrl is a MODIFIER here, exactly as ViewShift is for
         // Shift-E / Shift-W: the letter's own edge, gated on the modifier being held, so a bare Z or
         // A stays free for the menu's type-ahead.
         bool ctrl = Active(FlyControls.ModifierCtrl);
         bool nearestBogey = ctrl && Edged(FlyControls.NearestBogey);
         bool nearestFriendly = ctrl && Edged(FlyControls.NearestFriendly);
+        bool damageReport = Edged(FlyControls.DamageReport);
 
         // The NAV key: W forward, Shift-W backward (image@0x0127D / image@0x0128C).  One control
         // plus the shared shift, exactly as the eighteen view keys and Shift-E are read.
@@ -516,6 +544,15 @@ public sealed class ControlInputSource : IFlightInputSource
             }
         }
 
+        // The menu-only arrows (D-pad), unless the stick twin already said the same.
+        foreach ((ControlEnum control, ControlEnum twin, FlightMenuKey key, FrontEndKey _) in MenuOnlyArrowBindings)
+        {
+            if (Edged(control) && !(_edges.TryGetValue(twin, out bool twinEdge) && twinEdge))
+            {
+                _menuKeys.Add(key);
+            }
+        }
+
         if (_edges.TryGetValue(FlyControls.TargetCycle, out bool enter) && enter)
         {
             _menuKeys.Add(FlightMenuKey.Enter);
@@ -558,6 +595,36 @@ public sealed class ControlInputSource : IFlightInputSource
             }
         }
 
+        foreach ((ControlEnum control, ControlEnum twin, FlightMenuKey _, FrontEndKey key) in MenuOnlyArrowBindings)
+        {
+            if (_edges.TryGetValue(control, out bool edge) && edge
+                && !(_edges.TryGetValue(twin, out bool twinEdge) && twinEdge))
+            {
+                _frontEndKeys.Add(key);
+            }
+        }
+
+        // The ANALOG actions.  Each reads 0 when nothing is bound or the run has no input map
+        // (Control.Value is only written by mode-13hx's InputPoller), so a keyboard-only or
+        // headless run reports none of them.
+        float stickX = _stickX.Read(Value(FlyControls.StickX));
+        float stickY = _stickY.Read(Value(FlyControls.StickY));
+        float? analogX = null;
+        float? analogY = null;
+        if (stickX != 0f || stickY != 0f)
+        {
+            analogX = stickX;
+            analogY = stickY;
+        }
+
+        float lookX = _lookX.Read(Value(FlyControls.LookX));
+        float lookY = _lookY.Read(Value(FlyControls.LookY));
+        ViewMode? snap = _look.Update(lookX, lookY, CurrentView?.Invoke());
+
+        // A view KEY pressed this frame wins over the look stick.
+        requested ??= snap;
+        int? throttlePercent = ThrottleChange(_throttle.Read(Value(FlyControls.ThrottleAxis)));
+
 
         // The MOUSE.  Motion is consumed (not just read): EngineWindow ADDS into these two Deltas
         // every window update and never clears them, so a reader that does not take them away
@@ -571,9 +638,98 @@ public sealed class ControlInputSource : IFlightInputSource
             flightInfoToggle, navStep, mapZoomStep,
             mapCentre, mapFit, RestartNow: false, _menuKeys, TypeAhead(), _frontEndKeys,
             mouseDx, mouseDy, LeftMouseButton(), MouseWarp: null,
-            OverlayToggles: _overlayToggles, RadarToggle: radarEdge,
+            OverlayToggles: _overlayToggles, RadarToggle: radarEdge, PhysicsToggle: physicsEdge,
             NearestBogey: nearestBogey, NearestFriendly: nearestFriendly,
-            WindowZoomStep: windowZoomStep, DebugKeys: _debugKeys);
+            DamageReport: damageReport,
+            WindowZoomStep: windowZoomStep, DebugKeys: _debugKeys,
+            StickX: analogX, StickY: analogY,
+            LookX: lookX != 0f || lookY != 0f ? lookX : null,
+            LookY: lookX != 0f || lookY != 0f ? lookY : null,
+            ThrottlePercent: throttlePercent,
+            MenuArrowLeft: Active(FlyControls.MenuLeft),
+            MenuArrowRight: Active(FlyControls.MenuRight));
+    }
+
+    /// <summary>
+    /// The view on screen, when the host can say (the flight rasterizer sets it), so a look-stick
+    /// snap returns to the view it left.  Null restores the forward cockpit view.
+    /// </summary>
+    public Func<ViewMode>? CurrentView { get; set; }
+
+    private readonly LookSnap _look = new();
+    private SteadyAxis _stickX;
+    private SteadyAxis _stickY;
+    private SteadyAxis _lookX;
+    private SteadyAxis _lookY;
+    private SteadyAxis _throttle;
+    private bool _throttleSeeded;
+    private float _throttleReported;
+
+    /// <summary>The smallest throttle-axis move that counts as a new setting.</summary>
+    public const float ThrottleStep = 0.01f;
+
+    /// <summary>
+    /// The throttle axis, reported only when it has moved: the first sample seeds the comparison,
+    /// so a sortie opened with the lever anywhere does not snap the throttle to it, and an unbound
+    /// axis (always 0) never reports at all.
+    /// </summary>
+    /// <param name="value">This sample's (steadied) axis value.</param>
+    private int? ThrottleChange(float value)
+    {
+        float clamped = Math.Clamp(value, 0f, 1f);
+        if (!_throttleSeeded)
+        {
+            _throttleSeeded = true;
+            _throttleReported = clamped;
+            return null;
+        }
+
+        if (MathF.Abs(clamped - _throttleReported) < ThrottleStep)
+        {
+            return null;
+        }
+
+        _throttleReported = clamped;
+        return (int)MathF.Round(clamped * 100f);
+    }
+
+    private static float Value(ControlEnum control) => Control.Create(control).Value;
+
+    /// <summary>
+    /// The class remarks' reset-then-write race, for an analog value: the window thread's
+    /// <c>Control.Reset()</c> zeroes <c>Value</c> for microseconds before the poller writes it back,
+    /// so a lone 0 after a non-zero reading is believed only on its <see cref="ArmingSamples"/>-th
+    /// consecutive sample.  Otherwise a stick held hard over would centre for a frame and an
+    /// absolute throttle would blip to 0 %.
+    /// </summary>
+    private struct SteadyAxis
+    {
+        private float _last;
+        private int _zeroRun;
+
+        public float Read(float raw)
+        {
+            if (raw != 0f || float.IsNaN(raw))
+            {
+                _last = float.IsNaN(raw) ? 0f : raw;
+                _zeroRun = 0;
+                return _last;
+            }
+
+            if (_last == 0f)
+            {
+                return 0f;
+            }
+
+            if (++_zeroRun >= ArmingSamples)
+            {
+                _last = 0f;
+                _zeroRun = 0;
+                return 0f;
+            }
+
+            return _last;
+        }
     }
 
     /// <summary>
@@ -665,17 +821,11 @@ public sealed class ControlInputSource : IFlightInputSource
     /// <param name="control">The control.</param>
     private bool Edge(ControlEnum control)
     {
-        // A control this source has never seen counts as fully ARMED, and is registered on the spot.
-        //
-        //   It used to be indexed straight out of the dictionary, which threw
-        //   KeyNotFoundException for any control that was not in one of the constructor's pre-arm
-        //   tables.  An earlier pass read FlyControls.MapWindowZoomIn/Out through Edged() without adding them to
-        //   a table, so `.` and `,` would have CRASHED the window on the first press; the crash was
-        //   masked while those controls sat in CockpitBindings (whose loop pre-arms them) and came
-        //   straight back when that wrong entry was removed — which is how MapZoomKeyTests found it.
-        //   Defaulting here fixes the whole class rather than these two: pre-arming is what every
-        //   table in the constructor does, so an unregistered control simply gets the same
-        //   treatment, and a first press is honoured instead of being swallowed.
+        // A control this source has never seen counts as fully ARMED, and is registered on the spot:
+        //   indexing the dictionary directly would throw for a control that is in none of the
+        //   constructor's pre-arm tables (`.` and `,` are such controls).  Pre-arming is
+        //   what every constructor table does, so an unregistered control gets the same treatment
+        //   and its first press is honoured.
         ref int released = ref CollectionsMarshal.GetValueRefOrAddDefault(
             _releasedRun, control, out bool existed);
         if (!existed)

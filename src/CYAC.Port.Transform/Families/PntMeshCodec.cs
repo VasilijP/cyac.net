@@ -13,7 +13,7 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Format:–§7, decoded from <c>pnt_load_and_prerender @image@0x1545B</c>.  Decoder of record:
+/// Format decoded from <c>pnt_load_and_prerender @image@0x1545B</c>.  Decoder of record:
 /// <see cref="PntLoader"/> (this codec drives its byte-taking <c>Parse</c> entry point, so the data
 /// tree and the resource browser cannot disagree about what a <c>.PNT</c> says).
 /// </para>
@@ -126,10 +126,10 @@ internal static class PntMeshCodec
         UnknownBytes unknown = new UnknownBytes();
         PntMeshDto dto = Document(basename, origin, layout, lods, unknown);
 
-        // Law L4, measured rather than asserted: play the document back through this codec's own
+        // Measured rather than asserted: play the document back through this codec's own
         // inverse and keep whatever does not come back.  On the 68 shipping files the diff is empty,
         // which is the interesting result; a modded file with a surprise byte still round-trips and
-        // shows up in the burn-down.
+        // shows up in the unknown-byte count.
         byte[] document = Serialise(dto);
         byte[] rebuilt = Inverse(document);
         if (rebuilt.Length != body.Length)
@@ -167,8 +167,8 @@ internal static class PntMeshCodec
             Format = "cyac.mesh.pnt/1",
             About =
                 "A .PNT mesh: up to three levels of detail, each an integer vertex array plus an " +
-                "EDGE TREE (one byte per vertex holding that vertex's parent, 255 = root " +
-                "§6) and a per-record COLOUR STREAM. Vertices are model-space integers; the " +
+                "EDGE TREE (one byte per vertex holding that vertex's parent, 255 = root) " +
+                "and a per-record COLOUR STREAM. Vertices are model-space integers; the " +
                 "object's class record scales them by 2^scaleShiftExponent at render time. " +
                 "faceColors is one palette index per record of the matching LOD face descriptor in " +
                 "exe/meshes/<name>.json, applied in record order by pnt_sub_color_patcher " +

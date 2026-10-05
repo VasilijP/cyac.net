@@ -8,7 +8,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </summary>
 /// <remarks>
 /// <para>
-/// "Knowledge, not data" (protocol §4): not one label in the front end is a C# literal.  The indices
+/// "Knowledge, not data": not one label in the front end is a C# literal.  The indices
 /// are the ones the engine itself passes in <c>AX</c> — index 7 is annotated in the document with
 /// <c>ui_choose_activity_screen (image@0x25717, mov ax,7)</c>, and the rest are the strings that
 /// appear, in order, on a captured frame of the original.
@@ -19,7 +19,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </remarks>
 public sealed class FrontEndStrings
 {
-    /// <summary>The screen title <c>MISSION SELECTION</c> (F2).</summary>
+    /// <summary>The screen title <c>MISSION SELECTION</c>.</summary>
     public const int MissionSelection = 0;
 
     /// <summary>The hangar's <c>ARMAMENT:</c> heading (<c>image@0x26777: mov ax,1</c>).</summary>
@@ -61,22 +61,22 @@ public sealed class FrontEndStrings
     /// <summary>Its launch button, <c>Fly</c>.</summary>
     public const int Fly = 66;
 
-    /// <summary>The screen title <c>CONFLICT SELECTION</c> (F2).</summary>
+    /// <summary>The screen title <c>CONFLICT SELECTION</c>.</summary>
     public const int ConflictSelection = 8;
 
-    /// <summary>The era row <c>World War II</c> (F2).</summary>
+    /// <summary>The era row <c>World War II</c>.</summary>
     public const int WorldWarTwo = 57;
 
-    /// <summary>The era row <c>Korea</c> (F2).</summary>
+    /// <summary>The era row <c>Korea</c>.</summary>
     public const int Korea = 58;
 
-    /// <summary>The era row <c>Vietnam</c> (F2).</summary>
+    /// <summary>The era row <c>Vietnam</c>.</summary>
     public const int Vietnam = 59;
 
-    /// <summary>The page button <c>Previous Page</c> (F2).</summary>
+    /// <summary>The page button <c>Previous Page</c>.</summary>
     public const int PreviousPage = 63;
 
-    /// <summary>The page button <c>Next Page</c> (F2).</summary>
+    /// <summary>The page button <c>Next Page</c>.</summary>
     public const int NextPage = 64;
 
     /// <summary><c>Fly Historic Mission</c>.</summary>
@@ -224,8 +224,7 @@ public sealed class FrontEndStrings
     /// It is NOT in the indexed catalogue (<c>strings.json</c> index 57 is <c>World War II</c>): the
     /// widget toolkit's own button captions are DGROUP literals, and <c>data/exe/strings.json</c>
     /// carries this one at <c>[0x3682]</c> with <c>Exit</c> at <c>[0x3686]</c> and <c>Tactics</c> at
-    /// <c>[0x368C]</c> right behind it — the three buttons of the MISSION DESCRIPTION screen (F2/F5
-    /// will want the other two).
+    /// <c>[0x368C]</c> right behind it — the three buttons of the MISSION DESCRIPTION screen.
     /// </remarks>
     public const int OkDgroup = 0x3682;
 
@@ -238,7 +237,7 @@ public sealed class FrontEndStrings
     /// </summary>
     public const int FeetInchesFormatDgroup = 0x3966;
 
-    /// <summary>The DGROUP literal <c>Tactics</c> — greyed until F5 (<c>[0x368C]</c>).</summary>
+    /// <summary>The DGROUP literal <c>Tactics</c> — MISSION DESCRIPTION's third button (<c>[0x368C]</c>).</summary>
     public const int TacticsDgroup = 0x368C;
 
     /// <summary>
@@ -409,7 +408,7 @@ public sealed class FrontEndStrings
     /// with no printable characters at all.
     /// </para>
     /// <para>
-    /// This is still "knowledge, not data" (protocol §4): every byte returned comes out of the tree,
+    /// This is still "knowledge, not data": every byte returned comes out of the tree,
     /// and a request for an address the tree does not cover throws rather than inventing text.
     /// </para>
     /// </remarks>
@@ -524,8 +523,8 @@ public sealed class FrontEndStrings
     /// The shipped literals carry C conversions (<c>%s</c>, <c>%d</c>), not .NET <c>{0}</c>
     /// placeholders.  C's own <c>%%</c> escape prints one <c>%</c>; the minimum field width lines the
     /// hangar's PERFORMANCE numbers up in the monospace <c>4x6</c> font; the <c>0</c> flag pads with
-    /// zeros (the tactics screen's <c>%d.%02d</c>). It moved to Core's <see cref="PrintfFormat"/>, which
-    /// the cockpit and the HUD share; this delegates.
+    /// zeros (the tactics screen's <c>%d.%02d</c>).  This delegates to Core's <see cref="PrintfFormat"/>,
+    /// which the cockpit and the HUD share.
     /// </remarks>
     /// <param name="format">The printf-style literal.</param>
     /// <param name="args">The arguments, in order.</param>

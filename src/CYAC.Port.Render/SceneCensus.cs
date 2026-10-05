@@ -27,7 +27,7 @@ public enum NearRejectReason
 
     /// <summary>
     /// Every one of its vertices was behind the near plane — the <c>maxZ &lt; NearPlane</c>
-    /// INSTANCE-level reject the H5b brief names as a suspect.
+    /// INSTANCE-level reject.
     /// </summary>
     BehindNearPlane = 5,
 
@@ -35,7 +35,7 @@ public enum NearRejectReason
     NoPixels = 6,
 
     /// <summary>
-    /// H8 addendum — the eye is INSIDE this (small) instance's bounding sphere, so every face of
+    /// The eye is INSIDE this (small) instance's bounding sphere, so every face of
     /// it would paint a near-clipped flat colour across the frame.
     /// </summary>
     EyeInside = 7,
@@ -47,9 +47,8 @@ public enum NearRejectReason
 /// </summary>
 /// <remarks>
 /// <para>
-/// Built to chase down parts of a base or a road disappearing as the camera flies over them, on
-/// the rule that a defect is <b>reproduced with a census before anything is fixed</b>. It is
-/// a pure OBSERVER: the renderer writes only into the object the host handed it, never into
+/// It answers why parts of a base or a road disappear as the camera flies over them.  It
+/// is a pure OBSERVER: the renderer writes only into the object the host handed it, never into
 /// simulation state, and a null census costs one null check per instance.
 /// </para>
 /// <para>
@@ -177,7 +176,7 @@ public sealed class SceneCensus
 }
 
 /// <summary>
-/// H8 addendum — the DEGENERATE-PROJECTION watch: which instance, and which of its shape records,
+/// The DEGENERATE-PROJECTION watch: which instance, and which of its shape records,
 /// paints an absurdly large polygon.
 /// </summary>
 /// <remarks>
@@ -186,7 +185,7 @@ public sealed class SceneCensus
 /// (<c>SceneRenderer.NearPlaneWorldUnits</c>) and then projects to screen coordinates proportional to
 /// <c>1 / z</c> — so one face of a small mesh sitting ON the camera fills the frame with a single
 /// flat colour bounded by a straight clip edge.  That is geometrically correct and visually a bug:
-/// strange polygons appearing on the player's own aeroplane are exactly this picture.
+/// it shows as strange flat polygons over the player's own aeroplane.
 /// </para>
 /// <para>
 /// This observer records, per (class, record), the largest projected screen SPAN the frame produced
@@ -245,8 +244,7 @@ public sealed class ProjectionWatch
     /// covers a face the eye is close to but outside.  The exemption is what lets a scenery
     /// footprint the camera is flying through — <c>road</c> (bounding radius 2,048 world units),
     /// <c>city</c> (19,429), <c>rural</c> (18,160) — keep painting the ground under the aeroplane,
-    /// which is H5b's item 1 and must never regress; nothing the eye is OUTSIDE may blow up like
-    /// that.  Tightened with the eye-inside exemption, H8 §11.8.
+    /// and nothing the eye is OUTSIDE may blow up like that.
     /// </remarks>
     public const double TripwireScreens = 1.5;
 
@@ -280,7 +278,7 @@ public sealed class ProjectionWatch
 
         // The wire only counts a polygon that actually COVERS on-screen pixels.  A face far off to
         // one side can have a bbox thousands of screens wide and land entirely outside the viewport
-        // — measured: the ejected canopy at frame 13,172 spans 5.7 screens and covers 0 pixels — and
+        // — an ejected canopy can span 5.7 screens and cover 0 pixels — and
         // a census that counts those is measuring arithmetic, not pictures.
         Offender offender = new Offender(
             basename, record, spanPixels, screens, eyeDistance, nearestZ, hullRadius,
@@ -337,7 +335,7 @@ public sealed class ProjectionWatch
 
     /// <summary>
     /// The worst TRIPPING polygon each class produced — over the wire, eye outside its bound, and
-    /// actually covering on-screen pixels.  These are the pictures a human would complain about.
+    /// actually covering on-screen pixels — the defects that are visible.
     /// </summary>
     /// <returns>The offenders, most on-screen coverage first.</returns>
     public IEnumerable<Offender> Tripping() =>

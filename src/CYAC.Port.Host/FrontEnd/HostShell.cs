@@ -21,8 +21,8 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <para>
 /// <b>The one door out of a sortie</b>.  A sortie ends when the flight rasterizer raises
 /// <see cref="FlightRasterizer.ReturnToMenuRequested"/> — the moment the verdict stands, with no key
-/// at all — the overlay was F1's placeholder and is direct-mode only now, or the ESC menu's End
-/// Mission on a Test Flight, which has no debrief.  The shell then calls
+/// at all (the debrief overlay is direct-mode only), or the ESC menu's End Mission on a Test Flight,
+/// which has no debrief.  The shell then calls
 /// <see cref="FlightFactory.Close"/>, which routes the sortie through <see cref="SortieRecorder"/>
 /// exactly once, disposes the rasterizer (the tile pool joins) and resets the sound path, and then
 /// lands on <see cref="DebriefingScreen"/> or on CHOOSE ACTIVITY
@@ -35,11 +35,11 @@ namespace CYAC.Port.Host.FrontEnd;
 /// they are, over a flying sortie.
 /// </para>
 /// <para>
-/// <b>What F2–F7 drop in.</b>  A new screen is a <see cref="FrontEndScreen"/> pushed on
+/// <b>Adding a screen.</b>  A new screen is a <see cref="FrontEndScreen"/> pushed on
 /// <see cref="FrontEnd"/>'s stack; nothing in this file changes for it.  A screen that must START a
 /// sortie returns a <see cref="FrontEndRequest"/> and the ONE place that turns a request into a
 /// sortie is <see cref="Start"/>, which already carries the mission slot, difficulty, aircraft and
-/// site in a <see cref="LastSortie"/> — so F2's mission picker and F4's hangar hand the shell a
+/// site in a <see cref="LastSortie"/> — so the mission picker and the hangar hand the shell a
 /// filled-in <see cref="LastSortie"/> and need no new plumbing at all.
 /// </para>
 /// </remarks>
@@ -53,12 +53,11 @@ public sealed class HostShell : IRasterizer, IDisposable
     private readonly PortSettingsStore _settings;
 
     /// <summary>
-    /// Parent fix — whether <see cref="Start"/> writes the Last Mission memory into
-    /// <c>settings.json</c>.  A WINDOW run remembers; a HEADLESS run never does: the batteries, the
+    /// Whether <see cref="Start"/> writes the Last Mission memory into
+    /// <c>settings.json</c>.  A WINDOW run remembers; a HEADLESS run never does: the test runs, the
     /// replays and scripted front-end walks must not litter a player's file ("the
-    /// command line wins for a run and is not written back" — and M3's "headless never writes stats
-    /// unless <c>--stats</c> is explicit").  Before this flag a headless click walk rewrote the
-    /// player's <c>settings.json</c> with the walk's own sortie.
+    /// command line wins for a run and is not written back", and headless never writes stats
+    /// unless <c>--stats</c> is explicit).
     /// </summary>
     private readonly bool _rememberSorties;
     private readonly List<string> _log = [];
@@ -81,7 +80,7 @@ public sealed class HostShell : IRasterizer, IDisposable
     /// <param name="factory">How a sortie is opened and closed.</param>
     /// <param name="input">Where a frame's input comes from.</param>
     /// <param name="palette">The game's palette, widened to 8 bits.</param>
-    /// <param name="fonts">The three front-end fonts (F2: propbold, prop3, 4x6).</param>
+    /// <param name="fonts">The three front-end fonts (propbold, prop3, 4x6).</param>
     /// <param name="settings">The port settings store — <c>frontend-scale</c> and the memory.</param>
     /// <param name="rememberSorties">Whether a sortie is written into the Last Mission memory.</param>
     /// <param name="withTitle">
@@ -113,10 +112,13 @@ public sealed class HostShell : IRasterizer, IDisposable
         _palette = palette;
         _fonts = fonts;
         _settings = settings;
-        _frontEnd = new FrontEnd(tree, () => settings.LastSortie, palette);
+        _frontEnd = new FrontEnd(tree, () => settings.LastSortie, palette, factory.ReplayServices())
+        {
+            Progression = () => factory.Recorder.Store.Progression,   // the check marks
+        };
 
         // The original's own arrow, from the original's own cursor.pic.  A tree without it simply
-        // has no pointer (the keyboard model of F1–F5 is untouched by its absence).
+        // has no pointer (the keyboard model is untouched by its absence).
         _mouse = new FrontEndMouse(tree);
         _act = Act;
 
@@ -131,7 +133,7 @@ public sealed class HostShell : IRasterizer, IDisposable
     /// <summary>The front end's mouse: the pointer, the hover and the click.</summary>
     public FrontEndMouse Mouse => _mouse;
 
-    /// <summary>The front end, for the tests and the headless summary.</summary>
+    /// <summary>The front end, for the headless summary.</summary>
     public FrontEnd Menu => _frontEnd;
 
     /// <summary>The sortie in the air, or null while the menu is up.</summary>
@@ -158,11 +160,11 @@ public sealed class HostShell : IRasterizer, IDisposable
     /// <remarks>
     /// The hand-off: the DEBRIEFING and MISSION STATS screens are drawn
     /// from THIS, so they never reach into a rasterizer that no longer exists — by the time a
-    /// front-end screen is up, the sortie has been disposed.  F1 only records it.
+    /// front-end screen is up, the sortie has been disposed.
     /// </remarks>
     public SortieOutcome? LastOutcome { get; private set; }
 
-    /// <summary>Sets what "Exit to DOS" runs (M1's fix: raise a flag, the window closes itself).</summary>
+    /// <summary>Sets what "Exit to DOS" runs (raise a flag, the window closes itself).</summary>
     /// <param name="exitAction">The action.</param>
     public void SetExitAction(Action exitAction) => _exitAction = exitAction;
 
@@ -200,6 +202,13 @@ public sealed class HostShell : IRasterizer, IDisposable
             {
                 RequestExit();
             }
+            else if (flying.IsWatch && flying.Rasterizer.WatchFinished)
+            {
+                // The watch is over: the screen it was opened from is still on the stack.
+                _sortie = null;
+                _factory.CloseWatch(flying);
+                Note($"watch over: back to {_frontEnd.Current.Name}");
+            }
             else if (flying.Rasterizer.ReturnToMenuRequested)
             {
                 EndSortie("the sortie ended");
@@ -234,6 +243,14 @@ public sealed class HostShell : IRasterizer, IDisposable
         }
 
         _sortie = null;
+        if (sortie.IsWatch)
+        {
+            // A watch is not a sortie: LastOutcome stays the one DEBRIEFING shows.
+            _factory.CloseWatch(sortie);
+            Note($"watch over: {why}");
+            return;
+        }
+
         LastOutcome = SortieOutcome.Of(sortie, _factory.Recorder);
         _factory.Close(sortie, why);
         Note($"sortie over: {why}");
@@ -256,7 +273,7 @@ public sealed class HostShell : IRasterizer, IDisposable
     /// <param name="height">Its height.</param>
     /// <remarks>
     /// <c>frontend-scale</c> is <c>auto</c> (the largest whole 320×200 that fits) or a number.  The
-    /// setting is read per frame, so the M2 dialog's own row moves the menu live.
+    /// setting is read per frame, so the settings dialog's own row moves the menu live.
     /// </remarks>
     public int Scale(int width, int height)
     {
@@ -324,7 +341,7 @@ public sealed class HostShell : IRasterizer, IDisposable
         _frontEnd.Render(surface, _fonts);
 
         // The pointer is drawn LAST, over everything the screen painted, at the same integer
-        // scale.  It is never part of what a screen draws, which is what keeps the F1–F5 1× pixel
+        // scale.  It is never part of what a screen draws, which is what keeps the 1× pixel
         // diffs (which render a SCREEN, not a shell frame) pointer-free.
         _mouse.Pointer?.Draw(surface);
 
@@ -436,12 +453,11 @@ public sealed class HostShell : IRasterizer, IDisposable
         {
             case FrontEndRequest.FlyMission:
                 // The MISSION DESCRIPTION's Ok filled PendingSortie with the chosen slot and
-                // difficulty; before F2 there was no picker and this fell back to mission 0.
+                // difficulty.
                 Start(_frontEnd.PendingSortie ?? _factory.HistoricSortie());
                 break;
             case FrontEndRequest.FlyTestFlight:
-                // The HANGAR's Fly filled PendingSortie with the aeroplane the player paged to;
-                // before F4 there was no hangar and this fell back to the command line's.
+                // The HANGAR's Fly filled PendingSortie with the aeroplane the player paged to.
                 Start(_frontEnd.PendingSortie is { IsMission: false, Aircraft.Length: > 0 } chosen
                     ? chosen
                     : _factory.TestFlightSortie());
@@ -464,8 +480,53 @@ public sealed class HostShell : IRasterizer, IDisposable
             case FrontEndRequest.Exit:
                 RequestExit();
                 break;
+            case FrontEndRequest.WatchLastSortie:
+                WatchLast();
+                break;
+            case FrontEndRequest.WatchRecording:
+                if (_frontEnd.PendingWatch is { } recording)
+                {
+                    Watch(recording, _factory.CommandLineSortie(), "review film");
+                }
+
+                break;
             default:
                 break;
+        }
+    }
+
+    /// <summary>DEBRIEFING's W: the last sortie's recording, watched in a flight of its own.</summary>
+    private void WatchLast()
+    {
+        if (LastOutcome is not { RecordingPath: { } path } outcome || !File.Exists(path))
+        {
+            Note("watch last sortie: it was not recorded");
+            return;
+        }
+
+        Watch(path, outcome.Choice, "watch last sortie");
+    }
+
+    /// <summary>
+    /// Opens a recording's replay in a flight rasterizer of its own (<see cref="FlightFactory.OpenWatch"/>);
+    /// the screen that asked (DEBRIEFING, REVIEW FILM) stays on the stack and is back when the watch ends.  Nothing is
+    /// counted: a watch is never a sortie.
+    /// </summary>
+    /// <param name="path">The recording.</param>
+    /// <param name="memory">What <see cref="Sortie.Memory"/> carries (never remembered — only <c>Start</c> remembers).</param>
+    /// <param name="why">The log's word for the door.</param>
+    private void Watch(string path, LastSortie memory, string why)
+    {
+        try
+        {
+            _sortie = _factory.OpenWatch(path, memory);
+            _sortie.Rasterizer.SetExitAction(RequestExit);
+            Note($"{why}: {Path.GetFileName(path)}");
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
+                                          or System.Text.Json.JsonException)
+        {
+            Note($"{why}: cannot open {path}: {error.Message}");
         }
     }
 

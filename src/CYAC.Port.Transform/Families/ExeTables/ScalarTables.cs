@@ -78,10 +78,9 @@ internal sealed class SineQuarterTable : IExeTable
 /// The arctangent octant table — 513 <c>u16</c> at <c>image@0x33F83</c> (far <c>0x43F8:0003</c>).
 /// </summary>
 /// <remarks>
-/// Its generator IS exact (<c>trunc(atan(i/512) · 2880/2pi)</c>, B2), so the runtime computes it
-/// (<c>Atan2Table</c>, the rule that proven formulas may be computed).  It is still extracted here,
-/// because it is data in the executable and the extracted copy is what keeps the generator claim
-/// honest: <c>Atan2TableTests</c> diffs the computed table against this document.
+/// Its generator IS exact (<c>trunc(atan(i/512) · 2880/2pi)</c>), so the runtime computes it
+/// (<c>Atan2Table</c>; a proven formula may be computed).  It is still extracted here, because it
+/// is data in the executable and the extracted copy is what the computed table is checked against.
 /// </remarks>
 internal sealed class Atan2OctantTable : IExeTable
 {

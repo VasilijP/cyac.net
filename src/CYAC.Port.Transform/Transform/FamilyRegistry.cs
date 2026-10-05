@@ -6,7 +6,7 @@ namespace CYAC.Port.Transform.Transform;
 /// The set of family transforms a run may apply, and the <c>--only</c> filter over it.
 /// </summary>
 /// <remarks>
-/// Builders T2…T7 extend the port by adding a <see cref="IFamilyTransform"/> to
+/// A new family is added by registering its <see cref="IFamilyTransform"/> in
 /// <see cref="CreateAll"/> — nothing else in the tool needs to change: the runner asks the registry
 /// which family claims each source, and the manifest and generated README follow from the family's
 /// own metadata.
@@ -36,11 +36,17 @@ public sealed class FamilyRegistry
     public const string MeshFamily = MeshTransform.FamilyName;
 
     /// <summary>
+    /// The family name of the Macintosh edition's graphics forks — optional input, applied only when
+    /// such files are present (<see cref="MacEditionTransform"/>).
+    /// </summary>
+    public const string MacEditionFamily = MacEditionTransform.FamilyName;
+
+    /// <summary>
     /// The families whose source is a standalone file rather than an archive member.  Selecting only
     /// these leaves the EALIB archives untouched.
     /// </summary>
     public static IReadOnlyList<string> StandaloneFamilies { get; } =
-        [ConfigFamily, ExeFamily, ExeTablesFamily];
+        [ConfigFamily, ExeFamily, ExeTablesFamily, MacEditionFamily];
 
     private readonly List<IFamilyTransform> _selected;
 
@@ -65,7 +71,6 @@ public sealed class FamilyRegistry
         [.. CreateAll().Select(f => f.Family), ArchiveFamily, RawFamily];
 
     /// <summary>Every family transform this build of the tool carries.</summary>
-    /// <remarks>Registration point for later builders (T2…T7).</remarks>
     public static IReadOnlyList<IFamilyTransform> CreateAll() =>
     [
         new ConfigTransform(),
@@ -90,6 +95,7 @@ public sealed class FamilyRegistry
         new SpeechTransform(),
         new MusicTransform(),
         new SoundDriverTransform(),
+        new MacEditionTransform(),
     ];
 
     /// <summary>

@@ -47,8 +47,7 @@ public readonly record struct MapActor(
 /// <param name="Z">Ditto.</param>
 /// <param name="Current">
 /// Whether it is the slot <c>g_nav_slot_current_index [0xEF92]</c> names, i.e. the one the compass points
-/// at.  The original's map draws every waypoint identically; the highlight is a port addition (deviation
-/// D4).
+/// at.  The original's map draws every waypoint identically; the highlight is a port addition.
 /// </param>
 /// <param name="Tracks">Whether the slot tracks live actors rather than a fixed point.</param>
 public readonly record struct MapWaypoint(
@@ -58,8 +57,8 @@ public readonly record struct MapWaypoint(
 /// Everything the map draws, as the SIM's own read-only view of the world.
 /// </summary>
 /// <remarks>
-/// The host builds it; the renderer only reads it ("a renderer must never write back into sim
-/// state").  It is deliberately a small value bag rather than a window onto the session: the map
+/// The host builds it; the renderer only reads it and never writes back into sim state.  It is
+/// deliberately a small value bag rather than a window onto the session: the map
 /// must be drawable from a test with three hand-written instances.
 /// </remarks>
 public sealed class MapScene

@@ -4,13 +4,16 @@ using CYAC.Port.Core.Model.World;
 using CYAC.Port.Render;
 using CYAC.Port.Render.Ground;
 using mode13hx.Configuration;
+using mode13hx.Input;
 using mode13hx.Model;
 using Silk.NET.Input;
+using GameControllerAxis = Silk.NET.SDL.GameControllerAxis;
+using GameControllerButton = Silk.NET.SDL.GameControllerButton;
 
 namespace CYAC.Port.Host.Configuration;
 
 /// <summary>
-/// The controls the PoC binds, on top of mode-13hx's built-in five.
+/// The controls the port binds, on top of mode-13hx's built-in five.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,6 +59,60 @@ public static class FlyControls
     /// <summary>Numpad 5 — the original's explicit no-op arm; here it CENTRES the stick.</summary>
     public const ControlEnum StickCentre = ControlEnum.APP_BASE + 8;
 
+    // The ANALOG actions (mode13hx.Input ActionKind.Axis: Control.Value −1..1).  PORT ADDITIONS in
+    // the free slots APP_BASE + 9..13.  The original reads a real joystick through the same two
+    // clamped words the numpad writes, so an analog stick is the original's own input path; only
+    // the device layer is new.
+
+    /// <summary>
+    /// The ANALOG stick's X axis.  <b>+1 = right</b> (<c>g_joystick_x_max_i16 [0xE47E]</c>), −1 =
+    /// left (<c>[0xE47C]</c>); <see cref="Input.KeyboardStick.SetAnalog"/> scales it onto the
+    /// calibration window.
+    /// </summary>
+    public const ControlEnum StickX = ControlEnum.APP_BASE + 9;
+
+    /// <summary>
+    /// The ANALOG stick's Y axis.  <b>+1 = PULL</b> (stick back, climb — <c>y_max</c>,
+    /// <c>[0xE484]</c>, which numpad 2 selects at <c>image@0x0188C</c>); −1 = push (<c>y_min</c>).
+    /// SDL reports a pad's stick pushed forward as −1, which is a push — so the whole axis binds with
+    /// NO invert.
+    /// </summary>
+    public const ControlEnum StickY = ControlEnum.APP_BASE + 10;
+
+    /// <summary>The LOOK axis, X: <b>+1 = right</b>.  Beyond ±0.5 it snaps the cockpit view left / right.</summary>
+    public const ControlEnum LookX = ControlEnum.APP_BASE + 11;
+
+    /// <summary>
+    /// The LOOK axis, Y, with the SAME sign as <see cref="StickY"/>: <b>+1 = stick back</b> = look
+    /// BEHIND, −1 = stick forward = look UP.  The pad reports forward as −1, so this sign needs no
+    /// invert.
+    /// </summary>
+    public const ControlEnum LookY = ControlEnum.APP_BASE + 12;
+
+    /// <summary>
+    /// An ABSOLUTE throttle, <b>0..1</b> = 0..100 %, set through the preset path
+    /// (<c>CockpitKeys.SetThrottleTarget</c>, <c>image@0x2A21E</c>).  Ships UNBOUND: a trigger or a
+    /// throttle slider is the player's choice.
+    /// </summary>
+    public const ControlEnum ThrottleAxis = ControlEnum.APP_BASE + 13;
+
+    // The MENU arrows as controls of their own (APP_BASE + 27..30), so the pad's D-pad can walk the
+    // front end and the ESC menu WITHOUT also being the flight stick.  The keyboard needs none of
+    // them — its arrows already reach both menus through the Stick* edges — and a key bound here is
+    // read exactly like an arrow.
+
+    /// <summary>Menu / front-end UP only (the pad's D-pad up); never the flight stick.</summary>
+    public const ControlEnum MenuUp = ControlEnum.APP_BASE + 27;
+
+    /// <summary>Menu / front-end DOWN only.</summary>
+    public const ControlEnum MenuDown = ControlEnum.APP_BASE + 28;
+
+    /// <summary>Menu / front-end LEFT only.</summary>
+    public const ControlEnum MenuLeft = ControlEnum.APP_BASE + 29;
+
+    /// <summary>Menu / front-end RIGHT only.</summary>
+    public const ControlEnum MenuRight = ControlEnum.APP_BASE + 30;
+
     /// <summary>Cockpit key <c>'8'</c> — throttle +5 % (<c>CockpitKeys.ThrottleUpKey</c>).</summary>
     public const ControlEnum ThrottleUp = ControlEnum.APP_BASE + 16;
 
@@ -87,7 +144,7 @@ public static class FlyControls
     /// <summary>
     /// The EXTERNAL chase view.  The original puts it on Shift-F1 ("Press Shift For External",
     /// a captured frame of the original); mode-13hx's <c>Control</c> table binds plain keys, so
-    /// the PoC uses F2 and <c>v</c> as well.
+    /// the port uses F2 and <c>v</c> as well.
     /// </summary>
     public const ControlEnum ViewExternal = ControlEnum.APP_BASE + 33;
 
@@ -109,9 +166,9 @@ public static class FlyControls
     /// The original's handler flips TWO things: the monitor's display mode
     /// (<c>g_cockpit_region_1.flags [0x3F06]</c> bit 5, <c>image@0x0E1E3</c>) and bit 3 of the
     /// PLAYER's engagement flags byte — the radar-EMITTING bit that the AIM-7's own fire gate reads
-    /// (<c>image@0x0E1DE</c>, and <c>CombatSpawnFireEligibility</c> at <c>image@0x02D42</c>).  W1
+    /// (<c>image@0x0E1DE</c>, and <c>CombatSpawnFireEligibility</c> at <c>image@0x02D42</c>).  The port
     /// drives the display half and publishes the other as
-    /// <c>Render.Cockpit.RadarState.PlayerEmitting</c>; writing it is simulation state, and W6's.
+    /// <c>Render.Cockpit.RadarState.PlayerEmitting</c>; writing it is simulation state.
     /// </remarks>
     public const ControlEnum RadarToggle = ControlEnum.APP_BASE + 72;
 
@@ -126,7 +183,7 @@ public static class FlyControls
     /// </remarks>
     public const ControlEnum Eject = ControlEnum.APP_BASE + 60;
 
-    /// <summary>Toggles between the two views the PoC ships.</summary>
+    /// <summary>Toggles between the cockpit and the external chase view.</summary>
     public const ControlEnum ViewToggle = ControlEnum.APP_BASE + 34;
 
     /// <summary>
@@ -194,10 +251,9 @@ public static class FlyControls
     /// Bound to <c>]</c>, the manual's own key ("SELECTING YOUR WEAPON", p.44).
     /// </summary>
     /// <remarks>
-    /// H26 CORRECTION — H4 bound this to <c>w</c>, which is the original's NAV key
-    /// (<see cref="NavCycle"/>).  The manual gives the weapon keys as <c>]</c> and <c>[</c>, so the
-    /// collision is resolved in the original's favour on both sides; <c>q</c> is kept as an alias
-    /// for the previous slot because H4 shipped it and it collides with nothing.
+    /// Not <c>w</c>, which is the original's NAV key (<see cref="NavCycle"/>): the manual gives the
+    /// weapon keys as <c>]</c> and <c>[</c>.  <c>q</c> is also bound, as an alias for the previous
+    /// slot; it collides with nothing.
     /// </remarks>
     public const ControlEnum WeaponNext = ControlEnum.APP_BASE + 41;
 
@@ -305,7 +361,7 @@ public static class FlyControls
     /// It needs a control of its own because the front end must tell Tab from ESC, and both were on
     /// <see cref="MenuToggle"/>.  Tab keeps opening the ESC menu in flight —
     /// <see cref="Input.ControlInputSource"/> emits <c>FlightMenuKey.Open</c> for this control too —
-    /// so nothing about the in-flight menu changes (M1's own alias survives).
+    /// so nothing about the in-flight menu changes.
     /// </remarks>
     public const ControlEnum FrontEndTab = ControlEnum.APP_BASE + 71;
 
@@ -370,33 +426,61 @@ public static class FlyControls
     /// </summary>
     public const ControlEnum DebugScreenshot = ControlEnum.APP_BASE + 116;
 
-    /// <summary><b>K</b>: back-face culling on / off (<c>--backface-cull</c>).</summary>
+    /// <summary>Back-face culling on / off (<c>--backface-cull</c>); no default key.</summary>
     public const ControlEnum DebugCull = ControlEnum.APP_BASE + 117;
 
-    /// <summary><b>L</b>: the wireframe, off → over the polygons → edges only (<c>--wireframe</c>).</summary>
+    /// <summary>The wireframe, off → over the polygons → edges only (<c>--wireframe</c>); no default key.</summary>
     public const ControlEnum DebugWireframe = ControlEnum.APP_BASE + 118;
 
     /// <summary>
-    /// <b>I</b>: contrasting face colours on / off; <b>Shift+I</b> reshuffles the assignment
-    /// (<c>--face-colors</c>, <c>--face-color-seed</c>).
+    /// Contrasting face colours on / off; with Shift it reshuffles the assignment
+    /// (<c>--face-colors</c>, <c>--face-color-seed</c>).  No default key.
     /// </summary>
     public const ControlEnum DebugFaceColors = ControlEnum.APP_BASE + 119;
 
     /// <summary>
-    /// <b>S</b>: the interior mask made visible, off → binary SILHOUETTE → the interior/ring
-    /// classification over the picture (<c>--mask-view</c>).
+    /// The interior mask made visible, off → binary SILHOUETTE → the interior/ring
+    /// classification over the picture (<c>--mask-view</c>).  No default key.
     /// </summary>
     public const ControlEnum DebugMaskView = ControlEnum.APP_BASE + 120;
+
+    /// <summary>
+    /// <b>J</b>: cycle the physics engine, classic → classic.float → free-float (the "Physics engine" Port
+    /// Settings row).  The switch lands at the next simulation step boundary.
+    /// </summary>
+    /// <remarks>
+    /// Why J:
+    /// <list type="bullet">
+    ///   <item>the ORIGINAL's key ladder (<c>CombatKeyLadder.Arms</c>, the running-sum chain from
+    ///     <c>image@0x0106C</c>) has no arm for <c>'j'</c> 0x6A, <c>'J'</c> 0x4A or Ctrl-J 0x0A;</item>
+    ///   <item>it is not a cockpit fall-through key (<c>cockpit_key_dispatch_gated @image@0x2257C</c>:
+    ///     '1'..'8', 'b', 'f', 'g' — <c>CockpitKeys</c>);</item>
+    ///   <item>the manual's keymap does not use it (T, D, P, the
+    ///     numpad, 1..8, F/G/B, Ctrl-letters are the original's);</item>
+    ///   <item>no other port control binds it; it is still a MENU TYPE-AHEAD letter —
+    ///     <c>ControlInputSource.TypeAheadControl</c> reads index 9 through this control, like every
+    ///     other bound letter.</item>
+    /// </list>
+    /// O reads as zero, U sits beside the Ctrl-U cheat, and D/P/T are the original's.
+    /// </remarks>
+    public const ControlEnum PhysicsToggle = ControlEnum.APP_BASE + 121;
+
+    /// <summary>
+    /// <b>D</b>: the DAMAGE REPORT.  The original's <c>damage_pct_hud_show @image@0x100D0</c> posts "<c>%d%% OF MAX
+    /// DAMAGE</c>" (the manual, p.53); the port appends what is broken — the damage roulette's arms that have fired
+    /// (<c>g_damage_effect_hit_counts [0xF1E0]</c>).
+    /// </summary>
+    public const ControlEnum DamageReport = ControlEnum.APP_BASE + 122;
 }
 
 /// <summary>
 /// What <c>cyac-fly fly</c> takes, on top of mode-13hx's <see cref="CommonOptions"/>.
 /// </summary>
 /// <remarks>
-/// The verb is the default one, so both spellings in the H1 brief work:
+/// The verb is the default one, so both spellings work:
 /// <c>cyac-fly fly --seed-trace …</c> and <c>cyac-fly --headless --seed-trace … --frames N --out DIR</c>.
 /// </remarks>
-[Verb("fly", isDefault: true, HelpText = "Fly the port's integer flight kernel.")]
+[Verb("fly", isDefault: true, HelpText = "Fly the port's verified integer flight kernel.")]
 public sealed class FlyOptions : CommonOptions
 {
     /// <summary>Creates the options and installs the CYAC key bindings.</summary>
@@ -432,6 +516,7 @@ public sealed class FlyOptions : CommonOptions
         Bind(Key.B, FlyControls.Brakes);
         Bind(Key.F, FlyControls.Flaps);
         Bind(Key.G, FlyControls.Gear);
+        Bind(Key.J, FlyControls.PhysicsToggle);          // See FlyControls.PhysicsToggle
 
         // Combat.
         Bind(Key.Space, FlyControls.Fire);
@@ -445,10 +530,10 @@ public sealed class FlyOptions : CommonOptions
         // one physical key carries one mode-13hx Control; ControlInputSource reads them only while
         // Ctrl is held, and still offers them to the menu's type-ahead.
         Bind(Key.Z, FlyControls.NearestBogey);
+        Bind(Key.D, FlyControls.DamageReport);          // The manual's D (p.53)
         Bind(Key.A, FlyControls.NearestFriendly);
-        // The weapon keys are the manual's own `]` and `[` (p.44).  H4 had them on `w`/`q`, and `w`
-        // is the original's NAV key (manual p.53), so `w` goes back to navigation and `q` stays as
-        // a harmless alias for the previous slot.
+        // The weapon keys are the manual's own `]` and `[` (p.44).  `w` is the original's NAV key
+        // (manual p.53); `q` is a harmless alias for the previous slot.
         Bind(Key.RightBracket, FlyControls.WeaponNext);
         Bind(Key.LeftBracket, FlyControls.WeaponPrevious);
         Bind(Key.Q, FlyControls.WeaponPrevious);
@@ -494,12 +579,12 @@ public sealed class FlyOptions : CommonOptions
 
         // The MAP WINDOW's own zoom, and the original's own keys: `.` in, `,` out (image@0x012B2
         // / image@0x012C7, the ladder arms at cooked keys 46 and 44).  Both were unbound in the
-        // port; neither collides with anything the PoC already uses.
+        // port; neither collides with anything else the port uses.
         Bind(Key.Period, FlyControls.MapWindowZoomIn);
         Bind(Key.Comma, FlyControls.MapWindowZoomOut);
 
         // The original's eighteen view keys: F1..F10 with and without Shift.  F1/F2 keep their
-        // H1 meaning when the shift is not held, because F1 IS Forward and F2 IS the cockpit
+        // plain meaning when the shift is not held, because F1 IS Forward and F2 IS the cockpit
         // Back view.
         for (int i = 0; i < 10; i++)
         {
@@ -537,6 +622,91 @@ public sealed class FlyOptions : CommonOptions
             }
         }
     }
+
+    /// <summary>
+    /// The GAMEPAD defaults: what <c>InputMap.Defaults</c> binds on a pad beside the keyboard table
+    /// above (which it seeds from <c>KbControls</c>) and the mouse.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Face buttons are named by POSITION (SDL reports Xbox positions): <c>pad:a</c> is the BOTTOM
+    /// button whatever is printed on it — on the 8BitDo in X-input mode printed <b>B</b> is SDL
+    /// <c>a</c>.
+    /// </para>
+    /// <para>
+    /// The D-pad's up/down/left/right are the throttle ±5 % and chaff / flare in flight, AND the
+    /// <see cref="FlyControls.MenuUp"/>..<see cref="FlyControls.MenuRight"/> arrows, so the front
+    /// end and the ESC menu walk on the pad.  They are deliberately NOT the digital flight stick
+    /// (<see cref="FlyControls.StickForward"/>…): a tap on D-pad up to add throttle would otherwise
+    /// also shove the nose down for as long as it is held.
+    /// </para>
+    /// <para>
+    /// <see cref="FlyControls.ThrottleAxis"/> ships UNBOUND.  The per-platform Y inversion is not a
+    /// binding and lives in <see cref="ApplyPadAxisDefaults"/>.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<(ControlEnum Action, InputSource Source)> PadDefaults { get; } =
+    [
+        (FlyControls.StickX, InputSource.PadAxis(GameControllerAxis.Leftx)),
+        (FlyControls.StickY, InputSource.PadAxis(GameControllerAxis.Lefty)),
+        (FlyControls.LookX, InputSource.PadAxis(GameControllerAxis.Rightx)),
+        (FlyControls.LookY, InputSource.PadAxis(GameControllerAxis.Righty)),
+        (FlyControls.Fire, InputSource.PadAxis(GameControllerAxis.Triggerright, AxisHalf.Positive)),
+        (FlyControls.Brakes, InputSource.PadAxis(GameControllerAxis.Triggerleft, AxisHalf.Positive)),
+        (FlyControls.WeaponPrevious, InputSource.PadButton(GameControllerButton.Leftshoulder)),
+        (FlyControls.WeaponNext, InputSource.PadButton(GameControllerButton.Rightshoulder)),
+        (FlyControls.TargetCycle, InputSource.PadButton(GameControllerButton.A)),   // bottom; also the front end's Select and the menu's Enter
+        (FlyControls.MenuToggle, InputSource.PadButton(GameControllerButton.B)),    // right; ESC: the menu in flight, Back in the front end
+        (FlyControls.Gear, InputSource.PadButton(GameControllerButton.X)),          // left
+        (FlyControls.Flaps, InputSource.PadButton(GameControllerButton.Y)),         // top
+        (FlyControls.ThrottleUp, InputSource.PadButton(GameControllerButton.DpadUp)),
+        (FlyControls.ThrottleDown, InputSource.PadButton(GameControllerButton.DpadDown)),
+        (FlyControls.Chaff, InputSource.PadButton(GameControllerButton.DpadLeft)),
+        (FlyControls.Flare, InputSource.PadButton(GameControllerButton.DpadRight)),
+        (FlyControls.MenuUp, InputSource.PadButton(GameControllerButton.DpadUp)),
+        (FlyControls.MenuDown, InputSource.PadButton(GameControllerButton.DpadDown)),
+        (FlyControls.MenuLeft, InputSource.PadButton(GameControllerButton.DpadLeft)),
+        (FlyControls.MenuRight, InputSource.PadButton(GameControllerButton.DpadRight)),
+        (FlyControls.MenuToggle, InputSource.PadButton(GameControllerButton.Start)),
+        (FlyControls.ViewFunctionKey1 + 8, InputSource.PadButton(GameControllerButton.Back)),   // F9, the map
+        (FlyControls.RadarToggle, InputSource.PadButton(GameControllerButton.Leftstick)),
+        (FlyControls.CockpitToggle, InputSource.PadButton(GameControllerButton.Rightstick)),
+    ];
+
+    /// <summary>
+    /// The default per-axis settings: none — no axis is inverted by default.
+    /// </summary>
+    /// <param name="map">The map <c>InputMap.Defaults</c> just built.</param>
+    /// <remarks>
+    /// Through SDL's game-controller driver a pad reports stick FORWARD as <b>−1</b> on every
+    /// platform, macOS included, and the sign conventions of <see cref="FlyControls.StickY"/> and
+    /// <see cref="FlyControls.LookY"/> are written so that needs no invert.  The Input Devices
+    /// dialog's invert toggle (mode13hx <c>AxisSettings</c>, WHOLE-axis bindings only) is the
+    /// player's override.
+    /// </remarks>
+    public static void ApplyPadAxisDefaults(InputMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        // Forward = −1 = push on both sticks; nothing to invert.
+        _ = map;
+    }
+
+    /// <summary>
+    /// Where <c>controls.json</c> lives, when it is not beside <c>settings.json</c>.
+    /// </summary>
+    /// <remarks>
+    /// Read only on the WINDOWED path (<c>Settings.ControlsStore</c>); a headless run, a replay and a
+    /// scene re-render never open it.  A DIRECTORY is accepted and <c>controls.json</c> is taken
+    /// inside it.
+    /// </remarks>
+    [Option("controls", HelpText = "Where the port's controls.json (keyboard / mouse / gamepad bindings, axis dead zones and inverts, input renames) lives. Default: beside settings.json. A directory is accepted. Windowed runs only; edit it in the ESC menu's Controls... and Input Devices... dialogs.")]
+    public string? ControlsPath { get; set; }
+
+    /// <summary>
+    /// The loaded controls file of a WINDOWED run, or null (headless, replays). Not a
+    /// command-line option.
+    /// </summary>
+    public Settings.ControlsStore? Controls { get; set; }
 
     /// <summary>The scenario-catalog slot to fly, or null for a Test Flight.</summary>
     [Option("mission", HelpText = "Fly a HISTORIC MISSION: a scenario-catalog slot 0..49, or a word matched against the mission titles. Enemies, guns and damage come with it.")]
@@ -616,6 +786,370 @@ public sealed class FlyOptions : CommonOptions
     [Option("custom", HelpText = "Fly a CUSTOM MISSION (the Create Mission sentence) without the menu: <aircraft>/<altitude>/<verb>/<clauses>/<skill>, e.g. p51/10000/jumped/2xme109+3xfw190/good. Words come from the pickers' own tables (strings.json); a count clause is <n>x<enemy>, 1..3 of them joined with '+'. The hex wire form settings.json stores is accepted too.")]
     public string? Custom { get; set; }
 
+    /// <summary>
+    /// The physics engine: <c>classic</c> is the integer kernel alone, drawn raw;
+    /// <c>classic.float</c> is the same aeroplane ramped smoothly through each step; <c>free-float</c>
+    /// integrates the continuous laws on 1-tick sub-steps and projects them onto the integer state every
+    /// step.  Live: the Port Settings row and the J key switch it mid-flight, at a step boundary.
+    /// </summary>
+    /// <remarks>
+    /// The older words <c>float</c> / <c>float-free</c> still parse.
+    /// </remarks>
+    [Option("physics", Default = "classic.float", HelpText = "classic|classic.float|free-float — the physics engine. CLASSIC is the verified integer flight kernel (the original's law, 51.2 steps a second, attitude drawn from 1/8 degree words), drawn exactly as the simulation holds it. CLASSIC.FLOAT (the default) is the same aeroplane step for step (the simulation is byte-identical to classic) drawn from its 1/256 degree state and ramped smoothly through each step, so turns are smooth at 120 Hz. FREE-FLOAT runs the laws in continuous time (1/256 s sub-steps) without the original's truncations - a different aeroplane, for comparison; the AI, damage and instruments read its integer projection every step. The older words float / float-free are still accepted. Switch in flight with J (cycles all three) or the Port Settings row.")]
+    public string? Physics { get; set; }
+
+    /// <summary>
+    /// PRECISE GUNNERY — the gunnery law: <c>precise</c> (the default) or <c>classic</c>.
+    /// A <c>--replay-log</c> takes it from the log (absent = classic, the law of every log recorded before it
+    /// existed); a leashed replay is always classic.
+    /// </summary>
+    [Option("gunnery", HelpText = "precise|classic - the gunnery law. PRECISE (the default; a --replay verification run defaults to classic): every round is a bullet - real guns at their real cyclic rate (the P-51's six .50s at 800 rpm each), real magazines (mirrored into the ammunition counter), a Gaussian scatter per round, gravity, drag and the shooter's own velocity, and a hit is a crossing of the aircraft's shipped model; damage is deterministic and carried per victim. CLASSIC: the original's law byte for byte - one tracer per 64-tick burst scored on the class box, the grey rounds presentation only. Switch in flight with the Port Settings row.")]
+    public string? Gunnery { get; set; }
+
+    /// <summary>PRECISE GUNNERY — the bullet's capsule radius, feet.</summary>
+    [Option("bullet-radius", Default = 0.5, HelpText = "precise gunnery: a bullet is a capsule of this radius in feet - a path within it of a polygon counts as a hit (the 1991 meshes are coarse). Recorded in a session log.")]
+    public double BulletRadius { get; set; } = 0.5;
+
+    /// <summary>PRECISE GUNNERY — the hand on hit power.</summary>
+    [Option("bullet-power", Default = 1.0, HelpText = "precise gunnery: a multiplier on every bullet's damage (damageScale x damageMultiplier x (1 - armour/kappa) / N). Recorded in a session log.")]
+    public double BulletPower { get; set; } = 1.0;
+
+    /// <summary>PRECISE GUNNERY — κ of the armour factor.</summary>
+    [Option("armour-kappa", Default = 16.0, HelpText = "precise gunnery: kappa of the armour factor 1 - armour/kappa on the final damage (armour is the prototype's 0..7); 0 disables armour. Recorded in a session log.")]
+    public double ArmourKappa { get; set; } = 16.0;
+
+    /// <summary>PRECISE GUNNERY — the hit-region knobs
+    /// (<c>Core.Sim.Gunnery.GunneryRegionKnobs.ParseOption</c>).</summary>
+    [Option("gunnery-regions", Default = null, HelpText = "precise gunnery: scale the hit-region law per subsystem, e.g. \"engine.threshold=2,cockpit.factor=0.5\" (subsystems engine, cockpit, fuel, controls, wing, guns, fuselage; factor = how much of a bullet's damage the subsystem's meter takes, threshold = every stage of its damage ladder; 1 = Sim/Gunnery/hit_regions.json's own law). Recorded in a session log.")]
+    public string? GunneryRegions { get; set; }
+
+    /// <summary>PRECISE GUNNERY — the AI ammunition factor
+    /// (<c>Core.Sim.Gunnery.GunneryModule.AiAmmoFactorPermille</c>).</summary>
+    [Option("ai-ammo-factor", Default = 3.0, HelpText = "precise gunnery: every AI aircraft's real per-gun magazines are multiplied by this at installation, always from the full real belt (the player's are never scaled); 1 = the real belts. Recorded in a session log.")]
+    public double AiAmmoFactor { get; set; } = 3.0;
+
+    /// <summary>
+    /// PRECISE GUNNERY — the prop-era toughness (<c>Core.Sim.Gunnery.GunneryModule.PropToughnessPermille</c>):
+    /// the factor on bullet damage dealt TO the WW2 prop-era prototypes (P-47D, P-51D, FW-190A, Me-109E, Me-110B,
+    /// Yak-9, B-17E, B-29, L-5 — the gun table's <c>"era": "ww2-prop"</c>), AI and player victims alike.  Default
+    /// 0.5.
+    /// </summary>
+    [Option("prop-toughness", Default = Core.Sim.Gunnery.GunneryModule.DefaultPropToughnessPermille / 1000.0, HelpText = "precise gunnery: a factor on every bullet's damage dealt TO the WW2 propeller-era aircraft (P-47D, P-51D, FW-190A, Me-109E, Me-110B, Yak-9, B-17E, B-29, L-5), AI and player alike; 0.5 (the default) = twice the health, 1 = the unmodified law. The jets (Me-163B and Me-262A included) are never changed. Recorded in a session log.")]
+    public double PropToughness { get; set; } = Core.Sim.Gunnery.GunneryModule.DefaultPropToughnessPermille / 1000.0;
+
+    /// <summary>
+    /// PRECISE GUNNERY — the collision law (<c>Core.Sim.Gunnery.CollisionLaw</c>): <c>mesh</c> (the default) or
+    /// <c>original</c>.  Precise gunnery only; classic always flies the original's law.
+    /// </summary>
+    [Option("collision", Default = "mesh", HelpText = "precise gunnery: mesh|original - the collision law. MESH (the default): aircraft collide on their drawn (scaled) hit models, tested both ways each step with swept sample points, and BOTH die (the player's sortie ends with COLLISION; no kill credit for ramming); aircraft also die flying into solid scenery (--collision-scenery). ORIGINAL: the game's own law - only an enemy flying into the player dies, on a coarse box, and the player is unharmed. Classic gunnery always flies the original's law. Recorded in a session log.")]
+    public string Collision { get; set; } = "mesh";
+
+    /// <summary>The <c>collision-scenery</c> knob (mesh law only): on (the default) or off.</summary>
+    [Option("collision-scenery", Default = "on", HelpText = "precise gunnery, --collision mesh: on|off - aircraft (the player and the AI) die flying into the theater's solid scenery: mountains, hills (hedges), buildings, hangars, control towers, bridges, SAM sites, city blocks. Flat ground (runways, roads, rivers, fields) and trees never collide. Recorded in a session log.")]
+    public string CollisionScenery { get; set; } = "on";
+
+    /// <summary>The <c>collision-ai-ai</c> knob (mesh law only): on (the default) or off.</summary>
+    [Option("collision-ai-ai", Default = "on", HelpText = "precise gunnery, --collision mesh: on|off - ON (the default): two AI aircraft that collide both die. OFF: an AI-on-AI collision is detected and counted (COLLISION ai-ai-exempt N) but kills neither. A collision with the player, and an AI flying into scenery, are unchanged. Recorded in a session log.")]
+    public string CollisionAiAi { get; set; } = "on";
+
+    /// <summary>
+    /// PRECISE GUNNERY — the AI-aim law (<c>Core.Sim.Gunnery.AiAimLaw</c>): <c>lead</c> (the default),
+    /// <c>scaled</c> or <c>unscaled</c>.
+    /// </summary>
+    [Option("ai-aim", Default = "lead", HelpText = "precise gunnery: lead|scaled|unscaled - how the AI aims. LEAD (the default): the AI's rounds are fired along the gunnery module's own ballistic lead toward the target its engagement attacks (muzzle velocity + shooter velocity, gravity, drag), the kernel's per-shot spray on top, the aim-error sigma scaled as SCALED; the kernel still decides whether and at whom it fires. SCALED: the kernel's own straight-shot aim, the AI shooter's aim-error sigma multiplied by (model size / 4)^k (k = --ai-aim-scale-exponent), so at a smaller model size the AI aims proportionally finer; UNSCALED: the kernel's aim and the difficulty table's sigma whatever the size (the law of older logs). The gun's own dispersion is never scaled. Recorded in a session log.")]
+    public string AiAim { get; set; } = "lead";
+
+    /// <summary>The AI-aim law's exponent k.</summary>
+    [Option("ai-aim-scale-exponent", Default = 1.0, HelpText = "precise gunnery, --ai-aim scaled: the exponent k of sigma_AI x (model size / 4)^k; 1 (the default) = the AI's angular error shrinks in proportion to the target, 0 = no scaling, negative = the error grows at a smaller size. Recorded in a session log.")]
+    public double AiAimScaleExponent { get; set; } = 1.0;
+
+    /// <summary>The AI-aim law a replayed log's header names (absent = unscaled); null for a live run.</summary>
+    public Core.Sim.Gunnery.AiAimLaw? AiAimLawLoaded { get; set; }
+
+    /// <summary>The AI-aim law this run opens with: the replayed log's, else <see cref="AiAim"/>.</summary>
+    public Core.Sim.Gunnery.AiAimLaw AiAimLawResolved => AiAimLawLoaded
+        ?? (string.Equals(AiAim?.Trim(), Core.Sim.Gunnery.AiAimLaws.UnscaledWord, StringComparison.OrdinalIgnoreCase)
+            ? Core.Sim.Gunnery.AiAimLaw.Unscaled
+            : string.Equals(AiAim?.Trim(), Core.Sim.Gunnery.AiAimLaws.ScaledWord, StringComparison.OrdinalIgnoreCase)
+                ? Core.Sim.Gunnery.AiAimLaw.Scaled
+                : Core.Sim.Gunnery.AiAimLaws.Current);   // Lead (and any other word) = the current law
+
+    /// <summary>The exponent a replayed log's header names, ‰; null for a live run.</summary>
+    public int? AiAimScaleExponentPermilleLoaded { get; set; }
+
+    /// <summary>The exponent this run opens with, ‰.</summary>
+    public int AiAimScaleExponentPermilleResolved => AiAimScaleExponentPermilleLoaded
+        ?? (int)Math.Round(AiAimScaleExponent * 1000.0);   // a negative k GROWS the error at a smaller size (an experiment)
+
+    /// <summary>
+    /// PRECISE GUNNERY — the AI's aim error σ_AI per difficulty as ONE option, four comma-separated mrad values
+    /// (Easy,Normal,Hard,Expert; e.g. <c>4,3,2,1</c>).  When given it overrides the four per-level rows
+    /// (<c>ai-aim-sigma-easy</c> …); null = the rows.
+    /// </summary>
+    [Option("ai-aim-sigma", Default = null, HelpText = "precise gunnery: the AI shooter's aim error sigma per difficulty, mrad, four comma-separated numbers Easy,Normal,Hard,Expert (the default is 8,4,3,2 — the difficulty ladder; the earlier setting was 4,3,2,1; each clamped to 0..100), added in quadrature to the gun's own dispersion. Under --ai-aim lead/scaled it is multiplied by (model size / 4)^k, so at the default 2.5 x real the effective error is x 0.625. Overrides the four per-level settings ai-aim-sigma-easy/normal/hard/expert. Recorded in a session log.")]
+    public string? AiAimSigma { get; set; }
+
+    /// <summary>σ_AI at Easy, mrad (the live row "AI aim error: Easy").</summary>
+    [Option("ai-aim-sigma-easy", Default = 8.0, HelpText = "precise gunnery: the AI's aim error sigma at difficulty Easy, mrad (0..100; x 0.625 at the default 2.5 x real model size). --ai-aim-sigma sets all four at once. Recorded in a session log.")]
+    public double AiAimSigmaEasy { get; set; } = 8.0;
+
+    /// <summary>σ_AI at Normal, mrad.</summary>
+    [Option("ai-aim-sigma-normal", Default = 4.0, HelpText = "precise gunnery: the AI's aim error sigma at difficulty Normal, mrad (0..100; x 0.625 at the default 2.5 x real model size). Recorded in a session log.")]
+    public double AiAimSigmaNormal { get; set; } = 4.0;
+
+    /// <summary>σ_AI at Hard, mrad.</summary>
+    [Option("ai-aim-sigma-hard", Default = 3.0, HelpText = "precise gunnery: the AI's aim error sigma at difficulty Hard, mrad (0..100; x 0.625 at the default 2.5 x real model size). Recorded in a session log.")]
+    public double AiAimSigmaHard { get; set; } = 3.0;
+
+    /// <summary>σ_AI at Expert, mrad.</summary>
+    [Option("ai-aim-sigma-expert", Default = 2.0, HelpText = "precise gunnery: the AI's aim error sigma at difficulty Expert, mrad (0..100; x 0.625 at the default 2.5 x real model size). Recorded in a session log.")]
+    public double AiAimSigmaExpert { get; set; } = 2.0;
+
+    /// <summary>
+    /// PRECISE GUNNERY — the AI's LEAD FRACTION λ per difficulty as ONE option, four comma-separated values 0..1
+    /// (Easy,Normal,Hard,Expert).  When given it overrides the four per-level rows; null = the rows.
+    /// </summary>
+    [Option("ai-lead-fraction", Default = null, HelpText = "precise gunnery, --ai-aim lead: how much of the ballistic lead the AI pilot applies, per difficulty, four comma-separated numbers 0..1 Easy,Normal,Hard,Expert (the default is 0.4,0.65,0.85,1 — the difficulty ladder, the lever that separates the levels; the earlier setting was 1,1,1,1). 1 = the full lead solution; 0 = the kernel's own straight-shot aim (the AI under-leads, the scaled law's aim); in between, the round goes along the direction that fraction of the way from the kernel's aim to the lead. Overrides the four per-level settings ai-lead-fraction-easy/normal/hard/expert. Recorded in a session log.")]
+    public string? AiLeadFraction { get; set; }
+
+    /// <summary>Λ at Easy (the live row "AI lead: Easy").</summary>
+    [Option("ai-lead-fraction-easy", Default = 0.4, HelpText = "precise gunnery, --ai-aim lead: the fraction (0..1) of the ballistic lead the AI applies at difficulty Easy; 1 = full lead, 0 = the kernel's own aim. Recorded in a session log.")]
+    public double AiLeadFractionEasy { get; set; } = 0.4;
+
+    /// <summary>Λ at Normal.</summary>
+    [Option("ai-lead-fraction-normal", Default = 0.65, HelpText = "precise gunnery, --ai-aim lead: the fraction (0..1) of the ballistic lead the AI applies at difficulty Normal. Recorded in a session log.")]
+    public double AiLeadFractionNormal { get; set; } = 0.65;
+
+    /// <summary>Λ at Hard.</summary>
+    [Option("ai-lead-fraction-hard", Default = 0.85, HelpText = "precise gunnery, --ai-aim lead: the fraction (0..1) of the ballistic lead the AI applies at difficulty Hard. Recorded in a session log.")]
+    public double AiLeadFractionHard { get; set; } = 0.85;
+
+    /// <summary>Λ at Expert.</summary>
+    [Option("ai-lead-fraction-expert", Default = 1.0, HelpText = "precise gunnery, --ai-aim lead: the fraction (0..1) of the ballistic lead the AI applies at difficulty Expert. Recorded in a session log.")]
+    public double AiLeadFractionExpert { get; set; } = 1.0;
+
+    /// <summary>σ_AI at a level 0..3, mrad (the per-level option).</summary>
+    /// <param name="level">The level.</param>
+    public double AiAimSigmaLevel(int level) => level switch
+    {
+        0 => AiAimSigmaEasy,
+        1 => AiAimSigmaNormal,
+        2 => AiAimSigmaHard,
+        _ => AiAimSigmaExpert,
+    };
+
+    /// <summary>Sets σ_AI at a level 0..3, mrad.</summary>
+    /// <param name="level">The level.</param>
+    /// <param name="value">The value.</param>
+    public void SetAiAimSigmaLevel(int level, double value)
+    {
+        switch (level)
+        {
+            case 0: AiAimSigmaEasy = value; break;
+            case 1: AiAimSigmaNormal = value; break;
+            case 2: AiAimSigmaHard = value; break;
+            default: AiAimSigmaExpert = value; break;
+        }
+    }
+
+    /// <summary>Λ at a level 0..3 (the per-level option).</summary>
+    /// <param name="level">The level.</param>
+    public double AiLeadFractionLevel(int level) => level switch
+    {
+        0 => AiLeadFractionEasy,
+        1 => AiLeadFractionNormal,
+        2 => AiLeadFractionHard,
+        _ => AiLeadFractionExpert,
+    };
+
+    /// <summary>Sets λ at a level 0..3.</summary>
+    /// <param name="level">The level.</param>
+    /// <param name="value">The value.</param>
+    public void SetAiLeadFractionLevel(int level, double value)
+    {
+        switch (level)
+        {
+            case 0: AiLeadFractionEasy = value; break;
+            case 1: AiLeadFractionNormal = value; break;
+            case 2: AiLeadFractionHard = value; break;
+            default: AiLeadFractionExpert = value; break;
+        }
+    }
+
+    /// <summary>
+    /// Spreads the one-option forms (<see cref="AiAimSigma"/>, <see cref="AiLeadFraction"/>) into the four per-level
+    /// options and clears them, so the settings store (whose rows are per level) and every later sortie of the run
+    /// read the command line's values.  Called by <c>PortSettingsStore.Open</c> before the command-line pass.
+    /// </summary>
+    /// <exception cref="FormatException">An option is not four numbers.</exception>
+    public void SpreadAiDifficultyTables()
+    {
+        if (!string.IsNullOrWhiteSpace(AiAimSigma))
+        {
+            Core.Sim.Gunnery.DifficultyTable sigma = Core.Sim.Gunnery.DifficultyTable.Parse(
+                AiAimSigma, Core.Sim.Gunnery.DifficultyTable.MaxAiAimSigmaMrad, "ai-aim-sigma");
+            for (int level = 0; level < Core.Sim.Gunnery.DifficultyTable.LevelCount; level++)
+            {
+                SetAiAimSigmaLevel(level, sigma[level] / 1000.0);
+            }
+
+            AiAimSigma = null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(AiLeadFraction))
+        {
+            Core.Sim.Gunnery.DifficultyTable lead = Core.Sim.Gunnery.DifficultyTable.Parse(
+                AiLeadFraction, Core.Sim.Gunnery.DifficultyTable.MaxAiLeadFraction, "ai-lead-fraction");
+            for (int level = 0; level < Core.Sim.Gunnery.DifficultyTable.LevelCount; level++)
+            {
+                SetAiLeadFractionLevel(level, lead[level] / 1000.0);
+            }
+
+            AiLeadFraction = null;
+        }
+    }
+
+    /// <summary>The σ_AI table a replayed log's header names (absent = 4/3/2/1 mrad); null for a live
+    /// run.</summary>
+    public Core.Sim.Gunnery.DifficultyTable? AiAimSigmaLoaded { get; set; }
+
+    /// <summary>The λ table a replayed log's header names (absent = 1.0 everywhere); null for a live run.</summary>
+    public Core.Sim.Gunnery.DifficultyTable? AiLeadFractionLoaded { get; set; }
+
+    /// <summary>
+    /// The σ_AI table this run opens with, 1/1000 mrad: the replayed log's, else <see cref="AiAimSigma"/> when given,
+    /// else the four per-level options.
+    /// </summary>
+    /// <exception cref="FormatException"><see cref="AiAimSigma"/> is not four numbers.</exception>
+    public Core.Sim.Gunnery.DifficultyTable AiAimSigmaResolved => AiAimSigmaLoaded
+        ?? (string.IsNullOrWhiteSpace(AiAimSigma)
+            ? Core.Sim.Gunnery.DifficultyTable.From(
+                AiAimSigmaEasy, AiAimSigmaNormal, AiAimSigmaHard, AiAimSigmaExpert, Core.Sim.Gunnery.DifficultyTable.MaxAiAimSigmaMrad)
+            : Core.Sim.Gunnery.DifficultyTable.Parse(AiAimSigma, Core.Sim.Gunnery.DifficultyTable.MaxAiAimSigmaMrad, "ai-aim-sigma"));
+
+    /// <summary>The λ table this run opens with, 1/1000 (as <see cref="AiAimSigmaResolved"/>).</summary>
+    /// <exception cref="FormatException"><see cref="AiLeadFraction"/> is not four numbers.</exception>
+    public Core.Sim.Gunnery.DifficultyTable AiLeadFractionResolved => AiLeadFractionLoaded
+        ?? (string.IsNullOrWhiteSpace(AiLeadFraction)
+            ? Core.Sim.Gunnery.DifficultyTable.From(
+                AiLeadFractionEasy, AiLeadFractionNormal, AiLeadFractionHard, AiLeadFractionExpert, Core.Sim.Gunnery.DifficultyTable.MaxAiLeadFraction)
+            : Core.Sim.Gunnery.DifficultyTable.Parse(AiLeadFraction, Core.Sim.Gunnery.DifficultyTable.MaxAiLeadFraction, "ai-lead-fraction"));
+
+    /// <summary>
+    /// PRECISE GUNNERY — the CALIBRATION GUNNER (a headless instrument, never a live sortie): <c>fly</c> (the
+    /// pursuit pilot steering at a ballistic lead solution, firing the player's own guns),
+    /// <c>astern</c>/<c>quarter</c>/ <c>beam</c>/<c>abeam</c>/<c>high</c> (a fixed-geometry gun mount re-placed every
+    /// <c>--gunner-period</c> seconds at that angle off a target's tail), or <c>observe</c> (the plain --pursue
+    /// pilot; measures the AI's fire at the player).
+    /// </summary>
+    [Option("gunner", HelpText = "DEVELOPER/CALIBRATION (headless only, never recorded): fly|astern|quarter|beam|abeam|high|observe - runs the precise-gunnery calibration gunner instead of a rendered sortie and writes its census (--gunner-out). fly = the pursuit pilot steering at a ballistic lead solution and firing the player's guns only when the predicted miss is inside the target's silhouette; astern/quarter/beam/abeam/high = a gun mount re-placed every --gunner-period seconds at 0/30/60/90 degrees off the target's tail (high = 60 degrees above it) at --gunner-range, firing the lead solution; observe = the plain --pursue pilot, measuring the AI's fire at the player.")]
+    public string? Gunner { get; set; }
+
+    /// <summary>The victim class the gunner hunts (an engagement prototype name, e.g. <c>Me-109E</c>); null =
+    /// any.</summary>
+    [Option("gunner-target", HelpText = "--gunner: the victim prototype to hunt (e.g. P-51D, FW-190A, Me-109E, F-86E, MiG-15, MiG-21MF, B-17E); 'list' prints the mission's prototypes and exits. Default: the nearest live aircraft.")]
+    public string? GunnerTarget { get; set; }
+
+    /// <summary>The shooter battery (a gun-table aircraft name); null = the player's own.</summary>
+    [Option("gunner-gun", HelpText = "--gunner (mount modes): the gun-table aircraft whose slot-0 battery the mount fires (e.g. P-51D, F-86E); default the player's own battery.")]
+    public string? GunnerGun { get; set; }
+
+    /// <summary>The mount's range, feet.</summary>
+    [Option("gunner-range", Default = 750.0, HelpText = "--gunner (mount modes): the range the mount is placed at, ft (world units).")]
+    public double GunnerRange { get; set; } = 750.0;
+
+    /// <summary>The range limit for firing, feet.</summary>
+    [Option("gunner-limit", Default = 1500.0, HelpText = "--gunner: never fire beyond this range, ft.")]
+    public double GunnerLimit { get; set; } = 1500.0;
+
+    /// <summary>Seconds between two re-placements of the mount.</summary>
+    [Option("gunner-period", Default = 3.0, HelpText = "--gunner (mount modes): seconds between two re-placements of the mount (it flies straight at the target's velocity in between).")]
+    public double GunnerPeriod { get; set; } = 3.0;
+
+    /// <summary>Simulated seconds the census runs.</summary>
+    [Option("gunner-seconds", Default = 300.0, HelpText = "--gunner: simulated seconds to run (the sortie may end sooner).")]
+    public double GunnerSeconds { get; set; } = 300.0;
+
+    /// <summary>Where the census JSON goes.</summary>
+    [Option("gunner-out", HelpText = "--gunner: write the census as JSON here (it is also printed).")]
+    public string? GunnerOut { get; set; }
+
+    /// <summary>An aim error for the gunner, mrad (per round, in quadrature with the gun's dispersion); 0 = perfect
+    /// aim.</summary>
+    [Option("gunner-aim-error", Default = 0.0, HelpText = "--gunner (mount modes): an extra aim error per round, mrad, added in quadrature to the gun's own dispersion (0 = perfect aim; 3 = the AI's Normal sigma).")]
+    public double GunnerAimError { get; set; }
+
+    /// <summary>The fly-mode pilot's pitch gain (pull per degree of elevation error).</summary>
+    [Option("gunner-pitch-gain", Default = 4.0, HelpText = "--gunner fly: the pilot's pull per degree of elevation error between the nose and the lead solution.")]
+    public double GunnerPitchGain { get; set; } = 4.0;
+
+    /// <summary>The fly-mode pilot's lift-vector roll gain (0 = the bank-to-bearing law).</summary>
+    [Option("gunner-roll-gain", Default = 2.0, HelpText = "--gunner fly: the lift-vector law's aileron per degree of roll error (default 2; 0 = the pursuit pilot's own bank-to-bearing law with the elevation pitch law).")]
+    public double GunnerRollGain { get; set; } = 2.0;
+
+    /// <summary>The hit-model law the census flies (instrument only): its header word; null = the current
+    /// law.</summary>
+    [Option("gunner-hit-model", HelpText = "--gunner: fly the census under this hit-model law (inflated-critical-path = the next-crossing exit, inflated-critical-path-last-exit = the last exit); default the current law.")]
+    public string? GunnerHitModel { get; set; }
+
+    /// <summary>The "fired at the player" radius of the observe census, feet.</summary>
+    [Option("gunner-reach", Default = 300.0, HelpText = "--gunner observe: an AI round counts as fired AT the player when its closest approach is within this many ft.")]
+    public double GunnerReach { get; set; } = 300.0;
+
+    /// <summary>The observe census with the player invincible (a labelled instrument cheat: longer
+    /// samples).</summary>
+    [Option("gunner-invincible", Default = false, HelpText = "--gunner observe: make the player's aircraft invincible (a labelled instrument cheat, as the mount's) so the census runs its full length; the AI's hits on the player are still counted, but pay no points.")]
+    public bool GunnerInvincible { get; set; }
+
+    /// <summary>The collision law a replayed log's header names (absent = original; set by <c>SessionLogs</c>); null
+    /// for a live run.</summary>
+    public Core.Sim.Gunnery.CollisionLaw? CollisionLawLoaded { get; set; }
+
+    /// <summary>The collision law this run opens with: the replayed log's, else <see cref="Collision"/>.</summary>
+    public Core.Sim.Gunnery.CollisionLaw CollisionLawResolved => CollisionLawLoaded
+        ?? (string.Equals(Collision?.Trim(), Core.Sim.Gunnery.CollisionLaws.OriginalWord, StringComparison.OrdinalIgnoreCase)
+            ? Core.Sim.Gunnery.CollisionLaw.Original
+            : Core.Sim.Gunnery.CollisionLaw.Mesh);
+
+    /// <summary>The scenery knob a replayed log's header names; null for a live run.</summary>
+    public bool? CollisionSceneryLoaded { get; set; }
+
+    /// <summary>The scenery knob this run opens with: the replayed log's, else
+    /// <see cref="CollisionScenery"/>.</summary>
+    public bool CollisionSceneryResolved => CollisionSceneryLoaded
+        ?? !string.Equals(CollisionScenery?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The AI ↔ AI knob a replayed log's header names; null for a live run.</summary>
+    public bool? CollisionAiAiLoaded { get; set; }
+
+    /// <summary>The AI ↔ AI knob this run opens with: the replayed log's, else <see cref="CollisionAiAi"/>.</summary>
+    public bool CollisionAiAiResolved => CollisionAiAiLoaded
+        ?? !string.Equals(CollisionAiAi?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// PRECISE GUNNERY — the <c>model-scale</c> knob (<c>Core.Model.World.ModelScale</c>): every aircraft class
+    /// (every engagement prototype's class: P-47D … B-52D, the L-5 and the Truck) drawn AND, in precise gunnery, hit
+    /// at the shipped mesh size × this factor about its own origin.  The value is the size in MULTIPLES OF REAL
+    /// SIZE — 4.0 = the game's own drawn size (byte-inert), 1.0 = real size, 0.8 … 8.0; the factor is value / 4.
+    /// </summary>
+    /// <remarks>
+    /// The default is <c>Core.Model.World.ModelScale.DefaultTimesReal</c> (2.5).
+    /// </remarks>
+    [Option("model-scale", Default = Core.Model.World.ModelScale.DefaultTimesReal, HelpText = "Model size in multiples of the real aeroplane: 4.0 = the game's own drawn size; 2.5 (the default, the tuned size); 1.0 = real size; 0.8 .. 8.0. Every aircraft (and the truck) is drawn - and in precise gunnery hit, its muzzles included - at this size, rotating about its own centre; on the ground it is lowered so its wheels stay on the runway (the shift fades out two ground clearances up). Positions, speeds, ballistics, scenery, clouds and effects keep their size; the external camera comes closer with it (--chase-scale-follow). Classic gunnery ignores it for hits (the class box decides). Recorded in a session log.")]
+    public double ModelScale { get; set; } = Core.Model.World.ModelScale.DefaultTimesReal;
+
+    /// <summary>
+    /// PRECISE GUNNERY — <see cref="Gunnery"/> resolved: unset is PRECISE, except under <see cref="Replay"/>, which
+    /// checks against the original and is classic unless the word says otherwise (the
+    /// <see cref="DtCarryResolved"/> rule).
+    /// </summary>
+    internal bool PreciseGunneryResolved =>
+        Gunnery?.Trim() switch
+        {
+            { Length: > 0 } value => !string.Equals(value, "classic", StringComparison.OrdinalIgnoreCase),
+            _ => !Replay,
+        };
+
     /// <summary>Which of the theater's type-6 sites the Test Flight spawns on.</summary>
     [Option("site", Default = 0, HelpText = "Which type-6 theater site FREE.S's at_site marker draws (the original draws it at random with prng_rand_bounded @image@0x09FD0). 0..2 in every shipped theater.")]
     public int Site { get; set; }
@@ -662,6 +1196,214 @@ public sealed class FlyOptions : CommonOptions
     [Option("replay", Default = false, HelpText = "Headless: drive the kernel from the trace's RECORDED inputs and compare every post-step master block against the trace's S7 record.")]
     public bool Replay { get; set; }
 
+    /// <summary>
+    /// The SESSION FLIGHT RECORDER: record every sortie to <c>&lt;home&gt;/recordings/</c>.
+    /// </summary>
+    /// <remarks>
+    /// A settings row (<c>record</c>, Developer) with this twin.  Windowed sorties follow it (default on);
+    /// a HEADLESS run records only when <c>--record on</c> is literally on its command line (so automated
+    /// render runs do not litter the folder) — see <see cref="RecordsSessions"/>.
+    /// </remarks>
+    [Option("record", Default = "on", HelpText = "on|off - the session flight recorder: every sortie's inputs, step by step, to <home>/recordings/session_<date>_<time>.cyaclog (a few hundred KB for a 20-minute sortie), so it can be replayed exactly with --replay-log. Windowed sorties record by default; a --headless run records only with an explicit --record on. Recording only observes - it never changes a step.")]
+    public string? Record { get; set; }
+
+    /// <summary>Where recordings go (default <c>&lt;home&gt;/recordings</c>).</summary>
+    [Option("record-dir", HelpText = "Where the session flight recorder writes (default: <home>/recordings).")]
+    public string? RecordDirectory { get; set; }
+
+    /// <summary>Replay a recorded sortie.</summary>
+    [Option("replay-log", HelpText = "Replay a recorded sortie (.cyaclog, or plain JSON) and verify it against its checkpoints: headless by default (exit 0 when every checkpoint and the final state match, 1 with the first divergent step); with --watch in a window, drawn normally. The log decides the sortie and every simulation option (mission, physics, fate, cheats...); such options on the command line are ignored and listed. An EMULATOR recording (.ftr) replays LEASHED: every step pinned to the genuine machine's recorded state (exit 0, or 1 on a pinning failure; the flight half's first divergence is reported).")]
+    public string? ReplayLog { get; set; }
+
+    /// <summary>Draw the replay in a window.</summary>
+    [Option("watch", Default = false, HelpText = "With --replay-log: watch the replay in the normal window instead of verifying it headless. Keys that would change the simulation (eject, physics, restart) are ignored while it plays.")]
+    public bool Watch { get; set; }
+
+    /// <summary>Make every divergence a failure.</summary>
+    [Option("strict", Default = false, HelpText = "With --replay-log: fail on a free-float divergence (exact per platform only) and on a data-tree mismatch too; without it they are warnings.")]
+    public bool Strict { get; set; }
+
+    /// <summary>
+    /// Set by <c>--replay-log &lt;emulator recording&gt; --watch</c> (not a command-line option): every door that
+    /// opens a sortie (<c>Program.OpenSession</c>) then opens this recording LEASHED instead.
+    /// </summary>
+    public string? LeashRecordingPath { get; set; }
+
+    /// <summary>The leashed replay's combat trace: a path, or <c>none</c> to re-simulate the pool.</summary>
+    [Option("leash-ctr", HelpText = "With --replay-log / --movie of an EMULATOR recording (.ftr): the combat trace (.ctr, taken with --combat-trace-pool and stage CS10) that pins the enemies, projectiles and effects; 'none' re-simulates the pool around the pinned player (enemies may drift). Default: <base>.leash.ctr beside the trace or in the combat-traces folder.")]
+    public string? LeashCtr { get; set; }
+
+    /// <summary>The leashed replay's session facts when the recording has no <c>.session.json</c> sidecar.</summary>
+    [Option("session", HelpText = "With --replay-log / --movie of an EMULATOR recording: the sortie the recording flew, for a trace without its .session.json sidecar (or to override it): 'mission=N|WORD', 'custom=SPEC' or 'test-flight', plus ',site=K' and ',difficulty=D' (comma-separated). The aircraft always comes from the trace.")]
+    public string? SessionOverride { get; set; }
+
+    /// <summary>Which sortie of a multi-flight emulator recording to replay (1-based).</summary>
+    [Option("sortie", Default = 1, HelpText = "With --replay-log / --movie of an EMULATOR recording that flew more than one sortie: which one (1-based; a sortie starts at a scene-start frame).")]
+    public int Sortie { get; set; } = 1;
+
+    /// <summary>Render a recorded sortie OFFLINE to a movie.</summary>
+    [Option("movie", HelpText = "Render a recorded sortie (.cyaclog) OFFLINE to a movie: no window, no device, no wall clock - output frame k shows simulated time --from + k*--speed/--fps, the simulation stepped from the log at its own 51.22 Hz and the presentation drawn at the remainder (classic.float / free-float move smoothly through a step; classic, or --present-player raw, keeps the original's stepping). Writes frame_%06d.png + movie.json into --out (tier A), or pipes to ffmpeg with --pipe (tier B). Resolution = -w/-h. The camera follows the views the pilot RECORDED (the cockpit for a log that predates view recording) unless --camera-track, --camera-preset or an explicit --view says otherwise. An EMULATOR recording (the .ftr flight trace of a deterministic emulator replay, with its .session.json sidecar and a .leash.ctr combat trace) renders through the LEASHED REPLAY: the port draws the genuine machine's own recorded state, pinned every step.")]
+    public string? Movie { get; set; }
+
+    /// <summary>A settings.json-shaped profile applied for the movie only.</summary>
+    [Option("profile", HelpText = "With --movie (or an audio-only --replay-log --wav): a settings.json-shaped file whose rows (look, effects, sound...) apply to this render only; rows it leaves out take their BUILT-IN defaults, and the live settings.json is never read for them nor written. Its 'physics' row is IGNORED (with a notice): physics changes the simulation, so the replay's recorded engine and switches rule. Use --present-player raw for the classic look of a classic.float log.")]
+    public string? Profile { get; set; }
+
+    /// <summary>Output frames per second.</summary>
+    [Option("fps", Default = 60.0, HelpText = "With --movie: output frames per second (24, 30, 60, 120, 480... any positive number).")]
+    public double MovieFps { get; set; }
+
+    /// <summary>Simulated seconds per output second.</summary>
+    [Option("speed", Default = 1.0, HelpText = "With --movie: simulated seconds per output second - 1 is real time, 0.25 is 4x slow motion (render at --fps 480 --speed 0.25 and play at 120, or conform in the editor).")]
+    public double MovieSpeed { get; set; }
+
+    /// <summary>The first simulated second rendered.</summary>
+    [Option("from", Default = 0.0, HelpText = "With --movie: the simulated second of the first frame (the replay still runs from take-off to get there).")]
+    public double MovieFrom { get; set; }
+
+    /// <summary>The last simulated second rendered.</summary>
+    [Option("to", Default = -1.0, HelpText = "With --movie: the last simulated second to render (default: the end of the recording).")]
+    public double MovieTo { get; set; }
+
+    /// <summary>The camera track file.</summary>
+    [Option("camera-track", HelpText = "With --movie: a JSON camera track, keyframes in simulated seconds: {\"format\":\"cyac-camera-track/1\",\"keys\":[{\"t\":0,\"mode\":\"cockpit\"},{\"t\":5,\"mode\":\"chase\",\"blend\":1},{\"t\":9,\"mode\":\"free\",\"eye\":[x,y,z],\"hpr\":[h,p,r]},{\"t\":14,\"mode\":\"locked\",\"eye\":[x,y,z],\"target\":\"player|lock|object:0x4D05\",\"ease\":\"smooth\"},{\"t\":20,\"mode\":\"circling\"}]}. mode = any --view word, free or locked; world units and degrees as --camera; ease cut|linear|smooth between free/locked keys; blend softens a cut into a view key; a circling key with orbit-phase (degrees from behind, default 0) and/or orbit-period (s, default 12) is an orbit anchored at its t. A track only needs keys for the span it covers (before its first key the first key holds). Without it the movie follows the log's recorded views (--dump-track exports them as a track to edit), a --camera-preset, or an explicit --view held for the whole movie.")]
+    public string? CameraTrack { get; set; }
+
+    /// <summary>A clip camera preset for <c>--movie</c>.</summary>
+    [Option("camera-preset", HelpText = "With --movie: a CLIP CAMERA instead of the recorded views, for the 'interesting spot' workflow: flyby (F10, the point latched at --from; longer clips show repeated passes) | chase (Shift-F1) | tail (F7, over the player's tail at the locked target) | orbit (Shift-F9 circling ANCHORED at the clip: it starts behind the aeroplane at --from and goes once round every 12 s) | target (Shift-F8, behind the locked target) | target-cockpit (Shift-F7). The three target presets need a lock and fall back to chase without one. Combine with --from/--to/--speed/--fps; --camera-track wins over it. The sound follows this camera too.")]
+    public string? CameraPreset { get; set; }
+
+    /// <summary>Export a log's recorded views as an editable camera track.</summary>
+    [Option("dump-track", Min = 2, Max = 2, HelpText = "<log> <out.json> - write the views the pilot recorded in a sortie log as an editable camera track (cyac-camera-track/1), then exit; --from/--to keep only the span a clip needs (the view in effect at --from becomes the first key). Feed the edited file back with --movie <log> --camera-track <out.json>.")]
+    public IEnumerable<string>? DumpTrack { get; set; }
+
+    /// <summary>Stream frames to ffmpeg with these output arguments.</summary>
+    [Option("pipe", HelpText = "With --movie: stream raw frames (rgb0, W*H*4 bytes each) to ffmpeg found on PATH (never linked) followed by THESE arguments, e.g. ProRes 422 HQ for the Resolve timeline: --pipe=\"-c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le out.mov\", or AV1 for delivery: --pipe=\"-c:v libsvtav1 -crf 30 -preset 6 -pix_fmt yuv420p10le out.mkv\". Write it with '=' (the value starts with '-'). Without ffmpeg on PATH the movie says so and writes the PNG sequence instead.")]
+    public string? Pipe { get; set; }
+
+    /// <summary>The WAV to mux into the ffmpeg output.</summary>
+    [Option("mux", HelpText = "With --movie --pipe: a WAV of the same replay (from --wav) passed to ffmpeg as the second input, cut to the clip's simulated span (from frame 0's simulated time). At --speed other than 1 it is retimed as --mux-retime says.")]
+    public string? Mux { get; set; }
+
+    /// <summary>How <c>--mux</c> fits the audio to a movie at <c>--speed</c> other than 1.</summary>
+    [Option("mux-retime", Default = "tape", HelpText = "tape|tempo|none - with --movie --mux at --speed other than 1: TAPE (default) resamples the audio so it slows (or speeds up) with the picture and its pitch follows, like a tape (4x slow motion = two octaves down); TEMPO keeps the pitch (an ffmpeg atempo chain); NONE muxes the audio at its own speed, for retiming in the editor. At --speed 1 all three are the same.")]
+    public string? MuxRetime { get; set; }
+
+    /// <summary>The sortie's events timeline (kills, hits, ejections, crashes, the end).</summary>
+    [Option("events", HelpText = "[out.json] - with --replay-log (headless): print the sortie's EVENTS TIMELINE - kills (with the victim's type), hits on the player, ejections, crashes/landings, the mission end - each with its step and simulated second, to find the interesting spots for --movie --from/--to; with a file name it is also written there as JSON. The kills are printed after every headless replay anyway; a movie's sidecar lists the events inside its span.")]
+    /// <remarks>
+    /// The value is optional, which CommandLineParser cannot express: <see cref="Program.WithOptionalValues"/> turns a
+    /// bare <c>--events</c> into <c>--events=-</c> (<see cref="EventsPrintOnly"/>) before the parse.
+    /// </remarks>
+    public string? Events { get; set; }
+
+    /// <summary>The <see cref="Events"/> value a bare <c>--events</c> stands for: print, write no file.</summary>
+    public const string EventsPrintOnly = "-";
+
+    /// <summary>The audio pass without frames.</summary>
+    [Option("audio-only", Default = false, HelpText = "With --movie and --wav: render only the replay's audio track (the same as --replay-log <log> --wav <file>); bit-identical to the WAV a --movie pass of the same replay writes.")]
+    public bool AudioOnly { get; set; }
+
+    /// <summary>How the player's aeroplane is presented in a movie.</summary>
+    [Option("present-player", Default = "normal", HelpText = "normal|raw - with --movie: 'raw' draws the player's aeroplane (and the camera on it) from the step boundary's integer pose whatever the engine, the original's 51.22 Hz stepping - for comparison shots of a classic.float log. Presentation only: classic and classic.float run the same simulation.")]
+    public string? PresentPlayer { get; set; }
+
+    /// <summary>PNG encoder threads.</summary>
+    [Option("movie-threads", Default = 0, HelpText = "With --movie: PNG encoder threads (0 = automatic, 2 to 4).")]
+    public int MovieThreads { get; set; }
+
+    /// <summary>
+    /// With <c>--movie</c>: also write the SCENE DUMP of these output frames (<c>frame_%06d.scene.json</c> in
+    /// <c>--out</c>, the F12 dump format <c>cyac-scene/1</c>), so a frame of a clip can be re-rendered and
+    /// scrutinised with <c>--render-scene</c>.
+    /// </summary>
+    [Option("movie-scene", HelpText = "With --movie: also write the F12 scene dump (frame_%06d.scene.json, cyac-scene/1) of these output frame indices, comma-separated (e.g. 59 or 0,59,120), into --out, so a clip's frame can be re-rendered with --render-scene and its wireframe/contrast switches.")]
+    public string? MovieScene { get; set; }
+
+    /// <summary>
+    /// A shallow copy of this run's options for a replay the FRONT END opens (Replays… → Watch / Render…, the
+    /// debrief's "watch last sortie"): <see cref="Sim.SessionLogs.ApplyReplay"/> and the movie renderer write the
+    /// log's sortie and their own switches into the copy, so the live run's options are never touched.  The lists it
+    /// shares with the original are the command line's, which nothing mutates.
+    /// </summary>
+    public FlyOptions CopyForReplay() => (FlyOptions)MemberwiseClone();
+
+    /// <summary>Whether <c>--record</c> was literally on the command line (set by <c>Program.Run</c>).</summary>
+    public bool RecordNamedOnCommandLine { get; set; }
+
+    /// <summary>
+    /// Set by <c>Program.Run</c> for a real run: only an ARMED options object ever records, so every test
+    /// and tool that builds its own <see cref="FlyOptions"/> can never write into a recordings folder by
+    /// accident.
+    /// </summary>
+    public bool RecorderArmed { get; set; }
+
+    /// <summary>The log <c>--replay-log</c> loaded, once <c>Program</c> has read it.</summary>
+    public Core.Sim.InputLog? ReplayLogLoaded { get; set; }
+
+    /// <summary>
+    /// The hit-region knobs a replayed log's header names (set by <c>SessionLogs</c>); wins over
+    /// <see cref="GunneryRegions"/>.  Null for a live run.
+    /// </summary>
+    public Core.Sim.Gunnery.GunneryRegionKnobs? GunneryRegionKnobsLoaded { get; set; }
+
+    /// <summary>
+    /// A replayed log's hit-model law and AI ammunition factor (set by <c>SessionLogs</c>; the factor null = the
+    /// law before the AI ammunition factor existed).  <see cref="ReplayGunneryLawLoaded"/> false for a live run,
+    /// which flies the current laws and <see cref="AiAmmoFactor"/>.
+    /// </summary>
+    public bool ReplayGunneryLawLoaded { get; set; }
+
+    /// <summary>The replayed log's hit-model law (see <see cref="ReplayGunneryLawLoaded"/>).</summary>
+    public Core.Sim.Gunnery.HitModelLaw HitModelLoaded { get; set; } = Core.Sim.Gunnery.HitModelLaws.Current;
+
+    /// <summary>The replayed log's AI ammunition factor, ‰, or null for the law before the factor existed (see
+    /// <see cref="ReplayGunneryLawLoaded"/>).</summary>
+    public int? AiAmmoFactorPermilleLoaded { get; set; }
+
+    /// <summary>The model scale a replayed log's header names, ‰ (set by <c>SessionLogs</c>); null for a live
+    /// run.</summary>
+    public int? ModelScalePermilleLoaded { get; set; }
+
+    /// <summary>The model scale this run opens with, ‰: the replayed log's, else <see cref="ModelScale"/>.</summary>
+    public int ModelScalePermilleResolved => ModelScalePermilleLoaded
+        ?? Core.Model.World.ModelScale.FromTimesReal(ModelScale);
+
+    /// <summary>The replayed log's model-scale pivot law (set by <c>SessionLogs</c>); null for a live run.</summary>
+    public Core.Model.World.ModelScaleLaw? ModelScaleLawLoaded { get; set; }
+
+    /// <summary>The pivot law this run opens with: the replayed log's, else ground-fade.</summary>
+    public Core.Model.World.ModelScaleLaw ModelScaleLawResolved => ModelScaleLawLoaded ?? Core.Model.World.ModelScaleLaw.GroundFade;
+
+    /// <summary>The prop-era toughness a replayed log's header names, ‰ (absent = 1000; set by <c>SessionLogs</c>);
+    /// null for a live run.</summary>
+    public int? PropToughnessPermilleLoaded { get; set; }
+
+    /// <summary>The prop-era toughness this run opens with, ‰: the replayed log's, else
+    /// <see cref="PropToughness"/>.</summary>
+    public int PropToughnessPermilleResolved => PropToughnessPermilleLoaded
+        ?? (int)Math.Round(Math.Max(0.0, PropToughness) * 1000.0);
+
+    /// <summary>The AI ammunition factor this run opens with, ‰ (or null: a log recorded before the factor existed).</summary>
+    public int? AiAmmoFactorPermilleResolved => ReplayGunneryLawLoaded
+        ? AiAmmoFactorPermilleLoaded
+        : (int)Math.Round(Math.Max(0.0, AiAmmoFactor) * 1000.0);
+
+    /// <summary>The hit-model law this run opens with.</summary>
+    public Core.Sim.Gunnery.HitModelLaw HitModelResolved => ReplayGunneryLawLoaded
+        ? HitModelLoaded
+        : Core.Sim.Gunnery.HitModelLaws.Current;   // A live run flies the newest law
+
+    /// <summary>
+    /// Whether sorties of this run are recorded: only when <see cref="RecorderArmed"/>; never while replaying (either
+    /// kind) or from a trace seed; a headless run only with an explicit <c>--record on</c>; a window run as
+    /// <see cref="Record"/> says.
+    /// </summary>
+    public bool RecordsSessions =>
+        RecorderArmed && ReplayLog is null && ReplayLogLoaded is null && !Replay && SeedTrace is null
+        && !string.Equals(Record?.Trim(), "off", StringComparison.OrdinalIgnoreCase)
+        && (!Headless || RecordNamedOnCommandLine);
+
     /// <summary>The host frame time the headless run pretends elapsed.</summary>
     [Option("frame-seconds", Default = 1.0 / 60.0, HelpText = "Headless: the wall time each rendered host frame stands for.")]
     public double FrameSeconds { get; set; }
@@ -683,14 +1425,6 @@ public sealed class FlyOptions : CommonOptions
     [Option("fov", Default = CameraLens.DefaultHorizontalFovDegrees, HelpText = "Horizontal field of view in degrees (default = the original's own 102.68°, derived from its projector's 2^7-pixel focal length).")]
     public double Fov { get; set; }
 
-    /// <summary>Run in a window; full screen is the player's default (see <see cref="ApplyPlayerDefaults"/>).</summary>
-    [Option("windowed", Default = false, HelpText = "Run in a window of --width x --height instead of full screen. Full screen is the default; -f/--fullscreen is accepted and names that default.")]
-    public bool Windowed { get; set; }
-
-    /// <summary>Present without vertical sync; vsync is the player's default (see <see cref="ApplyPlayerDefaults"/>).</summary>
-    [Option("no-vsync", Default = false, HelpText = "Present frames as fast as the GPU allows, tearing included. VSync is the default; -v/--vsync is accepted and names that default.")]
-    public bool NoVSync { get; set; }
-
     /// <summary>Which view the frame is drawn from.</summary>
     [Option("view", Default = "cockpit", HelpText = "Which of the original's eighteen view keys to start in: cockpit|back|left|right|up|down (F1..F6), chase|extback|extright|extleft|below|above (Shift-F1..F6), planetotarget (F7), targettoplane (F8), flyby (F10), targetcockpit (Shift-F7), exttarget (Shift-F8), circling (Shift-F9), missile (Shift-F10). F9 (map) is out of scope.")]
     public string? View { get; set; }
@@ -707,6 +1441,22 @@ public sealed class FlyOptions : CommonOptions
     [Option("chase-elevation", Default = CameraRig.DefaultChaseElevationDegrees, HelpText = "External view: the camera's elevation above the aircraft, in degrees.")]
     public double ChaseElevation { get; set; }
 
+    /// <summary>
+    /// PRECISE GUNNERY — whether the external views follow the <c>model-scale</c> size: the chase distance (and
+    /// the fly-by point, the circling radius) × the factor, the field of view ×
+    /// factor^<see cref="ChaseFovExponent"/>.
+    /// </summary>
+    [Option("chase-scale-follow", Default = "on", HelpText = "on|off: with a --model-scale other than the game's own 4.0, the external views stand off the aeroplane by the chase distance times (size / 4) - the fly-by point and the circling view too - and narrow the field of view by (size / 4)^--chase-fov-exponent. The cockpit views, the missile view and a movie's camera preset or track are never changed. Presentation only.")]
+    public string ChaseScaleFollow { get; set; } = "on";
+
+    /// <summary>PRECISE GUNNERY — the field-of-view exponent of <see cref="ChaseScaleFollow"/> (fov ×
+    /// factor^k).</summary>
+    /// <remarks>
+    /// The default is <c>FlightRasterizer.DefaultChaseFovExponent</c> (0.2).
+    /// </remarks>
+    [Option("chase-fov-exponent", Default = FlightRasterizer.DefaultChaseFovExponent, HelpText = "with --chase-scale-follow on: the external views' field of view is multiplied by (model size / 4) to this power; 0 keeps it, 1 narrows it fully, 0.2 (the default) a little. Presentation only.")]
+    public double ChaseFovExponent { get; set; } = FlightRasterizer.DefaultChaseFovExponent;
+
     /// <summary>A hard Manhattan draw-distance ceiling; 0 = none.</summary>
     /// <remarks>
     /// The port draws effectively unlimited visibility and the scene is 747 instances, so <b>0
@@ -721,7 +1471,7 @@ public sealed class FlyOptions : CommonOptions
     public bool ClassicCull { get; set; }
 
     /// <summary>How stippled records are drawn.</summary>
-    [Option("alpha", Default = "on", HelpText = "Translucency: on (composite record[+4]'s measured coverage as a real alpha — propeller discs, shadows, clouds, canopy glass), off (draw them solid), or dither (RETRO: quantise that same alpha to 0/1 through an 8x8 ordered matrix in SCREEN space at the host's own pixel pitch, so a 50% record is a checkerboard of single host pixels and a soft puff a radial gradient of dots; edges stay analytic unless --edges hard). 'stipple' and 'classic' are accepted as aliases of 'dither'.")]
+    [Option("alpha", Default = "on", HelpText = "Translucency: on (composite record[+4]'s measured coverage as a real alpha — propeller discs, shadows, clouds, canopy glass), off (draw them solid), or dither (RETRO: quantise that same alpha to 0/1 through an 8x8 ordered matrix in SCREEN space at the host's own pixel pitch, so a 50% record is a checkerboard of single host pixels and a soft puff a radial gradient of dots; edges stay analytic unless --edges hard). 'stipple' and 'classic' are accepted as aliases of 'dither'. How SMOKE is drawn is --smoke-render.")]
     public string? Alpha { get; set; }
 
     /// <summary>How a fragment's AREA term is resolved.</summary>
@@ -753,8 +1503,8 @@ public sealed class FlyOptions : CommonOptions
     /// </summary>
     /// <remarks>
     /// Presentation only.  It exists because the effect classes (<c>smoke</c>, <c>explosio</c>) are
-    /// spawned by the combat kernel at moments a headless sortie cannot be made to reach on demand —
-    /// H5a §6 B1 — so the only honest way to PHOTOGRAPH how they look is to put one in front of the
+    /// spawned by the combat kernel at moments a headless sortie cannot be made to reach on demand,
+    /// so the only honest way to PHOTOGRAPH how they look is to put one in front of the
     /// lens and say so.
     /// </remarks>
     [Option("effect-probe", HelpText = "Inspection: draw one instance of this mesh class (e.g. smoke, explosio) 60 world units ahead of the camera, to photograph how an effect looks. Presentation only.")]
@@ -783,19 +1533,18 @@ public sealed class FlyOptions : CommonOptions
     public string? SmokeGrowth { get; set; }
 
     /// <summary>A tuning multiplier on the grown smoke radii.</summary>
-    /// <remarks>H24 raised the DEFAULT from 1.0 to 1.3; 1.0 is H23's look.</remarks>
-    [Option("smoke-size", Default = 1.3, HelpText = "Multiplier on the grown smoke disc radii (1 = the original's own law; 1.3 = the default, a little bigger than the original's). Presentation only.")]
+    [Option("smoke-size", Default = 0.83, HelpText = "Multiplier on the grown smoke disc radii (1 = the original's own law; 0.83 = the default, a little smaller than the original's). Presentation only.")]
     public double SmokeSize { get; set; }
 
     /// <summary>The long-lived presentation smoke layer.</summary>
-    [Option("smoke-trail", Default = "on", HelpText = "on|off — bear a PRESENTATION puff for every puff spawn and let it live --smoke-life times longer, so a wreck trails a real column (an authorised deviation). 'off' is the look: the sim's own 15 puffs, drawn as the original draws them.")]
+    [Option("smoke-trail", Default = "on", HelpText = "on|off — bear a PRESENTATION puff for every puff the simulation spawns and let it live --smoke-life times longer, so a wreck trails a real column (an authorised deviation). 'off' is the look: the sim's own 15 puffs, drawn as the original draws them.")]
     public string? SmokeTrail { get; set; }
 
     /// <summary>The life multiplier for the presentation layer's puffs.</summary>
-    [Option("smoke-life", Default = 3.0, HelpText = "Multiplier on a presentation puff's life over the original's (5 s damage trail / 25 s wreck column / 45 s stationary). 3 = the default (15 / 75 / 135 s); 1 = the original's durations with the layer still on. Presentation only.")]
+    [Option("smoke-life", Default = 4.0, HelpText = "Multiplier on a presentation puff's life over the original's (5 s damage trail / 25 s wreck column / 45 s stationary). 4 = the default (20 / 100 / 180 s); 1 = the original's durations with the layer still on. Presentation only.")]
     public double SmokeLife { get; set; }
 
-    /// <summary>Which span H23's size ramp runs over for a presentation puff.</summary>
+    /// <summary>Which span the size ramp runs over for a presentation puff.</summary>
     [Option("smoke-ramp", Default = "original", HelpText = "original|stretched — which span the growth ramp (25 -> 200 world units) runs over for a LAYER puff: 'original' (the default) reaches full size in the original's own 5/25/45 s and then HOLDS it while the puff keeps climbing, so a puff is never smaller than the original's at the same age; 'stretched' spreads the ramp over the whole --smoke-life, which grows more slowly and reads thinner mid-life. Both end at the same radii. Presentation only.")]
     public string? SmokeRamp { get; set; }
 
@@ -808,7 +1557,7 @@ public sealed class FlyOptions : CommonOptions
     public string? WreckSmoke { get; set; }
 
     /// <summary>The wreck trail's cadence.</summary>
-    [Option("wreck-smoke-interval", Default = CYAC.Port.Core.Sim.Session.SmokeTrail.DefaultWreckIntervalSeconds, HelpText = "Seconds between the wreck trail's puffs (0.12 = the tuned default; 0.25 was the first one tried; the original's own damage row emits every 4 s, which is 1,600 ft apart at fighter speed). Presentation only.")]
+    [Option("wreck-smoke-interval", Default = CYAC.Port.Core.Sim.Session.SmokeTrail.DefaultWreckIntervalSeconds, HelpText = "Seconds between the wreck trail's puffs (0.15 = the tuned default; 0.12 and 0.25 were tried before it; the original's own damage row emits every 4 s, which is 1,600 ft apart at fighter speed). Presentation only.")]
     public double WreckSmokeInterval { get; set; }
 
     /// <summary>The wreck trail's palette index.</summary>
@@ -829,8 +1578,8 @@ public sealed class FlyOptions : CommonOptions
     [Option("debrief", Default = "on", HelpText = "on|off — draw the post-mission DEBRIEF when the sortie ends: the `.S` module's own get_debrief_text verdict (or, for a death, the strings.bin 'Augured in' family), the post-mission mode 4/5/6 and the gunnery census. 'off' keeps the fate banner alone.")]
     public string? Debrief { get; set; }
 
-    /// <summary>H25 CHEAT — report N slot-destroyed events to the mission module.</summary>
-    [Option("mission-kills", Default = 0, HelpText = "CHEAT, for photographs: tell the mission module that actor slots 1..N were destroyed, through the VERIFIED dispatch (image@0x08C72) with those slots' own near pointers. It destroys nothing; the module's own guard and counters do the rest. Exists because the headless test pilot cannot win a dogfight.")]
+    /// <summary>CHEAT — report N slot-destroyed events to the mission module.</summary>
+    [Option("mission-kills", Default = 0, HelpText = "CHEAT, for photographs: tell the mission module that actor slots 1..N were destroyed, through the ported dispatch (image@0x08C72) with those slots' own near pointers. It destroys nothing; the module's own guard and counters do the rest. Exists because the headless test pilot cannot win a dogfight.")]
     public int MissionKills { get; set; }
 
     /// <summary>Force the sortie to end as a SURVIVOR at a stated simulated second.</summary>
@@ -883,15 +1632,37 @@ public sealed class FlyOptions : CommonOptions
 
     /// <summary>Whether the HUD text widgets stay on over the map.</summary>
     /// <remarks>
-    /// They do in the original: <c>a captured frame of the original shows heading, altitude, speed, G, THR, VSI and
+    /// They do in the original: a captured frame of the original shows heading, altitude, speed, G, THR, VSI and
     /// <c>ZOOM:1</c> in yellow over the map, which is the non-forward-view mask <c>0x2F7</c>
     /// (<c>HudMask</c>, <c>image@0x0C620</c>).
     /// </remarks>
     [Option("map-hud", Default = "on", HelpText = "on|off — keep the HUD text widgets over the map. ON is the ORIGINAL's behaviour. OFF gives a clean map for a photograph.")]
     public string? MapHud { get; set; }
 
+    /// <summary>The CHIMNEY test scenario: static smoke generators around the spawn.</summary>
+    [Option("chimneys", Default = 0, HelpText = "TEST SCENARIO: place N static smoke generators ('chimneys') on the ground in a ring around the player's spawn; each bears a grey column puff (kind 3) every --chimney-interval seconds, rising and drifting under the original's own puff law, so a big column builds up in any mission. 0 = none.")]
+    public int Chimneys { get; set; }
+
+    [Option("chimney-interval", Default = 0.4, HelpText = "Seconds between one chimney's puffs (with --chimneys).")]
+    public double ChimneyInterval { get; set; }
+
+    [Option("chimney-radius", Default = 4000.0, HelpText = "The chimney ring's radius around the spawn, in feet (with --chimneys).")]
+    public double ChimneyRadius { get; set; }
+
+    /// <summary>How smoke puffs are drawn: soft discs or volumetric balls.</summary>
+    [Option("smoke-render", Default = "splat", HelpText = "How smoke puffs (and chaff, the explosion puff) are drawn: disc (each record a soft translucent disc, a fragment per pixel), volumetric (puffs as balls of participating medium: each pixel's ray accumulates optical depth front to back, clipped at the opaque depth and split at the nearest fragment, no fragments stored) or splat (the same balls as screen-space sprites accumulated into a reduced-resolution buffer per tile - --smoke-resolution - then upsampled with a depth fade: the fast path for smoke filling the screen; the default, at half resolution, because the difference is visible only if you stop the action). Under --alpha off all draw solid.")]
+    public string? SmokeRender { get; set; }
+
+    /// <summary>The splat look's cell size.</summary>
+    [Option("smoke-resolution", Default = "half", HelpText = "SPLAT smoke only: the accumulation buffer's resolution - full (a cell per pixel), half (2x2 pixels per cell, a quarter of the work) or quarter (4x4, a sixteenth). Smoke is low-frequency; half is hard to tell from full.")]
+    public string? SmokeResolution { get; set; }
+
+    /// <summary>The volumetric look's centre-to-edge profile exponent.</summary>
+    [Option("smoke-profile", Default = 2, HelpText = "VOLUMETRIC smoke only: the centre-to-edge profile exponent p of a puff ball's optical depth, k·n^p with n the normalised chord. 1 = the physical sphere (its rims read as onion rings where hundreds overlap), 2 = the soft disc's own 1-(d/R)^2 (default), 4 = the smoother (1-(d/R)^2)^2 bump.")]
+    public int SmokeProfile { get; set; }
+
     /// <summary>A tuning multiplier on a grown smoke disc's coverage.</summary>
-    [Option("smoke-density", Default = 1.0, HelpText = "Multiplier on a grown smoke disc's coverage (1 = the record's own 25 % under the soft falloff; the original's three masks are disjoint, so its overlapped puff core is 75 % solid — try 2..3 to match). Presentation only.")]
+    [Option("smoke-density", Default = 0.9, HelpText = "Multiplier on a grown smoke disc's coverage (1 = the record's own 25 % under the soft falloff; the original's three masks are disjoint, so its overlapped puff core is 75 % solid — try 2..3 to match). Presentation only.")]
     public double SmokeDensity { get; set; }
 
     /// <summary>The player aeroplane's INTERIOR MASK (<c>Raster/InteriorMask.cs</c>).</summary>
@@ -900,7 +1671,7 @@ public sealed class FlyOptions : CommonOptions
 
     // ------------------------------------------------------------------------------------------
     // The RENDER SCRUTINY switches.  Command-line
-    //   twins of the K / L / I keys and F12, so a headless capture and the --render-scene re-render
+    //   twins of the render-scrutiny controls and F12, so a headless capture and the --render-scene re-render
     //   can ask for the same picture as the interactive session.  Deliberately NOT Port Settings rows: a saved
     //   "wireframe only" would be a surprise at the next launch, and these are instruments.
     // ------------------------------------------------------------------------------------------
@@ -910,7 +1681,7 @@ public sealed class FlyOptions : CommonOptions
     public string? BackfaceCull { get; set; }
 
     /// <summary>The wireframe mode.</summary>
-    [Option("wireframe", Default = "off", HelpText = "off|overlay|only — polygon EDGES (the L key cycles them in flight): 'overlay' draws them over the filled polygons with hidden edges removed by the depth test, 'only' draws nothing but the edges. One host pixel wide at 1920, scaled with the window (--wire-width).")]
+    [Option("wireframe", Default = "off", HelpText = "off|overlay|only — polygon EDGES (no key by default; the Controls dialog can bind 'Wireframe cycle'): 'overlay' draws them over the filled polygons with hidden edges removed by the depth test, 'only' draws nothing but the edges. One host pixel wide at 1920, scaled with the window (--wire-width).")]
     public string? Wireframe { get; set; }
 
     /// <summary>The edge line's colour.</summary>
@@ -944,6 +1715,10 @@ public sealed class FlyOptions : CommonOptions
     /// <summary>re-render a scene dump instead of flying.</summary>
     [Option("render-scene", HelpText = "Re-render a scene dump written by F12 (shot_*.scene.json) to a PNG and exit: the static test case. Output = --out (a .png path, or a directory that gets <dump name>.png; default beside the dump). --width/--height re-size the target; --wireframe, --backface-cull, --face-colors, --face-color-seed, --seam-mask, --edges, --alpha, --tile and --threads override the dump's own values when given on the command line.")]
     public string? RenderScene { get; set; }
+
+    /// <summary>Time the scene re-render: repeat it and report the frame time alone.</summary>
+    [Option("render-repeat", Default = 0, HelpText = "With --render-scene: after the first render, re-render the same scene N more times and print the per-frame render time (min / mean ms) with the frame's fragment count — mesh building and PNG writing excluded. A measurement knob only.")]
+    public int RenderRepeat { get; set; }
 
     [Option("bitmap-explosions", Default = "on", HelpText = "on|off — the Graphics menu's `Bitmap Explosions` option (g_bitmap_explosions_flag [0xC31E]). ON draws the exp.rle sprite for a record whose +0x0C fork byte is non-zero (image@0x03EDF); OFF draws the six-disc particle burst the original falls back to. The shipped yeager.cfg has it ON.")]
     public string? BitmapExplosions { get; set; }
@@ -984,11 +1759,11 @@ public sealed class FlyOptions : CommonOptions
     [Option("target-cycle", Default = 0, HelpText = "queue the lock-on's LIST key (the ladder's cooked 0x27, MissionSession.TargetCycleKey — 'Enter' at the window) every N frames, so a headless sortie acquires a target and the five TARGET views (F7, F8, Shift-F7, Shift-F8) have an anchor. 0 (the default) is off.")]
     public int TargetCycle { get; set; }
 
-    /// <summary>H8 addendum — the DEGENERATE-PROJECTION watch.</summary>
+    /// <summary>The DEGENERATE-PROJECTION watch.</summary>
     [Option("projection-census", Default = false, HelpText = "watch every projected polygon and report, per class, the largest screen span it produced, with the record index, the instance's distance from the eye and the record's nearest view-space Z. A polygon over 4x the screen diagonal is a mesh sitting ON the camera and is counted as TRIPPED.")]
     public bool ProjectionCensus { get; set; }
 
-    /// <summary>H7 D3 / H8 §11.8 — do not draw the PLAYER's own aeroplane.</summary>
+    /// <summary>Do not draw the PLAYER's own aeroplane.</summary>
     [Option("no-player-mesh", Default = false, HelpText = "Do not draw the player's own aircraft in the external views — the companion to --camera that asked for, and the discriminator that says whether a suspect polygon belongs to the player's mesh or to something else.")]
     public bool NoPlayerMesh { get; set; }
 
@@ -1031,28 +1806,55 @@ public sealed class FlyOptions : CommonOptions
     public string? Fate { get; set; }
 
     /// <summary>How long the wreck is held before the sortie is over.</summary>
-    [Option("fate-hold", Default = CYAC.Port.Core.Sim.Session.PlayerFate.DefaultHoldSeconds, HelpText = "How many seconds the wreck is held after it comes to rest before the sortie is over (and --respawn restarts). The original goes to the debrief four frames after the verdict instead (image@0x1004A arms [0xC390] := frame + 4).")]
+    [Option("fate-hold", Default = CYAC.Port.Core.Sim.Session.PlayerFate.DefaultHoldSeconds, HelpText = "How many seconds the wreck is held after it comes to rest before the sortie is over (and --respawn restarts). The original goes to the debrief four frames after the verdict instead (image@0x1004A arms [0xC390] := frame + 4). An ejection does not wait for it: that sortie ends when the pilot lands (image@0x2C9E5).")]
     public double FateHold { get; set; }
 
     /// <summary>Scripted Shift-E for a headless run.</summary>
     [Option("eject-at", Default = -1.0, HelpText = "Headless: pull the Shift-E EJECT handle at this simulated second (image@0x012F8, the manual's 500-mph rule and all). Negative is off; at the window the key is Shift-E.")]
     public double EjectAt { get; set; }
 
-    /// <summary>H9 CHEAT — arm the player's own death deadline.</summary>
+    /// <summary>CHEAT — arm the player's own death deadline.</summary>
     [Option("player-death-at", Default = -1.0, HelpText = "CHEAT (labelled): arm the player's own DEATH DEADLINE ([0xBD06]) at this simulated second, so a headless sortie can actually be shot down — the ported sustain tick then runs the whole real death path (image@0x0FE3C). An initial-state edit and nothing else; negative (the default) is off.")]
     public double PlayerDeathAt { get; set; }
-
-    /// <summary>Draw the text readout over the frame in the window; see <see cref="DrawReadout"/>.</summary>
-    [Option("readout", Default = false, HelpText = "Draw the text readout over the frame in the WINDOW. The window never draws it unless asked - it is an instrument, and a player would see a wall of text over the game. A headless run draws it into every saved frame unless --no-readout says otherwise.")]
-    public bool Readout { get; set; }
 
     /// <summary>Do not draw the text readout over the frame.</summary>
     [Option("no-readout", Default = false, HelpText = "Do not draw the text readout over the frame — for photographing the scene itself. The headless summary still prints every line.")]
     public bool NoReadout { get; set; }
 
-    /// <summary>Let the rasterizer wait for a free frame slot; fast mode is the player's default (see <see cref="ApplyPlayerDefaults"/>).</summary>
-    [Option("no-fast", Default = false, HelpText = "Switch mode-13hx's fast mode OFF: the rasterizer waits for a free frame slot instead of dropping its oldest unread frame. Fast mode is the default; --fast is accepted and names that default.")]
+    /// <summary>
+    /// The PLAYER defaults: the game starts full screen with
+    /// vsync and the engine's fast mode on, and without the text readout, unless the command line opts out of
+    /// each with <c>--windowed</c>, <c>--no-vsync</c>, <c>--no-fast</c>, or opts in to the readout with
+    /// <c>--readout</c>.  The engine's own <c>--fullscreen</c> / <c>--vsync</c> / <c>--fast</c> switches stay
+    /// (hidden among the developer options) and win when given; <see cref="ApplyPlayerDefaults"/> folds the
+    /// four into them before anything reads <see cref="CommonOptions.Fullscreen"/>.
+    /// </summary>
+    [Option("windowed", Default = false, HelpText = "Run in a window of --width x --height instead of full screen.")]
+    public bool Windowed { get; set; }
+
+    [Option("no-vsync", Default = false, HelpText = "Do not wait for the display's refresh (vsync is on by default).")]
+    public bool NoVsync { get; set; }
+
+    [Option("no-fast", Default = false, HelpText = "Turn the engine's fast mode off (the rasterizer then waits for a free frame slot instead of dropping its oldest unread frame).")]
     public bool NoFast { get; set; }
+
+    [Option("readout", Default = false, HelpText = "Draw the text readout (frame, flight and combat lines) over the picture. Off by default for play; --no-readout forces it off even in developer runs that turn it on.")]
+    public bool Readout { get; set; }
+
+    /// <summary>Whether the text readout is drawn: <c>--readout</c> and not <c>--no-readout</c>.</summary>
+    public bool DrawReadout => Readout && !NoReadout;
+
+    /// <summary>
+    /// Folds the player switches into the engine's: full screen unless <c>--windowed</c>, vsync unless
+    /// <c>--no-vsync</c>, fast mode unless <c>--no-fast</c>.  An explicit engine switch (<c>--fullscreen</c>,
+    /// <c>--vsync</c>, <c>--fast</c>) is already true and stays true.  Called once, before the window opens.
+    /// </summary>
+    public void ApplyPlayerDefaults()
+    {
+        Fullscreen = Fullscreen || !Windowed;
+        VSync = VSync || !NoVsync;
+        Fast = Fast || !NoFast;
+    }
 
     /// <summary>Do not draw the <c>sun</c> object.</summary>
     [Option("no-sun", Default = false, HelpText = "Do not draw the `sun` object — the single white disc the engine keeps 100 world units above the camera (scene_or_mission_state_reset @image@0x0C461 + alloc_slot_a_camera_pos_update @image@0x2DC9D).")]
@@ -1148,12 +1950,20 @@ public sealed class FlyOptions : CommonOptions
     [Option("smooth-objects", Default = "on", HelpText = "on|off — interpolate the drawn pose of pool objects the engagement queue integrates in coarse steps (far bandits), so they fly instead of teleporting. Presentation only; the simulation is untouched. Off draws every object at its sim pose.")]
     public string? SmoothObjects { get; set; }
 
+    /// <summary>Presentation-side motion smoothing of the drawn poses (the forward ramp).</summary>
+    [Option("motion-smoothing", Default = "extrapolate", HelpText = "extrapolate|off (ramp = extrapolate) — draw every pool object and the grey rounds, and let the classic.float / free-float engines draw the player's aeroplane (and the camera), moving smoothly THROUGH each simulation step along the forward ramp (the presenter's carried remainder; pool objects from their own per-step motion, rounds from their own flight law), so the fixed 51.2 Hz simulation presents smoothly at 120 Hz and above; the classic engine always draws the player raw. Never interpolates (the newest state is always what is drawn, plus a forward ramp). A far bandit the AI moves in coarse jumps stays with --smooth-objects. Presentation only; the simulation and every replay are untouched. Off draws the newest sim state as it is, repeated until the next step.")]
+    public string? MotionSmoothing { get; set; }
+
+    /// <summary>The ramp's slope: the step's frozen increment (default) or the opt-in rate ramp.</summary>
+    [Option("motion-ramp", Default = "frozen", HelpText = "frozen|rate-ramp — how --motion-smoothing ramps through a step. FROZEN (default) moves at the step's own constant rate. RATE-RAMP also ramps the ramp's SLOPE from the previous step's increment to this step's (the step's end point is the same); measured no better, because the 51.2 Hz simulation changes a turn's rate in whole-unit jumps that a trend overshoots. Presentation only.")]
+    public string? MotionRamp { get; set; }
+
     /// <summary>The AI node sleep cap (play profile).</summary>
-    [Option("ai-sleep-cap", Default = -2, HelpText = "cap an AI engagement node's sleep at N master-counter SECONDS. 0 = the node runs every frame, so a far bandit is moved every frame instead of once every 2-4 s (THE DEFAULT everywhere since - a play-test ruled it harmless after flying it; measured: the AI's decisions land on the same frames and the RNG draws the same count); 1 = at most one second; -1 = the original's law. Unset: 0, except under --replay, which verifies against the original and keeps -1 unless you say otherwise. The script deadlines and the acquisition timers are absolute and untouched; see EngagementNodeContext.SleepCapSeconds.")]
+    [Option("ai-sleep-cap", Default = -2, HelpText = "cap an AI engagement node's sleep at N master-counter SECONDS. 0 = the node runs every frame, so a far bandit is moved every frame instead of once every 2-4 s (the default everywhere: a play-test ruled it harmless after flying it; measured: the AI's decisions land on the same frames and the RNG draws the same count); 1 = at most one second; -1 = the original's law. Unset: 0, except under --replay, which verifies against the original and keeps -1 unless you say otherwise. The script deadlines and the acquisition timers are absolute and untouched; see EngagementNodeContext.SleepCapSeconds.")]
     public int AiSleepCap { get; set; }
 
     /// <summary>The admitter's cold start (play profile).</summary>
-    [Option("ai-admitter-cold-start", HelpText = "on|off - let the periodic re-engagement admitter run from the mission's first frame instead of only after something has first attacked you. The original opens that gate only once an enemy has acquired YOU ([0xF0CE], image@0x0BC23), so bandits that lose sight of you - typically jets, which leave the ±130 degree search cone within seconds of a tail chase - are never re-committed and simply fly their cruise leg out of the sortie (temp/queue/Q2_report.md). On, a drifting bandit is periodically re-committed through the game's own commit arm and comes back. Unset: on, except under --replay, which verifies against the original and keeps it off unless you say otherwise. Not byte-exact; see EngagementLifecycleContext.AdmitterColdStart.")]
+    [Option("ai-admitter-cold-start", HelpText = "on|off - let the periodic re-engagement admitter run from the mission's first frame instead of only after something has first attacked you. The original opens that gate only once an enemy has acquired YOU ([0xF0CE], image@0x0BC23), so bandits that lose sight of you - typically jets, which leave the ±130 degree search cone within seconds of a tail chase - are never re-committed and simply fly their cruise leg out of the sortie. On, a drifting bandit is periodically re-committed through the game's own commit arm and comes back. Unset: on, except under --replay, which verifies against the original and keeps it off unless you say otherwise. Not byte-exact; see EngagementLifecycleContext.AdmitterColdStart.")]
     public string? AiAdmitterColdStart { get; set; }
 
     /// <summary>
@@ -1172,6 +1982,21 @@ public sealed class FlyOptions : CommonOptions
             _ => !Replay,
         };
 
+    /// <summary>The AI's sub-unit carry (play profile).</summary>
+    [Option("ai-dt-carry", HelpText = "on|off - let the AI keep the fraction of every per-node rate*dt/256 step it scales by the node's time step, and add it to the next one, instead of throwing it away. With --ai-sleep-cap 0 a node runs every step (dt 5), so any turn, climb or speed rate below 52 truncates to NOTHING: a bandit parked at its floor speed can hold a 44 degree climb for the rest of the sortie and fly into space (a recorded sortie shows an F-86 doing it). On, slow rates move at their true average. Unset: on, except under --replay, which verifies against the original and keeps it off unless you say otherwise. Not byte-exact; see Combat.Geometry.NodeDtCarry.")]
+    public string? AiDtCarry { get; set; }
+
+    /// <summary>
+    /// <see cref="AiDtCarry"/> resolved for this run: unset is ON, except under <see cref="Replay"/>, which checks
+    /// against the original's law and keeps it OFF (the <see cref="AdmitterColdStartResolved"/> rule).
+    /// </summary>
+    internal bool DtCarryResolved =>
+        AiDtCarry?.Trim() switch
+        {
+            { Length: > 0 } value => !string.Equals(value, "off", StringComparison.OrdinalIgnoreCase),
+            _ => !Replay,
+        };
+
     /// <summary>Keep drawing the player's aircraft mesh after it has hit the ground.</summary>
     [Option("wreck-mesh", Default = "off", HelpText = "off|on — after the player's aircraft comes to rest, draw its mesh as the wreck. Off (default) leaves the crater and its smoke, as the original leaves a destroyed aircraft.")]
     public string? WreckMesh { get; set; }
@@ -1181,14 +2006,14 @@ public sealed class FlyOptions : CommonOptions
     public bool NoGearAnimation { get; set; }
 
     /// <summary>
-    /// H18 A/B knob: also draw the shape records no paint-tree leaf emits (the BSP split planes
+    /// A/B knob: also draw the shape records no paint-tree leaf emits (the BSP split planes
     /// the original never paints — the parachute's "sail").
     /// </summary>
     [Option("tree-orphans", Default = false, HelpText = "A/B: also draw the records no paint-tree leaf emits (BSP split planes the original never paints, e.g. the grey 'sail' between the parachute's ropes). Off = the original.")]
     public bool TreeOrphans { get; set; }
 
     /// <summary>
-    /// H18 A/B knob: draw the ejection meshes whole, ignoring their prepare callbacks' leaf tags
+    /// A/B knob: draw the ejection meshes whole, ignoring their prepare callbacks' leaf tags
     /// (the seat would then carry a second pilot and the parachutist four arms).
     /// </summary>
     [Option("no-ejection-parts", Default = false, HelpText = "A/B: ignore the eject1/eject4 prepare callbacks (image@0x2C9F4/0x2CAC8) and draw those meshes whole — the seat with a second pilot, the parachutist with both limb sets.")]
@@ -1251,11 +2076,10 @@ public sealed class FlyOptions : CommonOptions
     /// The TILE SIDE the 3-D display list is binned into, in target pixels.
     /// </summary>
     /// <remarks>
-    /// A pure performance knob: the frame is bit-identical at every tile size
-    /// (<c>CYAC.Port.Render.Tests.TileInvarianceTests</c>), so this exists to be measured, not to
-    /// be tuned by eye.  128 is a reasonable starting point.
+    /// A pure performance knob: the frame is bit-identical at every tile size, so this exists to be
+    /// measured, not to be tuned by eye.
     /// </remarks>
-    [Option("tile", Default = 128, HelpText = "the side in TARGET pixels of the square tiles the 3-D display list is binned into and rasterised in (default 128; 4..8192; a value that does not divide the frame is legal). A PERFORMANCE knob only - the picture is bit-identical at every tile size.")]
+    [Option("tile", Default = 64, HelpText = "the side in TARGET pixels of the square tiles the 3-D display list is binned into and rasterised in (default 64 with the splat smoke look - the best size for every scene measured, sparse or smoke-filled, at 1080p and 4K; 24 was the fragment-smoke optimum, 128 the old default; 4..8192; a value that does not divide the frame is legal). A PERFORMANCE knob only - the picture is bit-identical at every tile size.")]
     public int Tile { get; set; }
 
     /// <summary>
@@ -1270,9 +2094,9 @@ public sealed class FlyOptions : CommonOptions
 
     // Deleted with GroundMode: the flat y = 0 world goes through the ONE pipeline now, in the
     // DrawLayer.GroundDecal tier, with its lines and ribbons widened in the ground plane exactly as
-    // H15 widened them.  There is no second path to select and nothing the option could mean.
+    // the line widths widen them.  There is no second path to select and nothing the option could mean.
 
-    /// <summary>H15 / the physical widths of the line classes, in feet.</summary>
+    /// <summary>The physical widths of the line classes, in feet.</summary>
     [Option("line-width", HelpText = "the PHYSICAL width in feet of each class of line, e.g. 'road=30,river=40,mark=3,tracer=0.5,line=0.5,rope=0.15,strut=0.3' (the defaults). road covers city and urban streets, mark covers the runway markings, the airfield outline and the SAM site, tracer is the bullet's core, rope is a parachute shroud line (eject2/3/4), strut is an aircraft gear leg or airframe line, line is any other object's detail lines. 'mesh:<basename>=<feet>' overrides one mesh (shipped: mesh:trees=2 for the trunks, mesh:hedge=3 for the treeline stems). A DEVIATION - the original has no widths at all - so tune them by eye.")]
     public string? LineWidth { get; set; }
 
@@ -1330,7 +2154,7 @@ public sealed class FlyOptions : CommonOptions
     public int TracerColor { get; set; }
 
     /// <summary>The grey ordinary rounds that trail every tracer.</summary>
-    [Option("rounds", Default = "on", HelpText = "on|off - PER-ROUND GUNNERY. The weapon table's ammoPerShot (5 for the .50s, 2 for the heavy cannon, 10 for the fast MGs) is the rounds per burst; the ported bullet object stays the one tracer and the sole damage authority, and N-1 GREY rounds trail it at the cyclic spacing (64 ticks / N), each with a hit test and a hit flash but no damage (a tuning decision). 'off' is one tracer per burst.")]
+    [Option("rounds", Default = "on", HelpText = "on|off - PER-ROUND GUNNERY. The weapon table's ammoPerShot (5 for the .50s, 2 for the heavy cannon, 10 for the fast MGs) is the rounds per burst; the integer kernel's bullet object stays the one tracer and the sole damage authority, and N-1 GREY rounds trail it at the cyclic spacing (64 ticks / N), each with a hit test and a hit flash but no damage (a tuning decision). 'off' is one tracer per burst.")]
     public string? Rounds { get; set; }
 
     /// <summary>A grey round's streak length in feet.</summary>
@@ -1424,6 +2248,17 @@ public sealed class FlyOptions : CommonOptions
     [Option("cockpit-filter", Default = "nearest", HelpText = "smooth|nearest — how the cockpit art is resampled: nearest (the default: the 1991 pixels, enlarged — a deliberate choice to ship the blocky original) or smooth (bilinear over the opaque pixels; the art was drawn for a 1.2:1 CRT).")]
     public string? CockpitFilter { get; set; }
 
+    /// <summary>Which edition's cockpit PICTURE is drawn.</summary>
+    /// <remarks>
+    /// <c>dos</c> is the 1991 320×200 art; <c>mac-13</c> / <c>mac-12</c> are the 1993 Macintosh
+    /// port's redrawn cockpits (640×460 / 512×360), read from the Mac edition's own graphics files
+    /// when they were located at startup (<c>data/mac/cockpits/&lt;class&gt;/</c>).  Only the panel's
+    /// pixels change; every instrument, lamp, needle and the HUD stay where the DOS tables put them.
+    /// An edition the tree does not carry prints one line and flies the DOS art.
+    /// </remarks>
+    [Option("cockpit-art", Default = "dos", HelpText = "dos|mac-13|mac-12 — which cockpit art is drawn: the 1991 DOS 320x200 pictures, or the 1993 Macintosh redraw for 13\" (640x460) or 12\" (512x360) screens, read from your Mac edition's graphics files when they were found at startup. Instruments, lamps and the HUD are the same either way. An edition that is not installed says so and the DOS art stays.")]
+    public string? CockpitArt { get; set; }
+
     /// <summary>How the design space maps onto the window.</summary>
     [Option("cockpit-fit", Default = "stretch", HelpText = "stretch|uniform — stretch maps 320x200 onto the whole window (non-uniform, the default); uniform keeps the art's 320:200 aspect and pillar-boxes it, with the 3-D viewport still full width.")]
     public string? CockpitFit { get; set; }
@@ -1434,6 +2269,10 @@ public sealed class FlyOptions : CommonOptions
     /// </summary>
     [Option("flight-info", Default = "on", HelpText = "on|off — the HUD text overlay (g_flight_info_visible [0xB0], the Graphics menu's Ctrl-F item; Ctrl-F toggles it at the window). With it off the forward view keeps only the gunsight and the target marker, exactly as image@0x0C633's si=0x500 mask does.")]
     public string? FlightInfo { get; set; }
+
+    /// <summary>The overlays over the world in EXTERNAL views (the <c>overlay</c> settings row).</summary>
+    [Option("overlay", Default = "on", HelpText = "on|off - external views (chase, fly-by, circling, the target views...) draw the overlays over the world: the HUD text and marks, the target labels, the overlay windows (map, target...), the NAV line and the fate banner, as the original's external views do. OFF gives a clean shot for cinematic footage. The six cockpit views (F1..F6) are never affected.")]
+    public string? Overlay { get; set; }
 
     /// <summary>
     /// INSPECTION: draw the guided-weapon marker and the pipper's four lead dots at fixed offsets,
@@ -1507,8 +2346,8 @@ public sealed class FlyOptions : CommonOptions
     /// </summary>
     /// <remarks>
     /// <c>auto</c> is the largest whole 320×200 that fits: 5 at 1080p, 10 at 4K, the design centred
-    /// with the rest of the window painted in the panel's dark tone.  Whole pixels for the reason
-    /// M1b gives — these widgets are one-pixel bevel lines and a one-row emboss under every glyph.
+    /// with the rest of the window painted in the panel's dark tone.  Whole pixels because these
+    /// widgets are one-pixel bevel lines and a one-row emboss under every glyph.
     /// This is a DIFFERENT knob from <c>--menu-scale</c>: that one sizes the ESC menu bar, which
     /// floats over a flying sortie and is deliberately small.
     /// </remarks>
@@ -1520,8 +2359,8 @@ public sealed class FlyOptions : CommonOptions
     /// </summary>
     /// <remarks>
     /// A window run always builds the shell; a headless run does not, because the batteries, the
-    /// replays and every <c>--frame-count</c> run in the project are flights and must stay exactly
-    /// what they were (protocol §5).  With this flag the headless loop drives a
+    /// replays and every <c>--frame-count</c> run are flights and must stay exactly what they
+    /// were.  With this flag the headless loop drives a
     /// <see cref="FrontEnd.HostShell"/> instead, and the <c>--script</c>'s front-end words
     /// (<c>tab</c>, <c>space</c>, …) walk it.
     /// </remarks>
@@ -1596,30 +2435,4 @@ public sealed class FlyOptions : CommonOptions
     public string? AudioReset { get; set; }
 
     private void Bind(Key key, ControlEnum control) => KbControls[key] = Control.Create(control);
-
-    /// <summary>
-    /// Whether the text readout is drawn into the frame: in the window only on <c>--readout</c>, in a
-    /// headless run unless <c>--no-readout</c>.  The caller still ANDs in whether the font is reachable.
-    /// </summary>
-    public bool DrawReadout => Headless ? !NoReadout : Readout && !NoReadout;
-
-    /// <summary>
-    /// Turns the parsed command line into the player's defaults: full screen, vsync and fast mode
-    /// on unless <c>--windowed</c>, <c>--no-vsync</c> or <c>--no-fast</c> says otherwise.
-    /// </summary>
-    /// <remarks>
-    /// <c>-f</c>, <c>-v</c> and <c>--fast</c> are mode-13hx's own switches
-    /// (<c>external/mode-13hx/src/Configuration/CommonOptions.cs</c>) and default to OFF there, which
-    /// is right for a presentation-layer demo and wrong for a game a player starts by double-clicking
-    /// it: a 1080p window over the desktop, tearing, and a rasterizer that stalls on vsync.  A
-    /// CommandLineParser switch cannot be negated on the command line, so the defaults are inverted
-    /// HERE, after the parse, through three opt-out switches the host owns rather than by editing the
-    /// vendored defaults.  The three original switches stay accepted and name the default.
-    /// </remarks>
-    public void ApplyPlayerDefaults()
-    {
-        Fullscreen = !Windowed;
-        VSync = !NoVSync;
-        Fast = !NoFast;
-    }
 }

@@ -38,10 +38,9 @@ public enum CockpitFit
 /// <param name="NeedlePivotNudgeX">
 /// Where in the dialinit pivot PIXEL the needle turns, in design pixels.  The original's
 /// <c>dial_slot_needle_line_draw @image@0x0195C</c> pushes <c>slot[+0x08]/[+0x0A]</c> as a pixel ADDRESS and its line
-/// filler paints that whole pixel, whose centre is <c>+0.5</c>; H19 drew the hub at the pixel's top-left CORNER, half
-/// a design pixel up and left of the original's needle root (measured against
-/// a captured frame of the original at 2×: the red root pixel IS the pivot pixel, the bitmap's white hub sits
-/// to its right and below).  <c>--needle-nudge</c>.
+/// filler paints that whole pixel, whose centre is <c>+0.5</c>; a hub at the pixel's top-left CORNER sits half
+/// a design pixel up and left of the original's needle root (in a captured frame of the original at 2× the red
+/// root pixel IS the pivot pixel, and the bitmap's white hub sits to its right and below).  <c>--needle-nudge</c>.
 /// </param>
 /// <param name="NeedlePivotNudgeY">The same, along Y.</param>
 /// <param name="HitMarkerAlphaCentre">
@@ -65,9 +64,8 @@ public enum CockpitFit
 /// </param>
 /// <param name="OverlayWindowScale">
 /// A PORT ADDITION — host pixels per DESIGN pixel for the four in-flight overlay windows.  A window's
-/// frame is a frame, not a picture, so enlarging it to match the original reads as too thick.  0 is AUTO (a
-/// quarter of the design scale, floored at 1 — the ESC menu's own rule, so 1 at 1080p and 2 at 4K); 1 is a strict
-/// 1:1.  The window's PLACE still comes from the panel's own mapping, so it stays in its corner.
+/// frame is a frame, not a picture, so enlarging it to match the original reads as too thick.  0 is AUTO (half
+/// the design scale, floored at 2 — so 3 at 1080p and 5 at 4K); 1 is a strict 1:1.  The window's PLACE still comes from the panel's own mapping, so it stays in its corner.
 /// </param>
 /// <param name="DesignatorOpacity">
 /// How opaque those labels are, 0…1.  1 is solid, which is what the original draws.
@@ -96,7 +94,7 @@ public readonly record struct CockpitOptions(
 /// </summary>
 public enum NeedleStyle
 {
-    /// <summary>A constant-width anti-aliased line (the H10a look).</summary>
+    /// <summary>A constant-width anti-aliased line.</summary>
     Line = 0,
 
     /// <summary>A tapered needle — wide at the hub, a point at the tip — over a hub disc.</summary>
@@ -124,17 +122,15 @@ public enum InstrumentWindow
 /// </summary>
 public enum HudStyle
 {
-    /// <summary>The 1991 pixel runs, scaled (the H10b look).</summary>
+    /// <summary>The 1991 pixel runs, scaled.</summary>
     Classic = 0,
 
     /// <summary>Anti-aliased strokes at window resolution: a ring pipper with round lead dots, capsule waterline bars, a stroked box and diamond.</summary>
     Refined = 1,
 }
 
-// An earlier placeholder plotted every engagement over the full 360° by bearing
-// and slant range, and coloured the locked one.  The original's scopes are a top-down ground-plane
-// plot with the own ship at the region's pivot and NO IFF; the type that carries it is ScopeContact in
-// RadarScope.cs, whose fields are the projector's own quantities.
+// The original's scopes are a top-down ground-plane plot with the own ship at the region's pivot and
+// NO IFF; the contact type is ScopeContact in RadarScope.cs, whose fields are the projector's own quantities.
 
 /// <summary>
 /// Everything the cockpit layer reads about one frame.  A value type of integers built by the host after
@@ -163,10 +159,9 @@ public enum HudStyle
 /// <param name="FuelMidWord">The fuel level's mid word <c>[0xF059]</c>, the fuel gauge's value.</param>
 /// <param name="ThrottlePercent">
 /// Slot 5's value: <c>[0xF035]</c> (<c>image@0x020F6</c>), which the HUD prints as <c>"THR: %3d%%"</c>
-/// (<c>image@0x0C728</c>, H10b F10) — the THROTTLE PERCENT, 0..100, not an engagement flag.  The port fed
-/// the combat register <c>[0xF035]</c>, which nothing in the port writes, so the gauge never moved; the
-/// aircraft's own throttle target <c>master[+0xA0] &gt;&gt; 8</c> is the quantity the original's HUD
-/// prints from the same word.
+/// (<c>image@0x0C728</c>) — the THROTTLE PERCENT, 0..100, not an engagement flag.  Nothing in the port
+/// writes <c>[0xF035]</c>; the port feeds the aircraft's own throttle target <c>master[+0xA0] &gt;&gt; 8</c>,
+/// the quantity the original's HUD prints from the same word.
 /// </param>
 /// <param name="CompassBam">
 /// Slot 3's FIRST needle.  Every aircraft but the F-86 is fed its own heading (<c>image@0x0208F</c>); the

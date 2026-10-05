@@ -85,8 +85,7 @@ public static class CustomMissionSpec
     }
 
     /// <summary>
-    /// The spec that names a pick set — the inverse of <see cref="Parse"/>, for the log and for a
-    /// round-trip test.
+    /// The spec that names a pick set — the inverse of <see cref="Parse"/>, for the log.
     /// </summary>
     /// <param name="strings">The label catalogue.</param>
     /// <param name="altitudes">the altitude table the picks' altitude row is printed from.</param>
@@ -122,9 +121,9 @@ public static class CustomMissionSpec
     /// (<c>image@0x27E8B..0x27EA0</c>) and RESTORES the saved seed <c>[0xC32C]</c> on the Last
     /// Mission resume (<c>image@0x27E86</c>), so "the same sentence again" is the same mission but a
     /// fresh one is not.  The port derives the seed from the picks alone: <c>--custom</c> and
-    /// <c>Last Mission</c> both reproduce, which is what makes a headless walk assertable, and every
-    /// distinct sentence still gets its own geometry.  <c>(open)</c> — a host-chosen seed knob would
-    /// restore the original's variety.
+    /// <c>Last Mission</c> both reproduce, so a headless run is repeatable, and every distinct
+    /// sentence still gets its own geometry.  A host-chosen seed knob would restore the original's
+    /// variety.
     /// </remarks>
     public static ushort SeedFor(CustomMissionPicks picks)
     {

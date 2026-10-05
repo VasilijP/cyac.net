@@ -9,15 +9,13 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every rectangle below is measured off
-/// a captured frame of the original and reproduced pixel for pixel
-///.  The labels come from <c>data/strings.json</c> by index and the backdrop
+/// Every rectangle below matches a captured frame of the original pixel for pixel.  The labels come from <c>data/strings.json</c> by index and the backdrop
 /// from <c>data/images/largev.json</c>; nothing on this screen is a literal.
 /// </para>
 /// <para>
-/// <b>The two greyed rows.</b> "Greyed, not hidden": the port keeps them in the ring so the player
-/// can see what the original does and that this build will not do it, and they are drawn in the
-/// original's own disabled rendering.
+/// <b>Greyed rows.</b> Every row is live except Last Mission, which greys until something has been
+/// flown.  The rule is "greyed, not hidden": a row the port cannot run stays in the ring, drawn in
+/// the original's own disabled rendering, so the player can see what the original does.
 /// </para>
 /// </remarks>
 public sealed class ChooseActivityScreen : FrontEndScreen
@@ -35,9 +33,8 @@ public sealed class ChooseActivityScreen : FrontEndScreen
     /// </summary>
     /// <remarks>
     /// Measured on the two largev screens: <c>CHOOSE ACTIVITY</c> (89 columns) starts at 35 and
-    /// <c>03_conflict_selection</c>'s title (108 columns) at 25, so both centre on column 79.5.  That
-    /// is NOT the panel's own centre (76.5), and two samples cannot say which box the engine centres
-    /// in — <b>(open)</b>; the measured number is what is used.
+    /// the conflict selection screen's title (108 columns) at 25, so both centre on column 79.5.  That
+    /// is NOT the panel's own centre (76.5); the observed column is what is used.
     /// </remarks>
     public const int TitleCentreDoubled = 159;
 
@@ -72,7 +69,7 @@ public sealed class ChooseActivityScreen : FrontEndScreen
 
         Add(Row(0, FrontEndCommand.FlyHistoricMission, strings[FrontEndStrings.FlyHistoricMission], 'F'));
         // LIVE: the Create Mission pickers (image@0x00C40 -> ui_create_mission_form @image@0x2769E)
-        // are ported, and Done flies the sentence through C1's MissionColdStart.Custom..
+        // are ported, and Done flies the sentence through MissionColdStart.Custom.
         Add(Row(1, FrontEndCommand.CreateMission, strings[FrontEndStrings.CreateMission], 'C'));
         Add(Row(2, FrontEndCommand.TestFlight, strings[FrontEndStrings.TestFlight], 'T'));
         Add(Row(3, FrontEndCommand.LastMission, strings[FrontEndStrings.LastMission], 'L') with
@@ -82,17 +79,10 @@ public sealed class ChooseActivityScreen : FrontEndScreen
                 ? "nothing has been flown yet - settings.json has no lastSortie"
                 : string.Empty,
         });
-        Add(Row(4, FrontEndCommand.ReviewFilm, strings[FrontEndStrings.ReviewFilm], 'R') with
-        {
-            Enabled = false,
-
-            // image@0x00A60 -> ui_film_review_screen @image@0x32868.  The port has no
-            // film system at all - FlightMenuActions says the same thing about the ? menu's two
-            // film rows.
-            DisabledReason =
-                "ui_film_review_screen @image@0x32868 (image@0x00A60) needs the film "
-                    + "(*.F) system, which the port does not have",
-        });
+        // LIVE: image@0x00A60 -> ui_film_review_screen @image@0x32868 is the port's REVIEW FILM
+        // screen over the flight recorder's recordings.  The in-flight ? menu's two film rows stay
+        // greyed: the original's film (*.F) recorder is not what the port records.
+        Add(Row(4, FrontEndCommand.ReviewFilm, strings[FrontEndStrings.ReviewFilm], 'R'));
         Add(new FrontEndButton(
             FrontEndCommand.ExitToDos,
             ExitBox.X,
@@ -114,8 +104,7 @@ public sealed class ChooseActivityScreen : FrontEndScreen
             FrontEndButtonStyle.Command)
         {
             // No letter.  `C` is Create Mission's and the manual's rule is FIRST letters, so
-            // Credits has none in the original either - the atlas reached it with Tab
-            // on the original's screen.  Giving it one would invent a key the original does not have.
+            // Credits has none in the original either - it is reached with Tab.  Giving it one would invent a key the original does not have.
             Letter = '\0',
         });
     }

@@ -27,9 +27,8 @@ public sealed record ImagePalette(byte[] Rgb, string Source, string Binding);
 /// programmed with.  So the binding is recorded next to every image instead of being pretended away.
 /// </para>
 /// <para>
-/// <b>The one thing this must never do</b> is invent colours the way
-/// <c>ResourceBrowser/Mesh/VgaPalette.cs:113</c> does when <c>1a/palette</c> is missing (it
-/// fabricates an HSL ramp).  Here a missing palette is either a named platform default — a
+/// <b>The one thing this must never do</b> is invent colours (a fabricated HSL ramp, say) when
+/// <c>1a/palette</c> is missing.  Here a missing palette is either a named platform default — a
 /// documented fact, cited — or an error.
 /// </para>
 /// </remarks>
@@ -38,7 +37,7 @@ public static class ImagePalettes
     /// <summary>The archive holding the global VGA palette.</summary>
     public const string GlobalPaletteArchive = "1a.lib";
 
-    /// <summary>The member name of the global VGA palette (<c>resources/ASSETS.md</c> #68).</summary>
+    /// <summary>The member name of the global VGA palette.</summary>
     public const string GlobalPaletteMember = "palette";
 
     /// <summary>Bytes per palette entry: R, G, B.</summary>

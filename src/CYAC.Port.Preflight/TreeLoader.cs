@@ -57,7 +57,7 @@ public static class TreeLoader
     public static TreeLoadResult Load(string dataDirectory)
     {
         ArgumentNullException.ThrowIfNull(dataDirectory);
-        List<(string Kind, int Documents)> counts = new List<(string Kind, int Documents)>();
+        List<(string Kind, int Documents)> counts = [];
         DataTreeInfo? info;
         try
         {
@@ -140,6 +140,19 @@ public static class TreeLoader
             reader.One("cockpit instruments", "dialinit.json", () => _ = tree.DialInit);
             reader.Folder("cockpit packs", "cockpits", path => _ = tree.CockpitPack(Stem(path)[..^("_" + CockpitMode).Length], CockpitMode),
                 path => Stem(path).EndsWith("_" + CockpitMode, StringComparison.Ordinal));
+
+            // The Mac edition is optional input: a tree without it has no mac/ folder and counts nothing here.
+            foreach (string macClass in tree.MacClasses)
+            {
+                reader.Folder("mac cockpits", $"{DataTree.MacCockpitFolder}/{macClass}", path =>
+                {
+                    MacCockpitDocumentDto cockpit = tree.MacCockpit(macClass, Stem(path));
+                    _ = tree.MacCanopy(cockpit.Canopy ?? throw new InvalidDataException($"{path} names no canopy"));
+                    _ = tree.MacColorTable(cockpit.Palette ?? throw new InvalidDataException($"{path} names no palette"));
+                    _ = IndexedPng.Load(tree.Resolve(cockpit.CanopyPixels ?? throw new InvalidDataException($"{path} names no canopy pixels")));
+                    _ = IndexedPng.Load(tree.Resolve(cockpit.PanelPixels ?? throw new InvalidDataException($"{path} names no panel pixels")));
+                });
+            }
 
             reader.Folder("palettes", "palettes", path => _ = tree.Palette(Stem(path)));
             reader.Folder("fonts", "images/fonts", path =>

@@ -11,10 +11,10 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Claimed assets (<c>resources/ASSETS.md</c>): the two <c>.pal</c> members of <c>1b.lib</c> —
+/// Claimed assets: the two <c>.pal</c> members of <c>1b.lib</c> —
 /// <c>title0v.pal</c> and <c>title1v.pal</c>, LZSS-compressed, declared decompressed size 0x300 —
-/// and the extension-less raw member <c>1a.lib/palette</c>, "VGA 6-bit DAC palette (256*3=768
-/// bytes)".  The plan's family table counts the same three ("`.pal` (+ `1a/palette` raw), 2+1").
+/// and the extension-less raw member <c>1a.lib/palette</c>, a VGA 6-bit DAC palette of
+/// 256 × 3 = 768 bytes.
 /// </para>
 /// <para>
 /// The body is a flat run of RGB triples, one per palette index, each component a <b>6-bit</b> DAC

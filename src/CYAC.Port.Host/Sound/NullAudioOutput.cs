@@ -1,8 +1,7 @@
 namespace CYAC.Port.Host.Sound;
 
 /// <summary>
-/// Windows and Linux open <see cref="SdlAudioOutput"/> now. The output for a run that opens no
-/// device at all: <c>--wav</c>, a <c>--headless</c> run without one, <c>--audio-output none</c>,
+/// The output for a run that opens no device at all: <c>--wav</c>, a <c>--headless</c> run without one, <c>--audio-output none</c>,
 /// and the last resort when every device refused.
 /// </summary>
 /// <remarks>

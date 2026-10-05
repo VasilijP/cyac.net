@@ -3,12 +3,12 @@
   <!--
     CYAC.Port.Preflight — the startup pipeline: from files dropped in a folder to a loaded game.
 
-    Concept of record: doc/port-preflight-concept.md.  Ten ordered steps (home, locate, identify,
-    decode, transform, verify, install, load, enhance, user state) publishing immutable snapshots.
-    No UI: a console reporter lives here, the dashboard belongs to the host.
+    Ten ordered steps (home, locate, identify, decode, transform, verify, install, load, enhance,
+    user state) publishing immutable snapshots.  No UI: a console reporter lives here, the dashboard
+    belongs to the host.
 
-    Dependencies: CYAC.Port.Transform (as a library) and CYAC.Port.Core.  Never the host, never an
-    emulator, never a window.  Core, Render and Audio must not reference this project (law L2).
+    Dependencies: CYAC.Port.Transform (as a library) and CYAC.Port.Core.  Never the host, never a
+    window.  Core, Render and Audio must not reference this project.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

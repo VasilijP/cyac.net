@@ -19,7 +19,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// nothing to allocate per frame.
 /// </para>
 /// <para>
-/// <b>The background is the panel grey, and no <c>CYAC.Port.Render</c> change was needed for it.</b>
+/// <b>The background is the panel grey.</b>
 /// The renderer's terminal background function paints sky above the horizon and ground below it;
 /// hand it a <see cref="SceneColors"/> whose sky AND ground are the panel's own index 7 and an EMPTY
 /// horizon ramp under <see cref="HorizonStyle.Flat"/>, and every pixel the mesh does not cover comes
@@ -42,10 +42,8 @@ namespace CYAC.Port.Host.FrontEnd;
 /// the P-51's densest LOD is 127 world units long and it is 329 units away, and it spans 99 design
 /// pixels — a focal length of 256.5, i.e. <b>shift 8</b>, the only power of two anywhere near it. The
 /// panel is <see cref="PanelWidth"/> = 128 design columns wide, so the view's horizontal field is
-/// <c>2·atan(64/256)</c> = 28.07°.  <c>(open)</c> — the FW-190 in the original comes out
-/// about 8 % narrower than 256 predicts, which is either its drawn extent being shorter than its
-/// vertex box or a second scale not yet found; the 3-D view is judged by the frame, not by
-/// a diff, so it is recorded rather than fitted away.
+/// <c>2·atan(64/256)</c> = 28.07°.  The FW-190 in the original comes out about 8 % narrower than
+/// 256 predicts (its drawn extent may be shorter than its vertex box); the port keeps shift 8.
 /// </para>
 /// </remarks>
 internal sealed class HangarMeshView : IDisposable
@@ -181,6 +179,6 @@ internal sealed class HangarMeshView : IDisposable
     }
 
     /// <summary>The palette the view resolves the mesh's colour indices through.</summary>
-    /// <remarks>Kept so a test can prove it is the GAME's palette and not a default ramp.</remarks>
+    /// <remarks>The GAME's palette, not a default ramp.</remarks>
     public IReadOnlyList<Rgb24> Palette => _palette;
 }

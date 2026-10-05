@@ -6,7 +6,7 @@ namespace CYAC.Port.Preflight;
 /// <summary>
 /// <c>preflight.log</c>: what every run leaves behind in the home folder, so a player who is asked
 /// "what did it say?" has an answer, and so a failure that happened once can still be read after the
-/// window is closed (the public first-run plan, item 7).
+/// window is closed.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,8 +25,8 @@ namespace CYAC.Port.Preflight;
 /// </para>
 /// <para>
 /// Writing the log is never allowed to break a start-up: every failure here is swallowed and
-/// reported as a line for the Home step's details, because a game that will not start because it
-/// could not write its own log would be a poor joke.
+/// reported as a line for the Home step's details: the game never refuses to start because it
+/// could not write its own log.
 /// </para>
 /// </remarks>
 public static class PreflightLog
@@ -61,14 +61,14 @@ public static class PreflightLog
         PreflightSnapshot snapshot, string? home, string homeSource, DateTime utcNow, string version)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        List<string> lines = new List<string>
-        {
+        List<string> lines =
+        [
             Cut(string.Create(
                 CultureInfo.InvariantCulture,
                 $"{utcNow.ToUniversalTime():yyyy-MM-dd'T'HH:mm:ss'Z'}  {Verdict(snapshot)}  " +
                 $"{snapshot.Elapsed.TotalSeconds:0.00} s  cyac {version}  " +
-                $"home {home ?? "(none)"} [{homeSource}]")),
-        };
+                $"home {home ?? "(none)"} [{homeSource}]"))
+        ];
 
         foreach (StepReport step in snapshot.Steps)
         {

@@ -63,8 +63,8 @@ public readonly record struct SettingValue(bool Flag, string Word, double Number
 /// </summary>
 /// <remarks>
 /// <para>
-/// This record is the single source of truth the M2 brief asks for ("ONE table driving both the
-/// command-line options and the dialog rows").  <see cref="PortSettings.All"/> is the table; the
+/// This record is the single source of truth: ONE table drives both the command-line options and
+/// the dialog rows.  <see cref="PortSettings.All"/> is the table; the
 /// dialog's rows, <c>settings.json</c>'s entries and the reflection check that every row really has a
 /// command-line twin all read it, so the three can never drift.
 /// </para>
@@ -98,6 +98,33 @@ public sealed record PortSetting
 
     /// <summary>A <see cref="PortSettingKind.Choice"/>'s words, in cycle order; empty otherwise.</summary>
     public IReadOnlyList<string> Choices { get; init; } = [];
+
+    /// <summary>
+    /// Old words a <see cref="PortSettingKind.Choice"/> row still accepts, each mapped to the choice it
+    /// now means (case-insensitive), so a <c>settings.json</c> or a command line written before a
+    /// rename keeps working: the <c>physics</c> row's <c>float</c> → <c>classic.float</c> and
+    /// <c>float-free</c> → <c>free-float</c>.  Never listed on the row.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Aliases { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The choice a word names on this row: a <see cref="Choices"/> entry (case-insensitive), or the
+    /// choice an <see cref="Aliases"/> entry maps it to; null for a word the row does not know.
+    /// </summary>
+    /// <param name="word">Any word.</param>
+    public string? Canonical(string? word)
+    {
+        string? trimmed = word?.Trim();
+        string? choice = Choices.FirstOrDefault(
+            c => string.Equals(c, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (choice is not null || trimmed is null)
+        {
+            return choice;
+        }
+
+        return Aliases.TryGetValue(trimmed, out string? target) ? target : null;
+    }
 
     /// <summary>A <see cref="PortSettingKind.Bits"/>' bit names, low bit first; empty otherwise.</summary>
     public IReadOnlyList<string> Bits { get; init; } = [];
@@ -157,9 +184,20 @@ public sealed record PortSetting
     /// every presented menu frame, so the dialog's row moves the menu at once — and a sortie in the
     /// air is not affected by it at all, so there is nothing for <see cref="Apply"/> to do.  The
     /// flag exists so <see cref="IsLive"/> keeps meaning "takes effect at once" rather than
-    /// "reaches the rasterizer", which is the property the M2b test asserts.
+    /// "reaches the rasterizer".
     /// </remarks>
     public bool LiveWithoutApply { get; init; }
+
+    /// <summary>
+    /// A note the row prints after its value, from the live state; null or empty for none.
+    /// </summary>
+    /// <remarks>
+    /// <c>cockpit-art</c> is the first user: a Mac edition the data tree does not carry still cycles
+    /// (the choice is the player's), but the DOS art stays and the row reads
+    /// <c>mac-13 (not installed)</c>, so the choice is never a silent no-op.  Only consulted while a
+    /// rasterizer is attached (<see cref="PortSettingsStore.Annotation"/>).
+    /// </remarks>
+    public Func<FlightRasterizer, SettingValue, string?>? Annotate { get; init; }
 
     /// <summary>Whether the setting takes effect at once, without restarting the sortie.</summary>
     public bool IsLive => Apply is not null || LiveWithoutApply;
@@ -170,10 +208,7 @@ public sealed record PortSetting
     public SettingValue Normalise(SettingValue value) => Kind switch
     {
         PortSettingKind.Toggle => SettingValue.Toggle(value.Flag),
-        PortSettingKind.Choice => SettingValue.Choice(
-            Choices.FirstOrDefault(
-                c => string.Equals(c, value.Word?.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? Default.Word),
+        PortSettingKind.Choice => SettingValue.Choice(Canonical(value.Word) ?? Default.Word),
         PortSettingKind.Color or PortSettingKind.Bits => SettingValue.Of(
             Math.Clamp(Math.Round(value.Number), Minimum, Maximum)),
         _ => SettingValue.Of(Math.Clamp(

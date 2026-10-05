@@ -37,14 +37,14 @@ namespace CYAC.Port.Render;
 /// <remarks>
 /// <para>
 /// The renderer NEVER touches <c>FlightKernelState</c> itself: the host builds one of these per
-/// presented frame and hands it over, so a renderer cannot write into simulation state even by accident
-/// ("a renderer must never write back into sim state").  Everything here is an integer straight out of
+/// presented frame and hands it over, so a renderer cannot write into simulation state even by accident.
+/// Everything here is an integer straight out of
 /// the integer kernel; the float conversions live on the render side of the fence
 /// (<see cref="PitchRadians"/>, <see cref="RollRadians"/>).
 /// </para>
 /// <para>
 /// Altitude in feet is <c>Y &gt;&gt; 8</c> — <c>altitude_ft_get @image@0x0F5AE</c>, the same shift
-/// <c>cockpit_horizon_compass_draw</c>'s <c>"%5ld FT"</c> readout uses.
+/// the ENVELOPE window's <c>"%5ld FT"</c> readout (<c>image@0x0EB86</c>) uses.
 /// </para>
 /// </remarks>
 public readonly record struct FlightSnapshot(
@@ -79,12 +79,11 @@ public readonly record struct FlightSnapshot(
     /// </summary>
     /// <remarks>
     /// The sign follows from the game's own data rather than an assumption: the keyboard-as-joystick
-    /// table (<c>kbd_numpad_joystick_position_set @image@0x01819</c>,*.c</c>) maps numpad
+    /// table (<c>kbd_numpad_joystick_position_set @image@0x01819</c>) maps numpad
     /// <b>Right</b> to <c>g_joystick_axis_x_clamped:= g_joystick_x_max_i16</c>, so a POSITIVE X axis
-    /// is stick-right; and on the reference traces a positive X axis drives <c>master[+0x60]
-    /// attitude_roll_q8_i32</c> — published as this BAM — in the POSITIVE direction (measured by
-    /// <c>CYAC.Port.Host --headless --replay</c>'s attitude-sign census). Stick right
-    /// rolls right, therefore positive roll is right wing down.
+    /// is stick-right; and a positive X axis drives <c>master[+0x60] attitude_roll_q8_i32</c> —
+    /// published as this BAM — in the POSITIVE direction.  Stick right rolls right, therefore positive
+    /// roll is right wing down.
     /// </remarks>
     public double RollRadians => RollDegrees * Math.PI / 180.0;
 

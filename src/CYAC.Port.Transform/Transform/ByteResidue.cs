@@ -1,14 +1,14 @@
 namespace CYAC.Port.Transform.Transform;
 
 /// <summary>
-/// Law-L4 support for families whose model covers a body field by field: diff the model's own
+/// Unknown-byte support for families whose model covers a body field by field: diff the model's own
 /// re-emission against the original and keep whatever differs, so a byte nobody named still survives
 /// the round trip — named as a residue span and counted.
 /// </summary>
 /// <remarks>
 /// This is the honest form of "the padding is always zero": the transform asserts nothing, it
 /// measures.  On the shipping catalogs every diff comes back empty, which is the interesting result;
-/// a foreign or modded asset with a surprise byte round-trips anyway and shows up in the burn-down.
+/// a foreign or modded asset with a surprise byte round-trips anyway and shows up in the unknown-byte count.
 /// </remarks>
 public static class ByteResidue
 {
@@ -47,7 +47,7 @@ public static class ByteResidue
         return spans;
     }
 
-    /// <summary>Total bytes in a residue list — the law-L4 count.</summary>
+    /// <summary>Total bytes in a residue list — the unknown-byte count.</summary>
     /// <param name="spans">The residue spans.</param>
     public static int Count(IReadOnlyList<(int Offset, byte[] Bytes)> spans)
     {

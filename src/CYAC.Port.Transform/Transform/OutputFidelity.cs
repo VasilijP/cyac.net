@@ -22,7 +22,7 @@ public enum OutputFidelity
     /// <summary>
     /// The output was produced correctly as far as the tool can tell, but nothing proves it: the
     /// family has no inverse to run and the input matched no known distribution, so there is no
-    /// recorded digest to compare against.  Added by the <c>exe</c> family (T2), whose transform is
+    /// recorded digest to compare against.  Used by the <c>exe</c> family, whose transform is
     /// an unpack — re-packing is not a goal, so its verification is re-derivation plus a digest
     /// check, and the digest only exists for a recognised distribution.  The note always says why.
     /// </summary>
@@ -46,14 +46,14 @@ public enum OutputRole
 
     /// <summary>
     /// Decoded bytes no family explains yet — carried verbatim so the round trip still closes, and
-    /// counted in the law-L4 burn-down.
+    /// counted as unexplained.
     /// </summary>
     Raw,
 
     /// <summary>
     /// Recorded MACHINE CODE (code is not data): the inverse reads it back verbatim, but
     /// it is explained rather than unexplained, because the sibling document names what the code is
-    /// and how it is called.  Added by the audio drivers (T7); their bodies are 8086 instructions and
+    /// and how it is called.  Used by the audio drivers; their bodies are 8086 instructions and
     /// converting them is not a goal.
     /// </summary>
     Code,

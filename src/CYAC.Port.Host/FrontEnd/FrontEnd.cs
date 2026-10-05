@@ -3,6 +3,8 @@ using CYAC.Port.Core.Data;
 using CYAC.Port.Core.Model.Aircraft;
 using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Core.Sim.Session;
+using CYAC.Port.Host.Movie;
+using CYAC.Port.Host.Sim;
 using CYAC.Port.Render;
 
 namespace CYAC.Port.Host.FrontEnd;
@@ -13,7 +15,7 @@ public enum FrontEndRequest
     /// <summary>Nothing — the key moved the focus or changed screen.</summary>
     None,
 
-    /// <summary>Fly a historic mission (the one the command line named until F2 lands the pickers).</summary>
+    /// <summary>Fly the historic mission waiting in <see cref="FrontEnd.PendingSortie"/>.</summary>
     FlyMission,
 
     /// <summary>Fly the Test Flight of the aeroplane the HANGAR's <c>Fly</c> chose.</summary>
@@ -30,6 +32,15 @@ public enum FrontEndRequest
 
     /// <summary>Leave the game.</summary>
     Exit,
+
+    /// <summary>DEBRIEFING's W: watch the sortie just flown (the shell opens its recording's replay).</summary>
+    WatchLastSortie,
+
+    /// <summary>
+    /// REVIEW FILM's Watch: the shell opens <see cref="FrontEnd.PendingWatch"/>'s replay in the window and puts the
+    /// screen back when it ends.
+    /// </summary>
+    WatchRecording,
 }
 
 /// <summary>
@@ -38,13 +49,12 @@ public enum FrontEndRequest
 /// <remarks>
 /// <para>
 /// The stack is what makes Esc mean "back up" (the manual, p. 20) without any screen knowing what
-/// opened it.  F1 has two screens; F2–F7 push their own onto the same stack and need change nothing
-/// here — a screen returns a <see cref="FrontEndCommand"/>, and the ONE place that turns a command
+/// opened it.  Every screen pushes onto the same stack — a screen returns a <see cref="FrontEndCommand"/>, and the ONE place that turns a command
 /// into a push, a pop or a <see cref="FrontEndRequest"/> is <see cref="Press"/>.
 /// </para>
 /// <para>
-/// The front end never touches sim state and the flight never knows it exists (protocol §5): the
-/// only thing it hands the shell is a request enum.
+/// The front end never touches sim state and the flight never knows it exists: the only thing it
+/// hands the shell is a request enum.
 /// </para>
 /// </remarks>
 public sealed class FrontEnd
@@ -55,6 +65,8 @@ public sealed class FrontEnd
     private readonly Func<LastSortie?> _lastSortie;
     private readonly List<FrontEndScreen> _stack = [];
     private readonly List<string> _log = [];
+    private readonly ReplayServices _replayServices;
+    private ReplayBrowser? _replays;
 
     /// <summary>Builds the front end and puts CHOOSE ACTIVITY up.</summary>
     /// <param name="tree">The data tree the screens draw from.</param>
@@ -67,17 +79,32 @@ public sealed class FrontEnd
     /// indices through it.  An empty list gives a hangar with no 3-D column, which is what a test
     /// that only asserts state passes.
     /// </param>
-    public FrontEnd(DataTree tree, Func<LastSortie?> lastSortie, IReadOnlyList<Rgb24>? palette = null)
+    /// <param name="replays">
+    /// What REVIEW FILM's recordings browser reads and runs, or null: the screen then lists
+    /// <c>&lt;home&gt;/recordings</c> and can watch and delete but not render or scan.
+    /// </param>
+    public FrontEnd(DataTree tree, Func<LastSortie?> lastSortie, IReadOnlyList<Rgb24>? palette = null, ReplayServices? replays = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(lastSortie);
         _tree = tree;
+        _replayServices = replays ?? new ReplayServices
+        {
+            RecordingsDirectory = Path.Combine(SessionLogs.HomeDirectory(tree), "recordings"),
+            HomeDirectory = SessionLogs.HomeDirectory(tree),
+        };
         _strings = new FrontEndStrings(tree);
         _palette = palette ?? [];
         _lastSortie = lastSortie;
         LastHangarPage = DefaultHangarPage(tree);
         _stack.Add(new ChooseActivityScreen(tree, _strings, lastSortie()));
     }
+
+    /// <summary>
+    /// Where MISSION SELECTION reads the campaign bytes for its Ace's Challenge check marks (the
+    /// player's <c>stats.json</c> progression), read afresh each time the list opens; null draws no marks.
+    /// </summary>
+    public Func<MissionProgression?>? Progression { get; init; }
 
     /// <summary>The screen the player is looking at.</summary>
     public FrontEndScreen Current => _stack[^1];
@@ -99,22 +126,30 @@ public sealed class FrontEnd
     /// </remarks>
     public LastSortie? PendingSortie { get; private set; }
 
+    /// <summary>The recording REVIEW FILM's Watch chose, waiting for the shell to open it; null until then.</summary>
+    public string? PendingWatch { get; private set; }
+
+    /// <summary>
+    /// REVIEW FILM's model, one per front end (created on first use), so a render started there keeps its
+    /// progress line when the player leaves the screen and comes back.
+    /// </summary>
+    public ReplayBrowser Replays => _replays ??= new ReplayBrowser(_replayServices);
+
     /// <summary>
     /// The encyclopedia page the HANGAR opens on next time.
     /// </summary>
     /// <remarks>
     /// The original saves the chosen aircraft on the way out of the panel (<c>[0xC31A] →
     /// g_saved_aircraft_idx [0xC326]</c>, <c>image@0x26CD2</c>) and restores it on the resume fast
-    /// path (<c>image@0x26500</c>).  A run with NO <c>yeager.cfg</c> at all opens on the P-51D as
-    /// well.  The default is the aircraft of player
-    /// slot 0 — <c>g_active_aircraft_idx [0xC31A]</c> starts at the P-51 — which is <c>pi.json</c>
+    /// path (<c>image@0x26500</c>).  A run with NO <c>yeager.cfg</c> at all opens on the P-51D: the
+    /// default is the aircraft of player slot 0 — <c>g_active_aircraft_idx [0xC31A]</c> starts at the P-51 — which is <c>pi.json</c>
     /// page 1, not page 0.
     /// </remarks>
     public int LastHangarPage { get; private set; }
 
     /// <summary>
     /// The page the hangar opens on before any test flight was flown: the aircraft of player slot 0,
-    /// the P-51D (see <see cref="LastHangarPage"/>'s correction) — resolved from the encyclopedia,
+    /// the P-51D (see <see cref="LastHangarPage"/>) — resolved from the encyclopedia,
     /// never a literal index.
     /// </summary>
     /// <param name="tree">The data tree.</param>
@@ -199,7 +234,7 @@ public sealed class FrontEnd
 
     /// <summary>Draws the current screen.</summary>
     /// <param name="surface">The design surface.</param>
-    /// <param name="fonts">The three front-end fonts (F2).</param>
+    /// <param name="fonts">The three front-end fonts.</param>
     public void Render(in FrontEndPainter.Surface surface, FrontEndFonts fonts) =>
         Current.Render(surface, fonts);
 
@@ -230,8 +265,8 @@ public sealed class FrontEnd
     /// just been remembered — the same reason <see cref="ReturnToRoot"/> rebuilds it.
     /// </para>
     /// <para>
-    /// This is the MENU-mode end of a HISTORIC sortie only (ratified: "standard game has debriefing
-    /// in the menu only").  A Test Flight has no debrief in the original either and goes straight to
+    /// This is the MENU-mode end of a HISTORIC sortie only (the original's standard game has its
+    /// debriefing in the menu only).  A Test Flight has no debrief in the original either and goes straight to
     /// the root; direct mode never comes here at all.
     /// </para>
     /// </remarks>
@@ -330,15 +365,14 @@ public sealed class FrontEnd
 
                 return FrontEndRequest.None;
             case FrontEndCommand.FlyHistoricMission:
-                // Fly Historic Mission opens the CONFLICT → SELECTION → DESCRIPTION chain (F1
-                // flew mission 0 directly; now the player chooses).
+                // Fly Historic Mission opens the CONFLICT → SELECTION → DESCRIPTION chain.
                 _stack.Add(new ConflictSelectionScreen(_tree, _strings));
                 Note("Fly Historic Mission");
                 return FrontEndRequest.None;
             case FrontEndCommand.OpenMissionSelection:
                 if (Current is ConflictSelectionScreen conflict)
                 {
-                    _stack.Add(new MissionSelectionScreen(_tree, _strings, conflict.SelectedEra));
+                    _stack.Add(new MissionSelectionScreen(_tree, _strings, conflict.SelectedEra, Progression?.Invoke()));
                     Note($"CONFLICT: {conflict.SelectedEra}");
                 }
 
@@ -403,12 +437,32 @@ public sealed class FrontEnd
                 return FrontEndRequest.None;
             case FrontEndCommand.ShowDebrief:
                 // The two view buttons are a TOGGLE inside the one screen ([0xBC30]), never a push:
-                // handled here, like F2's page turns, so a letter fires them too.
+                // handled here, like the page turns, so a letter fires them too.
                 (Current as DebriefingScreen)?.ShowVerdict();
                 return FrontEndRequest.None;
             case FrontEndCommand.ShowStats:
                 (Current as DebriefingScreen)?.ShowStatistics();
                 return FrontEndRequest.None;
+            case FrontEndCommand.ReviewFilm:
+                // Activity-dispatch entry 4 (image@0x00A60 -> ui_film_review_screen @image@0x32868): the
+                // recordings screen, listing the port's flight recordings.
+                ReviewFilmScreen review = new ReviewFilmScreen(_tree, _strings, Replays);
+                _stack.Add(review);
+                Note(string.Create(CultureInfo.InvariantCulture, $"Review Film ({review.Browser.Entries.Count} recording(s))"));
+                return FrontEndRequest.None;
+            case FrontEndCommand.WatchRecording:
+                if (Current is ReviewFilmScreen { WatchPath: { } watch })
+                {
+                    PendingWatch = watch;
+                    Note($"REVIEW FILM: watch {Path.GetFileName(watch)}");
+                    return FrontEndRequest.WatchRecording;
+                }
+
+                return FrontEndRequest.None;
+            case FrontEndCommand.WatchLastSortie:
+                // A port addition with no widget: the screen stays exactly the original's, W is the key.
+                Note("DEBRIEFING: watch last sortie");
+                return FrontEndRequest.WatchLastSortie;
             case FrontEndCommand.DoneDebriefing:
                 // Widget 2 (image@0x261D0): the modal loop's only exit.  The screen sits on a
                 // rebuilt CHOOSE ACTIVITY, so leaving it is a pop like any other.
@@ -420,7 +474,7 @@ public sealed class FrontEnd
 
                 return FrontEndRequest.None;
             case FrontEndCommand.CreateMission:
-                // The last greyed activity but Review Film: activity-dispatch entry[1]
+                // Activity-dispatch entry[1]
                 // (image@0x00C40 -> ui_create_mission_form @image@0x2769E).
                 _stack.Add(new CreateMissionScreen(_tree, _strings));
                 Note("Create Mission");
@@ -446,8 +500,7 @@ public sealed class FrontEnd
                 return FrontEndRequest.None;
             case FrontEndCommand.TestFlight:
                 // Test Flight OPENS THE HANGAR (activity-dispatch entry 2,
-                // ui_aircraft_stats_panel @image@0x264ED); F1 flew the command line's aircraft
-                // directly.  The page it opens on is the one the last test flight left
+                // ui_aircraft_stats_panel @image@0x264ED).  The page it opens on is the one the last test flight left
                 // (g_saved_aircraft_idx [0xC326] — see the hangar's own remarks).
                 _stack.Add(new HangarScreen(_tree, _strings, _palette, LastHangarPage));
                 Note("Test Flight");
@@ -482,7 +535,7 @@ public sealed class FrontEnd
         }
     }
 
-    // A screen may own unmanaged-ish state (F4's hangar owns a SceneRenderer with a tile pool), so
+    // A screen may own unmanaged-ish state (the hangar owns a SceneRenderer with a tile pool), so
     // every path that removes one from the stack goes through these two.
     private void Pop()
     {

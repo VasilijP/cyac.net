@@ -15,7 +15,7 @@ internal readonly record struct TileRect(int X, int Y, int Width, int Height);
 /// <b>Binning by the bounding box is exact per-tile culling.</b> Because the WHAT stage projects
 /// everything once and every primitive already carries its screen bounds
 /// (<see cref="DisplayPrimitive.MinX"/>…), pushing a primitive's index into every tile its box
-/// touches leaves each tile with exactly the primitives that can reach it ("the pixel pyramid").  A
+/// touches leaves each tile with exactly the primitives that can reach it.  A
 /// tile that gets a primitive which turns out to paint nothing inside it costs one wasted setup and
 /// no pixels, so the bin may be conservative but never short.
 /// </para>
@@ -37,8 +37,8 @@ internal sealed class TileBinner
     /// <summary>The largest.</summary>
     public const int MaxTileSize = 8192;
 
-    /// <summary>The default tile side, in target pixels ("128×128 to start").</summary>
-    public const int DefaultTileSize = 128;
+    /// <summary>The default tile side, in target pixels.</summary>
+    public const int DefaultTileSize = 64;
 
     private int[] _counts = new int[64];
     private int[] _cursor = new int[64];
@@ -94,10 +94,10 @@ internal sealed class TileBinner
     /// <param name="list">The frame's display list.</param>
     /// <param name="opaqueOrder">
     /// The opaque primitives' indices in the drawer's own COARSE FRONT-TO-BACK order (see
-    /// <c>DisplayListDrawer.OpaqueSortKey</c>).  It still may — the picture is a function of the
-    /// sort key, not of the draw order — but a bin ordered front to back lets the per-pixel opaque
-    /// guard drop what it hides instead of inserting it: measured 10.2 → 4.1 ms on a serial 1080p
-    /// test flight, §4.
+    /// <c>DisplayListDrawer.OpaqueSortKey</c>).  The order does not change the picture — that is a
+    /// function of the sort key, not of the draw order — but a bin ordered front to back lets the
+    /// per-pixel opaque guard drop what it hides instead of inserting it: measured 10.2 → 4.1 ms on a
+    /// serial 1080p test flight.
     /// </param>
     /// <param name="opaqueCount">How many of them there are.</param>
     /// <param name="translucentOrder">
@@ -141,9 +141,7 @@ internal sealed class TileBinner
     /// A polygon's fragments never reach outside its own vertex box; a POINT, however, is a one-pixel
     /// square CENTRED on its sample and a thin LINE is a one-pixel-wide quad, so either can reach
     /// half a pixel past the bounds the vertices give.  One flat margin for every kind is a couple of
-    /// extra bin entries per frame and removes the whole class of "the tile boundary ate a dot" bug —
-    /// and the tile-size invariance test would catch it if it were ever too small. it was <c>(0.5 ×
-    /// pixelScale) + 1</c> while <c>--ssaa</c> existed; a target pixel is a host pixel now.
+    /// extra bin entries per frame and removes the whole class of "the tile boundary ate a dot" bug.
     /// </remarks>
     private const double Margin = 1.5;
 

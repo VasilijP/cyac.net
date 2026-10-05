@@ -12,11 +12,11 @@ namespace CYAC.Port.Host.FrontEnd;
 /// Over the shared <c>smallv</c> backdrop, whose baked panel and Yeager photo the screen draws over.
 /// The engine draws the title (<c>strings.json</c> index 0), the <c>PAGE %d OF %d</c> counter (DGROUP
 /// <c>[0x2ED6]</c>, small 4×6 font), three mission rows, and the Previous Page / Next Page / Exit
-/// buttons.  Everything below was measured off the original's screen (WWII and Vietnam eras) and
-/// is verified pixel-exact — page 1 of both eras — by and <c>FrontEndPixelTests</c>.
+/// buttons.  Everything below matches captured frames of the original (page 1 of the WWII and
+/// Vietnam eras) pixel for pixel.
 /// </para>
 /// <para>
-/// <b>Three per page</b> (the atlas; WWII has 17 → 6 pages, Korea 16 → 6, Vietnam 17 → 6).  Each row
+/// <b>Three per page</b> (WWII has 17 → 6 pages, Korea 16 → 6, Vietnam 17 → 6).  Each row
 /// carries the national insignia in a small sunken/raised box (sunken = the SELECTED row, which also
 /// gets a teal ► mark), the mission title (bold) with an underline rule, the date (4×6, right), the
 /// description word-wrapped to two lines (regular prop3), and the mission's 1–3 difficulty dots at the
@@ -66,6 +66,13 @@ public sealed class MissionSelectionScreen : FrontEndScreen
     private const int DotRightX = 235;               // rightmost difficulty dot's left column
     private const int DotDY = 28;
 
+    // The Ace's Challenge check mark: prop3 glyph 0x16 (the one-character string at DS:0x2F84),
+    // pen x = 0xC4, pen y = row box + 2, the date's colour pair (image@0x24CE5..0x24CF3); drawn only
+    // when the mission's unlock byte [0xEF50 + index] is >= 3 (image@0x24CDE).
+    private const char CheckMarkGlyph = '\u0016';
+    private const int CheckMarkX = 0xC4;
+    private const int CheckMarkDY = 2;
+
     private static readonly (int X, int Y, int Width, int Height) PrevBox = (10, 170, 92, 15);
     private static readonly (int X, int Y, int Width, int Height) NextBox = (106, 170, 92, 15);
     private static readonly (int X, int Y, int Width, int Height) ExitBox = (206, 170, 44, 15);
@@ -76,6 +83,7 @@ public sealed class MissionSelectionScreen : FrontEndScreen
     private readonly IReadOnlyList<MissionEntry> _missions;
     private readonly string _title;
     private readonly string _pageFormat;
+    private readonly MissionProgression? _progression;
     private int _page;
     private int _row;
 
@@ -83,8 +91,11 @@ public sealed class MissionSelectionScreen : FrontEndScreen
     /// <param name="tree">The data tree.</param>
     /// <param name="strings">The label catalogue.</param>
     /// <param name="era">The era whose missions to page through.</param>
-    public MissionSelectionScreen(DataTree tree, FrontEndStrings strings, MissionEra era)
+    /// <param name="progression">The player's campaign bytes, read for the Ace's Challenge check mark only; null draws none.</param>
+    public MissionSelectionScreen(
+        DataTree tree, FrontEndStrings strings, MissionEra era, MissionProgression? progression = null)
     {
+        _progression = progression;
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(strings);
         _backdrop = tree.ImagePixels(BackdropDocument);
@@ -196,8 +207,11 @@ public sealed class MissionSelectionScreen : FrontEndScreen
                 return SelectedEntry is null
                     ? FrontEndCommand.None
                     : FrontEndCommand.OpenMissionDescription;
-            default:
+            case FrontEndKey.Back:
                 return Back();
+            default:
+                // Home / End / Backspace / PgUp / PgDn mean nothing here.
+                return FrontEndCommand.None;
         }
     }
 
@@ -302,7 +316,7 @@ public sealed class MissionSelectionScreen : FrontEndScreen
 
     /// <summary>
     /// The pointer parks on the SELECTED ROW here, because that is what this screen's Tab moves
-    /// (the marks are the list's selected row — F1 finding 1) and what Space opens.
+    /// (the marks are the list's selected row) and what Space opens.
     /// </summary>
     public override (int X, int Y) PointerTarget
     {
@@ -404,6 +418,15 @@ public sealed class MissionSelectionScreen : FrontEndScreen
             surface, fonts.Small, mission.Date,
             DateRight - FrontEndPainter.Measure(fonts.Small, mission.Date), y0 + DateDY,
             RowInk, RowEmboss);
+
+        // The Ace's Challenge check mark (image@0x24CD5..0x24CF7), after the date as in the original.
+        if (_progression is { } progression
+            && MissionProgression.ValidateRecordIndex(mission.RecordIndex) is null
+            && progression.IsAce(mission.RecordIndex))
+        {
+            FrontEndPainter.Text(
+                surface, fonts.Prop, CheckMarkGlyph.ToString(), CheckMarkX, y0 + CheckMarkDY, RowInk, RowEmboss);
+        }
 
         // Description, word-wrapped to two lines (regular font).
         IReadOnlyList<string> lines = FrontEndText.Wrap(fonts.Prop, mission.Description, DescWrapWidth, 2);

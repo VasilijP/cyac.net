@@ -4,12 +4,11 @@ namespace CYAC.Port.Host.Headless;
 
 /// <summary>
 /// The JAGGEDNESS and SHIMMER census: what the renderer's anti-aliasing dial actually does
-/// to the pixels (<c>--edges analytic|hard</c>; retired in R4).
+/// to the pixels.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Distant objects read as jaggy and shimmering, and a visual
-/// claim in this project has to come with a number.  This observer walks the
+/// Distant objects can read as jaggy and shimmering; this observer puts a number on it.  It walks the
 /// WORLD ROWS of every headless frame — the rows the 3-D renderer wrote, never the cockpit or the HUD,
 /// which are drawn at native resolution and are not what the option changes — and accumulates four
 /// measurements:
@@ -67,7 +66,7 @@ public sealed class PixelCensus
     /// Restrict the census to one rectangle of the frame, or null for the whole world.
     /// </summary>
     /// <remarks>
-    /// The complaint is about the DISTANT scenery, and a whole-frame census dilutes it
+    /// Aliasing shows in the DISTANT scenery, and a whole-frame census dilutes it
     /// with the acres of flat ground and flat sky that were never aliased in the first place.  A
     /// band of rows around the horizon is where the measurement belongs.
     /// </remarks>

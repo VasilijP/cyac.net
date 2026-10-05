@@ -273,8 +273,7 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     /// <c>sfx_play_tone16_random @image@0x29AF2</c>: <c>volume = 0x3F − rand(3)</c>, <c>pitch = 6 −
     /// rand(2)</c> (<c>image@0x29B00..0x29B0D</c>).  This is the trampoline behind
     /// <c>IEngagementNodeEvents.PlayDepartureTone</c> — <c>lcall 0x3981:0x2e2</c>
-    /// @<c>image@0x08BA0</c>, and <c>0x3981:0x2E2</c> resolves to <c>image@0x29AF2</c>, not to the
-    /// "sfx_play_tone2e2 @image@0x29AE2" the seam's own doc comment names.
+    /// @<c>image@0x08BA0</c>, and <c>0x3981:0x2E2</c> resolves to <c>image@0x29AF2</c>.
     /// </para>
     /// </remarks>
     public void PlayRandomizedImpactTone(bool variantB)

@@ -25,13 +25,18 @@ public enum TransformCommand
 /// <param name="Verify">Whether a transform run should verify what it wrote.</param>
 /// <param name="AllowUnknownVersion">Whether to proceed when the originals match no known distribution.</param>
 /// <param name="Only">The family filter; empty means every family.</param>
+/// <param name="NoMac">
+/// Skip the Mac-edition locate pass: the originals location is otherwise searched for Mac forks too, and
+/// the <c>mac-edition</c> stage runs when it finds any.
+/// </param>
 public sealed record TransformOptions(
     TransformCommand Command,
     string? OriginalDirectory,
     string? DataDirectory,
     bool Verify,
     bool AllowUnknownVersion,
-    IReadOnlyList<string> Only);
+    IReadOnlyList<string> Only,
+    bool NoMac = false);
 
 /// <summary>
 /// The command-line parser: pure, testable, and the only place that knows the argument syntax.
@@ -61,6 +66,9 @@ public static class CommandLine
           --allow-unknown-version     proceed when the originals match no known distribution
                                       (every output is then stamped source_verified: false)
           --only <family>[,<family>]  restrict the run to these families
+          --no-mac                    do not look for the Macintosh edition (optional input: its
+                                      13"/12" graphics forks, as an HFS image, a folder of forks, or
+                                      a StuffIt archive, found in <originals> by content → mac/)
           -h, --help                  this text
 
         Exit codes: 0 ok · 1 refused or verify mismatch · 2 usage.
@@ -89,6 +97,7 @@ public static class CommandLine
         bool verify = false;
         bool allowUnknown = false;
         bool verifyTree = false;
+        bool noMac = false;
 
         for (int i = 0; i < args.Count; i++)
         {
@@ -107,6 +116,10 @@ public static class CommandLine
 
                 case "--allow-unknown-version":
                     allowUnknown = true;
+                    break;
+
+                case "--no-mac":
+                    noMac = true;
                     break;
 
                 case "--hashes":
@@ -172,7 +185,7 @@ public static class CommandLine
                 return false;
             }
 
-            options = new TransformOptions(TransformCommand.VerifyTree, null, positional[0], true, allowUnknown, only);
+            options = new TransformOptions(TransformCommand.VerifyTree, null, positional[0], true, allowUnknown, only, noMac);
             return true;
         }
 
@@ -183,7 +196,7 @@ public static class CommandLine
         }
 
         options = new TransformOptions(
-            TransformCommand.Transform, positional[0], positional[1], verify, allowUnknown, only);
+            TransformCommand.Transform, positional[0], positional[1], verify, allowUnknown, only, noMac);
         return true;
     }
 }

@@ -205,8 +205,8 @@ public sealed partial class FlightRasterizer
     /// <remarks>
     /// In the ORIGINAL <c>+</c> and <c>−</c> are not throttle keys at all — the throttle is
     /// <c>7</c> / <c>8</c> and the five presets (<c>cockpit_key_dispatch @image@0x2A3FF</c>), and
-    /// <c>+</c> / <c>−</c> reach <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c>.  H1 bound them to
-    /// the throttle as a convenience; while the map is up they mean what they mean in 1991.
+    /// <c>+</c> / <c>−</c> reach <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c>.  The port binds them
+    /// to the throttle as a convenience; while the map is up they mean what they mean in the original.
     /// </remarks>
     private static List<int> WithoutThrottleKeys(IReadOnlyList<int> keys)
     {

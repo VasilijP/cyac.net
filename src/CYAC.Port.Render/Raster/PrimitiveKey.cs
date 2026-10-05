@@ -5,8 +5,8 @@ namespace CYAC.Port.Render.Raster;
 /// <param name="Layer">The coarse sort tier.</param>
 /// <param name="Priority">
 /// The class's <c>MeshModel.RenderLayerPriority</c> — the original's painter order (city 0x05 under
-/// airport 0x06 under road 0x14 under urban 0x15 under river 0x28), highest in front.  Under the
-/// fragment raster it is a SORT KEY component, no longer a multiplicative depth bias.
+/// airport 0x06 under road 0x14 under urban 0x15 under river 0x28), highest in front.  It is a SORT
+/// KEY component, not a multiplicative depth bias.
 /// </param>
 /// <param name="Group">Which overlap group the primitive belongs to; 0 is "none".</param>
 /// <param name="Combine">How this group's fragments combine where they meet on one pixel.</param>
@@ -39,4 +39,5 @@ internal readonly record struct FragmentStats(
     int MaxListLength,
     long BackgroundPixels = 0,
     long TrivialAccepts = 0,
-    long SeamPixels = 0);
+    long SeamPixels = 0,
+    long Candidates = 0);

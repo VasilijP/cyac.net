@@ -33,8 +33,7 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// <para>
 /// What is NOT here is the item → EFFECT map (35 items synthesise a BIOS scancode,
 /// the rest toggle flags or call a setter).  That is knowledge, not data, so it lives in the port's
-/// own code keyed by the <c>id</c> this document publishes — exactly the split the transform plan's
-/// the no-original-data rule asks for.
+/// own code keyed by the <c>id</c> this document publishes: knowledge in code, data in the tree.
 /// </para>
 /// </remarks>
 internal sealed class FlightMenuExeTable : IExeTable

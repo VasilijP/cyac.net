@@ -7,7 +7,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </summary>
 /// <param name="Kind"><see cref="MissionKind"/> or <see cref="TestFlightKind"/>.</param>
 /// <param name="Slot">The scenario-catalogue slot, or −1 for a Test Flight.</param>
-/// <param name="Difficulty">0..3 — the MISSION DESCRIPTION screen's <c>Diff:</c> button (F2).</param>
+/// <param name="Difficulty">0..3 — the MISSION DESCRIPTION screen's <c>Diff:</c> button.</param>
 /// <param name="Aircraft">The Hangar basename the Test Flight flew, e.g. <c>p51</c>.</param>
 /// <param name="Site">The <c>at_site</c> draw the sortie was opened with.</param>
 /// <param name="Picks">
@@ -19,15 +19,14 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <remarks>
 /// <para>
 /// It is written at every sortie's START, so a crash mid-sortie still leaves the row usable, and it
-/// is deliberately NOT in <c>stats.json</c>: M3 §4.5 — the statistics file is an append-only record
-/// of what was flown and "a corrupt save must not cost the statistics".  It is not progression either
+/// is deliberately NOT in <c>stats.json</c>: the statistics file is an append-only record of what
+/// was flown, and a corrupt save must not cost the statistics.  It is not progression either
 /// (all 50 missions stay open); it is one line of "what you were doing last".
 /// </para>
 /// <para>
 /// The mission is keyed by SLOT rather than by the module asset name that <c>stats.json</c> keys on,
 /// because the slot is what the command line and the pickers speak and a <c>Last Mission</c> that
 /// pointed at a re-ordered catalogue would fly the wrong sortie silently rather than visibly.
-/// <c>(open)</c> — F2 may want the asset name beside it once the mission picker exists.
 /// </para>
 /// </remarks>
 public sealed record LastSortie(

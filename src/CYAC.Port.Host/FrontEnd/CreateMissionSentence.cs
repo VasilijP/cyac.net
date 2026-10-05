@@ -50,44 +50,43 @@ public static class CreateMissionSentence
     public const int BackUpDgroup = 0x4BB6;
 
     /// <summary>
-    /// The seven fragments below live at <c>DS:0x4C94..0x4CA4</c> (<c>image@0x409F4..0x40A04</c>) and
-    /// are <b>NOT in <c>data/exe/strings.json</c></b> — the transform's nearest zone is
-    /// <c>str_film_replay_ui</c>, which stops at <c>image@0x40950</c>. Parent, — the transform now
-    /// carries the 18 bytes as the `str_create_mission_fragments` zone (region of the same name,
-    /// carved from `mesh_residue_0x40950`), and every fragment is read through `AtDgroupRun`.
+    /// The seven fragments below live at <c>DS:0x4C94..0x4CA4</c> (<c>image@0x409F4..0x40A04</c>),
+    /// past the end of the <c>str_film_replay_ui</c> zone (<c>image@0x40950</c>).  The transform carries
+    /// the 18 bytes as the <c>str_create_mission_fragments</c> zone (carved from
+    /// <c>mesh_residue_0x40950</c>), and every fragment is read through <c>AtDgroupRun</c>.
     /// </summary>
     /// <remarks>The verb → count separator, <c>DS:0x4C94</c> (<c>image@0x409F4</c>).</remarks>
-    public const int VerbSeparatorDgroup = 0x4C94;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int VerbSeparatorDgroup = 0x4C94;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>The count → enemy separator, <c>DS:0x4C96</c> (<c>image@0x409F6</c>).</summary>
-    public const int CountSeparatorDgroup = 0x4C96;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int CountSeparatorDgroup = 0x4C96;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>
     /// The pluraliser appended when the clause's count is &gt; 1 (<c>cmp byte [si-1],1 / ja</c>
     /// @<c>image@0x27D77</c>) — <c>DS:0x4C98</c> (<c>image@0x409F8</c>).
     /// </summary>
-    public const int PluralSuffixDgroup = 0x4C98;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int PluralSuffixDgroup = 0x4C98;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>
     /// The NON-final clause join (<c>image@0x27DAE</c>) — <c>DS:0x4C9A</c>
     /// (<c>image@0x409FA</c>).
     /// </summary>
-    public const int ClauseSeparatorDgroup = 0x4C9A;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int ClauseSeparatorDgroup = 0x4C9A;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>The closing after the skill word — <c>DS:0x4C9D</c> (<c>image@0x409FD</c>).</summary>
-    public const int ClosingDgroup = 0x4C9D;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int ClosingDgroup = 0x4C9D;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>
     /// What an UNFINISHED sentence ends with (<c>cmp byte [bp-3],0</c> @<c>image@0x27E25</c>) —
     /// <c>DS:0x4CA0</c> (<c>image@0x40A00</c>).
     /// </summary>
-    public const int EllipsisDgroup = 0x4CA0;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int EllipsisDgroup = 0x4CA0;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>
     /// The opening quote, drawn on its own, LEFT of the wrapped body (<c>image@0x27E45</c>) —
     /// <c>DS:0x4CA4</c> (<c>image@0x40A04</c>).
     /// </summary>
-    public const int OpenQuoteDgroup = 0x4CA4;   // read from the tree's str_create_mission_fragments zone, no longer a cited constant
+    public const int OpenQuoteDgroup = 0x4CA4;   // read from the tree's str_create_mission_fragments zone
 
     /// <summary>
     /// Composes the sentence the form has built so far.
@@ -213,8 +212,7 @@ public static class CreateMissionSentence
     /// <remarks>
     /// Not <see cref="FrontEndText.Wrap"/>: that one collapses runs of spaces, and this sentence
     /// carries the double space that opens <c>strings.json</c> 52/53 (the opponent lead-ins) through
-    /// the middle of a line.  Transcribed from the verified reference drawer (0 mismatches on 26
-    /// frames).
+    /// the middle of a line.  It reproduces captured frames of the original pixel for pixel.
     /// </remarks>
     /// <param name="font">The body font — <c>prop3</c>.</param>
     /// <param name="text">The composed sentence.</param>

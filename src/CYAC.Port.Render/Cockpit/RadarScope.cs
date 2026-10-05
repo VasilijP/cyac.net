@@ -46,7 +46,7 @@ public enum ScopeThreat
 /// </param>
 /// <param name="Threat">What the RWR would show for it; the radar has no such distinction.</param>
 /// <param name="Locked">
-/// Whether this is the player's designated target.  It is here for <b>W6</b> (which weapon may be
+/// Whether this is the player's designated target.  It is here for the weapon logic (which weapon may be
 /// released at what), <b>not</b> for the scope: the original has NO IFF and no lock marking on either
 /// face — every blip is the same palette-10 pixel (manual, "Detecting by Radar": "the only way to
 /// identify a contact is to close to visual range").  A renderer that colours this differently is
@@ -90,9 +90,8 @@ public readonly record struct ScopeContact(
 /// <param name="On">
 /// <c>g_cockpit_region_1.flags [0x3F06]</c> bit 5, which <c>radar_mode_toggle_with_sweep_reset
 /// @image@0x0E1E3</c> XORs.  SET is the BLIP arm — the radar is ON; CLEAR is the sweep arm, whose
-/// first act is to fill the whole face with palette 0 (<c>image@0x0E246..0x0E25A</c>). MEASURED: a
-/// mission starts with it CLEAR — <c>[0x3F06] = 0x0C</c> at 88 M instructions in two independent runs
-/// (a captured frame of the original), so the radar starts OFF.
+/// first act is to fill the whole face with palette 0 (<c>image@0x0E246..0x0E25A</c>).  A mission
+/// starts with it CLEAR — <c>[0x3F06] = 0x0C</c> in the running original — so the radar starts OFF.
 /// </param>
 /// <param name="PlayerEmitting">
 /// Bit 3 of the PLAYER's engagement flags byte (<c>+0x05</c>), which the same key XORs through
@@ -100,8 +99,8 @@ public readonly record struct ScopeContact(
 /// player + 0x18</c>).  It is <b>simulation</b> state, not presentation: three combat functions read
 /// it, and the port's own kernel already does — <c>CombatSpawnFireEligibility.Qualifies</c> requires
 /// it of a kind-1 guided weapon's owner (<c>image@0x02D42</c>), which is the AIM-7's "your radar must
-/// be on".  W1 does not WRITE it (the presentation layer is byte-inert); it publishes what the switch
-/// would set so W6 can.
+/// be on".  The presentation layer does not WRITE it; it publishes what the switch would set so the
+/// simulation side can.
 /// </param>
 /// <param name="SweepPhase">
 /// The sweep animation's position <c>si ∈ [0, 469)</c> (<c>image@0x0E285..0x0E290</c>), or −1 when
@@ -132,7 +131,7 @@ public readonly record struct RadarState(
     public bool Sweeping => !On && SweepPhase >= 0;
 
     /// <summary>
-    /// W6's seam — the player's designated target as the scopes see it, or null when nothing is
+    /// The weapon logic's seam — the player's designated target as the scopes see it, or null when nothing is
     /// designated.  The AIM-7's own gate does NOT test it (<c>image@0x02D42</c> asks only for the
     /// owner's emitter bit), so this is here for the missile logic to reason with, not to draw.
     /// </summary>
@@ -153,7 +152,7 @@ public readonly record struct RadarState(
     }
 
     /// <summary>
-    /// W6's seam — whether an enemy radar is TRACKING us this frame (the RWR's blinking state):
+    /// The weapon logic's seam — whether an enemy radar is TRACKING us this frame (the RWR's blinking state):
     /// the manual's low-pitched "preparing" alarm, and what a countermeasure would answer.
     /// </summary>
     public bool BeingTracked
@@ -183,7 +182,7 @@ public readonly record struct RadarState(
 /// <c>region_2_rwr_draw_fn @image@0x0E186</c>, <c>radar_mode_toggle_with_sweep_reset
 /// @image@0x0E1C5</c> (the key), and the shared pixel-obj engine — <c>per_frame_object_pixel_setup
 /// @image@0x0D6D8</c>, <c>pixel_obj_world_to_screen_project @image@0x0D3B4</c>,
-/// <c>per_frame_object_pixel_render @image@0x0D60E</c>,.
+/// <c>per_frame_object_pixel_render @image@0x0D60E</c>.
 /// </para>
 /// <para>
 /// The blips are NOT read out of <c>[0xBC4C]</c> / <c>[0xBC3E]</c>: those are the two contexts'
@@ -192,8 +191,8 @@ public readonly record struct RadarState(
 /// image.  Both scopes plot the live object pool through the shared projector.
 /// </para>
 /// <para>
-/// Verified against the original to the pixel (a captured frame of the original, MiG-21 at 130
-/// M instructions, player at (57704440, 751339, 10397781) heading 360, shift 9): object <c>0x5399</c>
+/// Checked against the original to the pixel (a captured frame of the original, MiG-21, player at
+/// (57704440, 751339, 10397781) heading 360, shift 9): object <c>0x5399</c>
 /// at Δ(−145928, +55753) is predicted at (176, 190) and measured at (176, 190); object <c>0x53EB</c>
 /// at Δ(−4821358, +3400390) is predicted at (173, 168) and measured at (173, 168).
 /// </para>

@@ -49,12 +49,10 @@ public sealed class CockpitFont
     /// </param>
     /// <exception cref="ArgumentException">The strip's size does not match its geometry.</exception>
     /// <remarks>
-    /// <b>The end-column reading is a correction.</b>  <c>CYAC.Formats.Image.FontDecoder</c> pairs
-    /// <c>table[c] .. table[c + 1]</c> and labels the result character <c>c</c>, which puts every
-    /// glyph one codepoint too high: drawn that way <c>'0'</c> comes out as <c>'1'</c>, <c>'A'</c> as
-    /// <c>'B'</c> and <c>'-'</c> as <c>'.'</c> — measured on <c>data/images/fonts/4x6.png</c> by
-    /// rendering the cells.  The game itself obviously prints the right letters, so the labelling is
-    /// the transform's and this is the reading that agrees with the 1991 screen.
+    /// <c>CYAC.Formats.Image.FontDecoder</c> pairs <c>table[c] .. table[c + 1]</c> and labels the
+    /// result character <c>c</c>, which puts every glyph one codepoint too high (<c>'0'</c> would come
+    /// out as <c>'1'</c>, <c>'A'</c> as <c>'B'</c>, <c>'-'</c> as <c>'.'</c>).  Reading the table as END
+    /// columns is the reading that agrees with the 1991 screen.
     /// </remarks>
     public static CockpitFont Create(
         int stripWidth, int height, byte[] strip, IReadOnlyList<int> columnOffsets)

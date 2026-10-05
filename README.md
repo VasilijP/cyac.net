@@ -108,13 +108,36 @@ dotnet run --project src/CYAC.Port.Transform -c Release -- game data --verify   
 dotnet run --project src/CYAC.Port.Host -c Release -- --preflight               # the checks, on the console
 ```
 
+## What is in the port
+
+- **Every mission is playable and scored.** The five that have their own rules in the original —
+  ALONE, BOLO, GAUNTLET, INSTR and MOOLAH — run those rules, so the debriefing reports success the
+  way the 1991 game does (ALONE is won by landing at home, MOOLAH by its radio calls, and so on).
+- **The Ace's Challenge.** Finish a mission on Hard or Expert, land at home and stop, and the mission
+  list carries the original's check mark for it from then on.
+- **Game controllers.** Any SDL2 gamepad, hot-pluggable, alongside keyboard and mouse. The in-game menu
+  has **Controls** (bind any action to any key, button, stick or axis half; the file is `controls.json`
+  beside `settings.json`) and **Input Devices** (what is connected, with a find-it capture).
+- **Cockpit art.** With the files of the 1993 Macintosh edition present beside the DOS ones, the
+  `cockpit-art` setting draws the hi-res cockpit panels; otherwise the DOS art is used.
+- **Recording and replay.** `--record` keeps a sortie as a replayable log; the main menu's **Review
+  Film** screen lists them, replays them exactly, and exports them as a movie (`--movie`, with the
+  camera presets and the `--events` timeline). Press W on the debriefing to watch the sortie just flown.
+- **Gunnery.** The `gunnery` setting chooses the original's hit-roll law (`classic`) or a ballistic
+  one (`precise`: real guns, bullets that must cross the aircraft model, internal hit regions). The
+  AI's aim follows the difficulty ladder in both.
+- **Flight physics.** The `physics` setting switches between the original's integer kernel
+  (`classic`), the same aeroplane integrated in floating point (`classic.float`, the default) and a
+  continuous model (`free-float`); J cycles them in flight.
+- **Cockpit radio and the damage report.** The wingmen's radio calls reach the cockpit, and D reads
+  out the damage.
+
 ## Known limitations
 
-- **Five missions can be flown but never won** — ALONE, BOLO, GAUNTLET, INSTR and MOOLAH. Their
-  win rules are not modelled yet, so the sortie runs and the debriefing never reports success.
-- **No joystick support.** Keyboard and mouse only, for now.
 - **Enemy jets break off and leave.** That is the original's own behaviour, not a port bug: the
   engagement rules give an opponent reasons to disengage, and the port reproduces them.
+- **DOS version 1.1** is read and converted but does not run the game yet; **the Macintosh edition**
+  alone is not enough to run it (see "Which original" above).
 
 ## Tests
 

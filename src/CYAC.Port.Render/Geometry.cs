@@ -5,7 +5,7 @@ namespace CYAC.Port.Render;
 /// <param name="Y">Second component.</param>
 /// <param name="Z">Third component.</param>
 /// <remarks>
-/// Renderer law D2 / (the anti-shimmer law): geometry is <c>double</c> and written from scratch.
+/// Geometry is <c>double</c> (which keeps it from shimmering) and written from scratch.
 /// Nothing of the 1991 bit-serial CSD transform, the per-mesh JIT or the Q14/Q30 fixed-point
 /// projector appears here.
 /// </remarks>
@@ -72,18 +72,18 @@ public readonly record struct Vec3(double X, double Y, double Z)
 /// </code>
 /// <para>
 /// so <b>heading 0 points at +Z and the heading turns toward −X, +Y is up, and a positive pitch is
-/// nose-up</b>.  Two more doors agree independently: <c>angle_mat3_pair_build @image@0x1BFA4</c>
+/// nose-up</b>.  Two other routines agree: <c>angle_mat3_pair_build @image@0x1BFA4</c>
 /// NEGATES its heading before the trig lookups, which is what makes a placed mesh's local +Z land on
-/// <c>(−sin h, cos h)</c> (<c>CYAC.Formats/Mesh/SceneryFootprint.cs</c> <c>HeadingConvention</c>,
-/// Without the negation the 507 river placements scatter; with it they trace
+/// <c>(−sin h, cos h)</c> (<c>CYAC.Formats/Mesh/SceneryFootprint.cs</c> <c>HeadingConvention</c>:
+/// without the negation the 507 river placements scatter; with it they trace
 /// continuous water courses); and the spherical accumulator <c>angle_distance_xyz_accum
 /// @image@0x2084A</c> lays out <c>out[X] += −d·cos e·sin h</c>, <c>out[Y] += +d·sin e</c>, <c>out[Z]
-/// += +d·cos e·cos h</c> (*.c</c>, corrected reading).
+/// += +d·cos e·cos h</c>.
 /// </para>
 /// <para>
 /// The roll sign follows from the same expansion: at <c>h = p = 0</c> a positive roll tips
-/// <see cref="Right"/> to <c>(cos r, −sin r, 0)</c>, i.e. right wing DOWN, which is H1's measured
-/// census (361 frames agreeing, 0 against).
+/// <see cref="Right"/> to <c>(cos r, −sin r, 0)</c>, i.e. right wing DOWN — the sign
+/// <see cref="FlightSnapshot.RollRadians"/> derives from the stick.
 /// </para>
 /// <para>
 /// <see cref="Right"/> × <see cref="Up"/> = <see cref="Forward"/>.

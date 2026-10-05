@@ -63,7 +63,7 @@ public sealed class PortSettingsStore
     /// </summary>
     /// <remarks>
     /// The menu's <c>Last Mission</c> row (strings.json 14) is greyed until this exists.  It lives
-    /// beside the settings rather than in <c>stats.json</c> for M3 §4.5's reason: the statistics file
+    /// beside the settings rather than in <c>stats.json</c> because the statistics file
     /// is an append-only record and a corrupt "what was I doing" line must not cost it.  It is not a
     /// save game and not progression — all 50 missions stay open.
     /// </remarks>
@@ -139,6 +139,10 @@ public sealed class PortSettingsStore
         ArgumentNullException.ThrowIfNull(commandLineNames);
         PortSettingsStore store = new PortSettingsStore(path, options);
 
+        // The one-option AI tables (--ai-aim-sigma 4,3,2,1) become the four per-level rows' values
+        // (and NamesOnCommandLine pins those rows), so the file never overrides the command line.
+        options.SpreadAiDifficultyTables();
+
         // 1 — the built-in defaults.
         foreach (PortSetting setting in PortSettings.All)
         {
@@ -193,6 +197,15 @@ public sealed class PortSettingsStore
             if (PortSettings.Find(name) is not null)
             {
                 named.Add(name);
+            }
+
+            // The one-option AI tables speak for their four per-level rows.
+            if (name is "ai-aim-sigma" or "ai-lead-fraction")
+            {
+                foreach (string level in (string[])["easy", "normal", "hard", "expert"])
+                {
+                    named.Add($"{name}-{level}");
+                }
             }
 
             // An explicit --windows word speaks for the four window rows, so it pins them for
@@ -293,6 +306,20 @@ public sealed class PortSettingsStore
     }
 
     /// <summary>
+    /// The note a row prints after its value (<see cref="PortSetting.Annotate"/>), or null when it
+    /// has none or no rasterizer is attached.
+    /// </summary>
+    /// <param name="setting">The setting.</param>
+    public string? Annotation(PortSetting setting)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        return _host is { } host && setting.Annotate is { } annotate
+            && annotate(host, Value(setting)) is { Length: > 0 } note
+            ? note
+            : null;
+    }
+
+    /// <summary>
     /// Changes one setting: the live state, the options a restart rebuilds from, and the file.
     /// </summary>
     /// <param name="setting">The setting.</param>
@@ -341,7 +368,7 @@ public sealed class PortSettingsStore
     /// </remarks>
     public void Save()
     {
-        // The temp-file-and-rename is AtomicJson's now, shared with stats.json so the two
+        // The temp-file-and-rename is AtomicJson's, shared with stats.json so the two
         // port-owned files cannot drift apart in how they are written.
         string? trouble = WriteTo(Path);
 
@@ -519,7 +546,7 @@ public sealed class PortSettingsStore
         }
     }
 
-    /// <summary>The file's own name for the F1 Last Mission memory.</summary>
+    /// <summary>The file's own name for the Last Mission memory.</summary>
     public const string LastSortieKey = "lastSortie";
 
     /// <summary>Reads the Last Mission memory, tolerantly: anything malformed is simply absent.</summary>
@@ -599,8 +626,7 @@ public sealed class PortSettingsStore
                 }
 
                 string? word = element.GetString();
-                if (!setting.Choices.Any(
-                        c => string.Equals(c, word?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                if (setting.Canonical(word) is null)            // a known alias reads too
                 {
                     return false;
                 }

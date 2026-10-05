@@ -23,9 +23,9 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <param name="Kills">The integer kernel's own kill count for this sortie.</param>
 /// <param name="RoundsFired">Rounds fired.</param>
 /// <param name="RoundsOnTarget">Rounds that hit.</param>
-/// <param name="Stats">the eight numbers the MISSION STATS screen prints.</param>
+/// <param name="Stats">The eight numbers the MISSION STATS screen prints.</param>
 /// <remarks>
-/// <b>This is the F3 hand-off.</b>  When a front-end screen is up the sortie has already been
+/// When a front-end screen is up the sortie has already been
 /// disposed — the rasterizer is gone, the tile pool has joined and the session is unreferenced — so
 /// the DEBRIEFING and MISSION STATS screens cannot read any of it.  They read this instead, plus
 /// <c>PortStatsStore.Record(MissionKey)</c> for the running totals.
@@ -51,19 +51,23 @@ public sealed record SortieOutcome(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Concept §3.8 (ratified): a HISTORIC sortie that reached a verdict is debriefed; a Test Flight
+    /// A HISTORIC sortie that reached a verdict is debriefed; a Test Flight
     /// is not (the original shows none either), and neither is a sortie left before it ended.
     /// </para>
     /// <para>
     /// A CUSTOM sortie ALWAYS is, whether or not it reached a verdict: <c>FREE.S</c> has no win
     /// rule, so there is never a debrief record, and yet the original shows the stats screen on
-    /// every exit — <c>[0xEE04]!= 0</c> puts <c>[0xBC30]</c> straight to the STATS view
+    /// every exit — <c>[0xEE04] != 0</c> puts <c>[0xBC30]</c> straight to the STATS view
     /// (<c>image@0x2614A</c>) and greys BOTH view buttons (<c>image@0x260BD</c> /
-    /// <c>image@0x260D0</c>).  Confirmed by
-    /// a captured frame of the original, taken after End Mission.
+    /// <c>image@0x260D0</c>), as a captured frame of the original taken after End Mission shows.
     /// </para>
     /// </remarks>
     public bool LandsOnDebriefing => Choice.IsCustom || (Ended && Choice.IsMission);
+
+    /// <summary>
+    /// The sortie's recording file, or null when it was not recorded; DEBRIEFING's W key opens it.
+    /// </summary>
+    public string? RecordingPath { get; init; }
 
     /// <summary>Reads a sortie that is about to be torn down.</summary>
     /// <param name="sortie">The sortie.</param>
@@ -90,7 +94,10 @@ public sealed record SortieOutcome(
             hits?.Kills ?? 0,
             hits?.RoundsFired ?? 0,
             hits?.RoundsOnTarget ?? 0,
-            SortieStats.Of(session, debrief, seconds));
+            SortieStats.Of(session, debrief, seconds))
+        {
+            RecordingPath = session.Recording?.FilePath,
+        };
     }
 }
 
@@ -105,7 +112,7 @@ public sealed record SortieOutcome(
 /// the flight down — by the time the DEBRIEFING screen is up the session is gone.
 /// </para>
 /// <para>
-/// <b>Not <c>HitCensus.RoundsOnTarget</c>.</b> That field reads <c>[0xF1CC]</c>, which U3 renamed
+/// <b>Not <c>HitCensus.RoundsOnTarget</c>.</b> That field reads <c>[0xF1CC]</c>, which is
 /// <c>g_player_damage_accum</c> — it is the damage the PLAYER has taken, not rounds on target.  The
 /// bullet-hit numerator the original's own stats line uses is <c>g_gun_rounds_hit [0xED36]</c>
 /// (<c>image@0x25F26</c>), which is what <see cref="BulletsHit"/> reads.
@@ -198,10 +205,10 @@ public readonly record struct SortieStats(
 
         CombatRegisters registers = mission.Combat.Registers;
 
-        // The original's own DESTROYED gate is [0xC32F]!= 0 || (signed) [0xC316] > 0
+        // The original's own DESTROYED gate is [0xC32F] != 0 || (signed) [0xC316] > 0
         //   (image@0x10064 / image@0x1006B).  The port never RAISES [0xC32F] — the only writer it
         //   models is the scene reset that zeroes it (image@0x0C4CB) — because the port's own model
-        //   of the player's death is H9's fate machine, whose verdict reaches here as
+        //   of the player's death is its fate machine, whose verdict reaches here as
         //   MissionDebriefOutcome.Killed.  So both are read: the original's bytes when they say so,
         //   and the port's verdict, which is the arm that actually fires today.
         bool destroyed = registers.Byte(AuguredInFlag) != 0
@@ -227,7 +234,7 @@ public readonly record struct SortieStats(
     /// </summary>
     /// <param name="session">The session the sortie ended in.</param>
     /// <remarks>
-    /// A <b>LABELLED DEVIATION</b>, the same one an earlier pass made for the death blurb
+    /// A <b>LABELLED DEVIATION</b>, the same one the death blurb makes
     /// (<see cref="DeathBlurbDraw.FromSeed"/>): the original draws from the game's shared LFSR,
     /// whose state after a whole sortie the port does not reproduce, so the draw is derived from the
     /// sortie's own step count and a fixed offset — the same flight always shows the same word, and

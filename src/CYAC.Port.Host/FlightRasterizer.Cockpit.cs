@@ -62,7 +62,7 @@ public sealed partial class FlightRasterizer
     /// </remarks>
     public bool RadarOn { get; private set; }
 
-    /// <summary>How many times the radar key was pressed this sortie — for the readout and tests.</summary>
+    /// <summary>How many times the radar key was pressed this sortie — for the readout.</summary>
     public int RadarKeyPresses { get; private set; }
 
     /// <summary>
@@ -101,6 +101,77 @@ public sealed partial class FlightRasterizer
     public bool HasCockpitArt => _cockpitArt is not null;
 
     /// <summary>
+    /// Loads this aircraft's cockpit art in an edition (<c>"dos"</c>, <c>"mac-13"</c>,
+    /// <c>"mac-12"</c>), so the "Cockpit art" setting can swap it live.  Set by the host after
+    /// construction, beside <see cref="MeshFactory"/>.
+    /// </summary>
+    /// <remarks>
+    /// The factory answers with the art it could load: an edition the tree does not carry comes back
+    /// as the DOS art (its <see cref="CYAC.Port.Render.Cockpit.CockpitArt.Edition"/> says so), and null means
+    /// the aircraft has no cockpit art at all.  The host's factory caches per edition, so switching
+    /// back and forth composes each Mac raster once.
+    /// </remarks>
+    public Func<string, CockpitArt?>? CockpitArtFactory { get; set; }
+
+    /// <summary>The edition last asked for (the setting's word).</summary>
+    public string CockpitEdition { get; private set; } = CockpitArt.DosEdition;
+
+    /// <summary>
+    /// Whether <see cref="CockpitEdition"/> is what the cockpit is drawn in; false when the tree does
+    /// not carry that edition and the DOS art stands in for it (the settings row then reads
+    /// <c>(not installed)</c>).
+    /// </summary>
+    public bool CockpitEditionAvailable { get; private set; }
+
+    /// <summary>Swaps the cockpit art for another edition of the same aircraft, live.</summary>
+    /// <param name="edition">The edition word.</param>
+    /// <remarks>
+    /// <para>
+    /// Only the art changes: the font, the hit decal, the options and every piece of cockpit STATE
+    /// (Backspace's visibility, the radar, the windows) carry across.  The renderer's panel and
+    /// overlay caches key on the art's <see cref="CYAC.Port.Render.Cockpit.CockpitArt.Edition"/>
+    /// beside its basename, so the next frame rebuilds the panel from the new pixels.
+    /// </para>
+    /// <para>
+    /// An edition the factory cannot supply is visibly unavailable, never a silent no-op: the DOS art
+    /// is drawn, <see cref="CockpitEditionAvailable"/> is false, and the loader reports why on the
+    /// console.
+    /// </para>
+    /// </remarks>
+    public void ApplyCockpitEdition(string edition)
+    {
+        ArgumentNullException.ThrowIfNull(edition);
+        CockpitEdition = edition;
+        if (_cockpitArt is null)
+        {
+            CockpitEditionAvailable = false;
+            return;
+        }
+
+        if (string.Equals(_cockpitArt.Edition, edition, StringComparison.Ordinal))
+        {
+            CockpitEditionAvailable = true;
+            return;
+        }
+
+        if (CockpitArtFactory is null)
+        {
+            CockpitEditionAvailable = false;
+            return;
+        }
+
+        CockpitArt? art = CockpitArtFactory(edition);
+        if (art is null)
+        {
+            CockpitEditionAvailable = false;
+            return;
+        }
+
+        _cockpitArt = art;
+        CockpitEditionAvailable = string.Equals(art.Edition, edition, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Whether the strip shows its "a help feature has been used this mission" square (manual
     /// p.24).  The port exposes none of the Help menu's six cheats, so the only thing that can set
     /// it is one of the port's OWN labelled cheats.
@@ -137,7 +208,7 @@ public sealed partial class FlightRasterizer
     {
         MissionSession? mission = _session.Mission;
         CombatRegisters? registers = mission?.Combat.Registers;
-        // H10a fix pass — the weapon+ammo readout.  In a mission the live registers own it; in a
+        // The weapon+ammo readout.  In a mission the live registers own it; in a
         // Test Flight nothing has published a loadout, so the port reads the same 18-byte record
         // player_weapon_loadout_publish reads (exe/weapons.json), which is what makes the F-4's
         // readout say "M61 750" instead of nothing.
@@ -208,7 +279,7 @@ public sealed partial class FlightRasterizer
     /// <param name="view">The frame's flight snapshot, for the player's own pose.</param>
     /// <returns>What the two scope regions draw from.</returns>
     /// <remarks>
-    /// The scale shift is <c>g_stipple_scale_shift [0x3234]</c>: landed W3 —
+    /// The scale shift is <c>g_stipple_scale_shift [0x3234]</c>:
     /// <see cref="MapScaleShift"/> is the live word, and because ONE shift serves all three
     /// pixel-obj contexts the map's zoom keys rescale the radar and the RWR with it.  That is the
     /// original's own coupling: <c>per_frame_object_pixel_setup @image@0x0D741</c> reads the same
@@ -236,17 +307,17 @@ public sealed partial class FlightRasterizer
     /// <returns>The selected object's arena offset when the window may draw, else 0.</returns>
     /// <remarks>
     /// <para>
-    /// Decoded W2 — four conditions, none of them angular: a target is SELECTED
+    /// Four conditions, none of them angular: a target is SELECTED
     /// (<c>g_hud_selected_object_key [0x00BE]!= 0</c>, <c>image@0x0A55F</c>); its pool record's
     /// <c>+0x02</c> bit 0 is set (<c>image@0x0A581</c>); it is not the player's own object (<c>cmp
     /// [0xBE],[0x00C0]</c>, <c>image@0x0A58F</c>); and the MANHATTAN sum of the three position HIGH
     /// words is under <c>0x493</c> (<c>image@0x0A5C3</c>).
     /// </para>
     /// <para>
-    /// And the word is <c>[0x00BE]</c>, not the <c>[0x00BC]</c> W0 used: the two are different
-    /// globals, and <c>[0x00BC]</c> is cleared between frames while <c>[0x00BE]</c> holds the
-    /// selection (measured — <c>b_f4_150.dg</c> has <c>[0xBE] = 0x5399</c> with <c>[0xBC] = 0</c>,
-    /// and its frame still shows the window).
+    /// The word is <c>[0x00BE]</c>, not <c>[0x00BC]</c>: the two are different globals, and
+    /// <c>[0x00BC]</c> is cleared between frames while <c>[0x00BE]</c> holds the selection (a
+    /// measured frame of the original has <c>[0xBE] = 0x5399</c> with <c>[0xBC] = 0</c> and still
+    /// shows the window).
     /// </para>
     /// <para>
     /// The high-word Manhattan sum is in units of 65 536 world units = 256 feet, so <c>0x493</c>
@@ -329,12 +400,10 @@ public sealed partial class FlightRasterizer
             }
 
             // The registry slot's +0x0D byte, in 16-foot steps — radar_closest_approach_compute
-            // @image@0x0A4D3 (see TargetPanel.SilhouetteCameraDistance). read off the MESH, not the
-            // 23-record class registry.  For some aircraft — the P-47 and the Yak-9 — the target
-            // view would otherwise come out black: both are runtime registry slots outside
-            // exe/classes.json, and their +0x0D byte is 0x19 like every other fighter's, so the
-            // byte has to be read off the mesh.  The mesh carries the slot's byte and the extent arm's inputs,
-            // so no class is ever answered 0.
+            // @image@0x0A4D3 (see TargetPanel.SilhouetteCameraDistance), read off the MESH, not the
+            // 23-record class registry: the P-47 and the Yak-9 are runtime registry slots outside
+            // exe/classes.json (their +0x0D byte is 0x19 like every other fighter's), and the mesh
+            // carries the slot's byte and the extent arm's inputs, so no class is ever answered 0.
             int distance = TargetPanel.SilhouetteCameraDistance(mesh);
             if (distance <= 0)
             {
@@ -417,7 +486,7 @@ public sealed partial class FlightRasterizer
             _strings, player.Position, player.Heading, target.Position); // image@0x0A8CE
 
         // image@0x0A84D / image@0x0A853 — the speed line needs BOTH gates.  The number is followed by
-        //   the panel's own speed suffix, DGROUP [0x0FFA] (P4-R2: from the tree).
+        //   the panel's own speed suffix, DGROUP [0x0FFA] (from the tree).
         string speed = (prototypeFlags & 0x03) == 0 && phase != 0
             ? TargetPanel.MilesPerHour(unchecked((short)arena.Word((ushort)(block + 0x26))))
                 .ToString(CultureInfo.InvariantCulture) + _strings.TargetSpeedSuffix

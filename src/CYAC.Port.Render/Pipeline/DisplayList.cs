@@ -22,7 +22,7 @@ namespace CYAC.Port.Render.Pipeline;
 /// <para>
 /// <b>It carries no raster state.</b> A later change can replace <see cref="DisplayListDrawer"/> with a
 /// tiled, threaded drawer and then with a fragment resolve; nothing here has to change for that,
-/// which is why the screen bounds are computed now even though R1 never bins by them.
+/// which is why every primitive carries its screen bounds.
 /// </para>
 /// </remarks>
 internal sealed class DisplayList
@@ -236,6 +236,43 @@ internal sealed class DisplayList
         int index = Begin(PrimitiveKind.Disc, One(centre), sortDepth);
         _primitives[index].ScalarA = radius;
         Bounds(index, radius);
+        return index;
+    }
+
+    /// <summary>Appends a volumetric ball (see <see cref="PrimitiveKind.Ball"/>).</summary>
+    /// <param name="centre">Its projected centre.</param>
+    /// <param name="screenRadius">Its screen radius in target pixels.</param>
+    /// <param name="viewCentre">Its centre in view space.</param>
+    /// <param name="radius">Its view-space radius.</param>
+    /// <param name="sortDepth">View-space Z at the centre.</param>
+    /// <param name="minX">The silhouette's left edge on screen.</param>
+    /// <param name="minY">The silhouette's top edge.</param>
+    /// <param name="maxX">The silhouette's right edge.</param>
+    /// <param name="maxY">The silhouette's bottom edge.</param>
+    /// <returns>The primitive's index.</returns>
+    /// <remarks>
+    /// The record's coverage becomes an optical density, <c>−ln(1 − coverage)</c>, so a ray through
+    /// its centre reaches that coverage.
+    /// </remarks>
+    public int AddBall(
+        ScreenVertex centre, double screenRadius, Vec3 viewCentre, double radius, double sortDepth,
+        double minX, double minY, double maxX, double maxY)
+    {
+        int index = Begin(PrimitiveKind.Ball, One(centre), sortDepth);
+        _primitives[index].ScalarA = screenRadius;
+        _primitives[index].ScalarB = radius;
+        _primitives[index].Ball = viewCentre;
+        double c = Math.Min(_primitives[index].Coverage, 0.999);
+        _primitives[index].BallDensity = c > 0.0 ? -Math.Log(1.0 - c) : 0.0;
+
+        // The exact silhouette rectangle, not a circle about the projected centre: an off-axis
+        // sphere projects to an ellipse that reaches farther out than R·f/(z−R), and a ball binned
+        // short of its silhouette would be cut at the tiles it never reached.
+        ref DisplayPrimitive primitive = ref _primitives[index];
+        primitive.MinX = minX - 1.0;
+        primitive.MinY = minY - 1.0;
+        primitive.MaxX = maxX + 1.0;
+        primitive.MaxY = maxY + 1.0;
         return index;
     }
 

@@ -25,8 +25,8 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// <c>exe/tables/engagement.json</c> as a prototype's <c>dgroup</c>.  The hangar reaches it by
 /// calling <c>aircraft_class_table_lookup @image@0x24058</c> with <c>pi.bin +0x00</c> (the class id)
 /// and passing the returned pointer straight down as the lookup key
-/// (<c>image@0x26643</c> → <c>[bp-0x10]</c> → <c>image@0x26A72</c>), which is why the earlier reading's
-/// "silhouette key at <c>pi.bin +0x22</c>" was refuted: <c>+0x22</c> is the Y-centring offset.
+/// (<c>image@0x26643</c> → <c>[bp-0x10]</c> → <c>image@0x26A72</c>); <c>pi.bin +0x22</c> is the
+/// Y-centring offset, not a key.
 /// All fourteen keys resolve: <c>0x163C</c> P-47D … <c>0x2470</c> MiG-21MF.
 /// </para>
 /// <para>
@@ -39,8 +39,8 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// </para>
 /// <para>
 /// <c>topY</c> is the row's first line in the 112 × 200 portrait sheet and <c>height</c> its line
-/// count; the blit is the FULL 112-pixel sheet width (<c>image@0x2727D: mov ax,0x70</c>).  The field
-/// calls <c>src_x_u8</c> is that <c>topY</c> — the atlas is portrait and the blit's axis names are
+/// count; the blit is the FULL 112-pixel sheet width (<c>image@0x2727D: mov ax,0x70</c>).  The record
+/// field named <c>src_x_u8</c> is that <c>topY</c> — the atlas is portrait and the blit's axis names are
 /// transposed.
 /// </para>
 /// </remarks>

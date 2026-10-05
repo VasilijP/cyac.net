@@ -19,7 +19,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// (<c>widget_tab_cursor_navigate @image@0x2E435</c> ends in
 /// <c>widget_mouse_cursor_position_set @image@0x2E4DD</c> — which is why
 /// the original's screen after a Tab onto Credits is the same screen with nothing changed but
-/// the pointer's position, F1 finding 1).
+/// the pointer's position).
 /// </para>
 /// <para>
 /// <b>The two deviations, both deliberate.</b>  (1) When the pointer stands over NOTHING the

@@ -33,27 +33,24 @@ internal readonly record struct DepthPlane(double A, double B, double C)
 /// <c>popcount(record[+4]) / 8</c> (<see cref="CYAC.Port.Core.Model.World.MeshFace.Coverage"/>),
 /// times the instance's own opacity.  1.0 for a solid record; 0.5 for the <c>0x5A</c>/<c>0xA5</c>
 /// checkerboard the propeller discs, shadows and clouds use.  It is INDEPENDENT of the fragment's
-/// area coverage, and it is the term <see cref="AlphaMode.Dither"/> quantises (R4).
+/// area coverage, and it is the term <see cref="AlphaMode.Dither"/> quantises.
 /// </param>
 /// <param name="Soft">
 /// For a DISC only: fade the coverage radially, <c>1 − (d/R)²</c>, so the primitive reads as a puff instead
 /// of a coin — smoke as soft translucent discs/billboards.  The original cannot do
 /// this: it has one 4+4-bit screen mask per record and its own age-indexed dither table is the closest it
-/// gets (<c>effect_particle_draw @image@0x03CD5</c> indexes <c>[0x0E16]</c> by the puff's age).  Represent,
-/// don't reproduce.
+/// gets (<c>effect_particle_draw @image@0x03CD5</c> indexes <c>[0x0E16]</c> by the puff's age).
 /// </param>
 /// <remarks>
-/// All three retired: the blend-stamp buffer became <c>CombineRule.Max</c> in the fragment resolve (R3),
-/// and the mask became the host-pitch ordered matrix (<see cref="OrderedDither"/>) which reads the record's
-/// alpha and nothing else.
+/// Translucent groups are combined by <c>CombineRule.Max</c> in the fragment resolve, and the stipple
+/// is the host-pitch ordered matrix (<see cref="OrderedDither"/>), which reads only this alpha.
 /// </remarks>
 internal readonly record struct Paint(uint Packed, double Coverage = 1.0, bool Soft = false);
 
 /// <summary>The port's one COMPOSITING LAW: <c>dst + (src − dst)·a</c>, per channel.</summary>
 /// <remarks>
-/// Promoted out of the retired <c>ScanRaster</c>, which is where this assembly's blend used to
-/// live.  there is now exactly ONE producer of a translucent pixel, the fragment resolve
-/// (<see cref="FragmentRaster"/>): that layer folded into the pipeline,.*
+/// There is exactly ONE producer of a translucent pixel, the fragment resolve
+/// (<see cref="FragmentRaster"/>).
 /// </remarks>
 internal static class Blend
 {
@@ -62,6 +59,20 @@ internal static class Blend
     /// can produce is either 1.0 or at most 0.5, so this only guards float noise.
     /// </summary>
     public const double OpaqueCoverage = 0.999;
+
+    /// <summary>
+    /// The ACCUMULATED alpha at which the per-pixel front-to-back walk stops and the pixel is treated
+    /// as opaque: <b>0.99</b>.
+    /// </summary>
+    /// <remarks>
+    /// The output is 8-bit, so anything behind an accumulated alpha A contributes at most
+    /// <c>(1 − A)·255</c> to a channel — below 0.5 LSB it rounds away (A ≥ 0.998 is byte-exact), and at
+    /// 0.99 the worst case is 2.6 LSB in the dense core of a smoke column.  It saves ~33 % of the live
+    /// layers there (<c>ln 0.01 / ln 0.001</c>), and every emission-time saturation cull and the
+    /// volumetric ray termination key on it.  Kept SEPARATE from <see cref="OpaqueCoverage"/>, which
+    /// decides whether ONE fragment fully covers a pixel and must stay strict.
+    /// </remarks>
+    public const double WalkSaturation = 0.99;
 
     /// <summary>Per-channel <c>dst + (src − dst)·a</c>, independent of the host's channel order.</summary>
     /// <param name="destination">The pixel as it stands.</param>

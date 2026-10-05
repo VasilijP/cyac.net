@@ -11,9 +11,8 @@ namespace CYAC.Port.Render.Cockpit;
 /// </summary>
 /// <remarks>
 /// The table has exactly three live entries; the fourth word pair reads <c>"NEWS"</c>, i.e. the next
-/// datum.  Measured under the emulator: a code-15 advisory carries <c>[0xBCC2]/[0xBCC4] = (256, 0)</c>
-/// and a code-4 one <c>(192, 49)</c>
-/// (a captured frame of the original).
+/// datum.  In the running original a code-15 advisory carries <c>[0xBCC2]/[0xBCC4] = (256, 0)</c>
+/// and a code-4 one <c>(192, 49)</c>.
 /// </remarks>
 public enum AdvisorDisplayType
 {
@@ -36,14 +35,14 @@ public enum AdvisorDisplayType
 /// </summary>
 /// <remarks>
 /// <para>
-/// Two shipped functions, both re-disassembled here:
+/// Two shipped functions:
 /// </para>
 /// <list type="bullet">
 /// <item>
 /// <c>cockpit_advisor_msg_draw @image@0x0EEDB</c> (278 B) — the WINDOW.  Dispatched first of the
 /// four (<c>test al,8 / call 0xeedb</c> at <c>image@0x0EA8C</c>), it draws only inside the active
-/// display window of the current message and is otherwise a no-op, which is why the reference
-/// frames show nothing for bit 3.
+/// display window of the current message and is otherwise a no-op, which is why most frames show
+/// nothing for bit 3.
 /// </item>
 /// <item>
 /// <c>ai_advisor_message_dispatch @image@0x0EFF1</c> (834 B) — the MESSAGE.  Twenty-one action codes
@@ -53,8 +52,7 @@ public enum AdvisorDisplayType
 /// </item>
 /// </list>
 /// <para>
-/// Every number below was predicted from those bytes and then MEASURED on frames in which Chuck
-/// actually speaks — the earlier captured frames had none, so he had to be made to talk.
+/// Every number below follows from those bytes and matches captured frames in which Chuck speaks.
 /// </para>
 /// </remarks>
 public static class AdvisorWindow
@@ -85,7 +83,7 @@ public static class AdvisorWindow
     /// <c>data/exe/strings.json</c>'s <c>str_planes_pic_and_envelope</c> zone beside the other three
     /// window titles.  The text is <see cref="InFlightStrings.AdvisorTitle"/>.
     /// </summary>
-    /// <remarks>read from the tree.</remarks>
+    /// <remarks>Read from the data tree.</remarks>
     public const int TitleDgroup = InFlightStrings.AdvisorTitleDgroup;
 
     /// <summary>
@@ -96,19 +94,18 @@ public static class AdvisorWindow
     /// <c>glyph_blit_dispatch @image@0x1F4AE</c> is FAR PASCAL (<c>retf 6</c>), so the first push is
     /// the string and the middle one is the column: the drawer pushes <c>0x3BD4</c>, <c>0x10</c>,
     /// <c>[0xBCF0]+3</c>.  Measured: the <c>C</c> of <c>CHUCK YEAGER</c> begins at design column 16
-    /// in all four frames W5 captured.
+    /// in captured frames.
     /// </remarks>
     public const int TitleX = 0x10;
 
     /// <summary>The portrait's destination column — <c>gfx_plain_blit</c>'s <c>dst_x</c>, 8.</summary>
     /// <remarks>
     /// <c>gfx_plain_blit @image@0x1CF24</c> is FAR PASCAL with the prototype <c>(src_desc, src_x,
-    /// src_y, dst_desc, dst_x, dst_y, width, height)</c> .  The drawer
+    /// src_y, dst_desc, dst_x, dst_y, width, height)</c>.  The drawer
     /// pushes, in that order, <c>0x421A</c> (the shared instrument sheet <c>miscv.pic</c>),
     /// <c>[0xBCC2]</c>, <c>[0xBCC4]</c>, <c>0xE7EC</c> (the screen surface), <c>8</c>,
-    /// <c>[0xBCFE]</c>, <c>0x40</c>, <c>0x2A</c> — <c>image@0x0EF52..0x0EF72</c>. That file reads the
-    /// push list as a cdecl argument list in the wrong order; corrected here and reported. Measured:
-    /// the portrait's pixels occupy design columns 8..71 and rows 30..71.
+    /// <c>[0xBCFE]</c>, <c>0x40</c>, <c>0x2A</c> — <c>image@0x0EF52..0x0EF72</c>.  Measured: the
+    /// portrait's pixels occupy design columns 8..71 and rows 30..71.
     /// </remarks>
     public const int PortraitX = 8;
 
@@ -158,8 +155,7 @@ public static class AdvisorWindow
     /// <remarks>
     /// Both lines and the title come out of <c>cockpit_text_color_set @image@0x0EA26</c>, called at
     /// <c>image@0x0EF3B</c> before any of them.  Measured on four frames: every glyph pixel inside
-    /// the window is palette 15, unlike the TARGET window's content rows, which an earlier pass measured as
-    /// palette 0.
+    /// the window is palette 15, unlike the TARGET window's content rows, which are palette 0.
     /// </remarks>
     public const int TextPaletteIndex = OverlayWindowLayout.TextPaletteIndex;
 
@@ -184,7 +180,7 @@ public static class AdvisorWindow
     /// centre <c>[0xE634]</c>, negates, adds one and masks to a multiple of four
     /// (<c>image@0x1F1BC..0x1F1C5</c>).  The mask is the toolkit's planar alignment, and it is what
     /// makes a 15-character line and a 16-character line start at the same column.
-    /// MEASURED on four frames: code 15's two 15-character lines at 8, code 19's 12- and
+    /// In captured frames: code 15's two 15-character lines at 8, code 19's 12- and
     /// 9-character lines at 16 and 20, and code 4's 14- and 13-character lines at 12 — all six
     /// exactly what this returns.
     /// </remarks>
@@ -222,20 +218,18 @@ public static class AdvisorWindow
     /// <remarks>
     /// <para>
     /// <c>image@0x0EF02..0x0EF1C</c>: <c>test byte [0xF1CB],4</c> → clear bit 2 (the MAP); else
-    /// <c>test byte [0xF1CB],1</c> → clear bit 0 (the ENVELOPE).  REFUTED by W5: it is neither a
-    /// blink nor persistent.  The DISPATCHER saves the byte on entry and writes it back on exit —
+    /// <c>test byte [0xF1CB],1</c> → clear bit 0 (the ENVELOPE).  It is neither a blink nor
+    /// persistent: the DISPATCHER saves the byte on entry and writes it back on exit —
     /// <c>mov al,[0xF1CB] / mov [bp-1],al</c> at <c>image@0x0EA80</c> and <c>mov al,[bp-1] / mov
     /// [0xF1CB],al</c> at <c>image@0x0EABD</c> — so the clear lasts exactly the rest of ONE frame's
     /// dispatch and the user's bits, and the persisted <c>yeager.cfg@0x1D</c>, are untouched.
     /// </para>
     /// <para>
     /// It is a SLOT conflict, not an effect: the advisor and the map are both drawn at design column
-    /// 4.  MEASURED, two sorties of the same mission with different cfg bytes:
-    /// with <c>[0xF1CB] = 0x0F</c> the map vanishes while Chuck speaks and the envelope stays at
-    /// column 128 (a captured frame of the original); with <c>0x09</c> — no
-    /// map — the ENVELOPE vanishes instead (<c>b_475.png</c>); with <c>0x08</c> the window is alone
-    /// on the band (<c>c_470.png</c>).  A mid-frame DGROUP dump catches the byte at <c>0x0B</c>
-    /// (<c>a_472.dg</c>, <c>a_800.dg</c>) and the next one has it back at <c>0x0F</c>.
+    /// 4.  In captured frames of the original with <c>[0xF1CB] = 0x0F</c> the map vanishes while
+    /// Chuck speaks and the envelope stays at column 128; with <c>0x09</c> — no map — the ENVELOPE
+    /// vanishes instead; with <c>0x08</c> the window is alone on the band.  A mid-frame memory
+    /// snapshot catches the byte at <c>0x0B</c> and the next one has it back at <c>0x0F</c>.
     /// </para>
     /// </remarks>
     public static CockpitOverlayFlags Suppresses(CockpitOverlayFlags visible) =>
@@ -253,12 +247,11 @@ public static class AdvisorWindow
 /// Two clocks, both derived from <c>g_frame_time_accum [0xF0D2]</c> by
 /// <c>scene_frame_timer_advance @image@0x0C120</c>: <c>g_frame_count_scaled [0xF0D0]</c> =
 /// <c>accum &gt;&gt; 6</c> and <c>g_master_frame_counter [0xF0C8]</c> = <c>accum &gt;&gt; 8</c>, so
-/// the first ticks four times per tick of the second.  MEASURED on the probe's dumps: 16/4, 111/27,
-/// 395/98 — a ratio of 4 throughout.  The port's <c>TickClock</c> publishes both.
+/// the first ticks four times per tick of the second (sampled pairs: 16/4, 111/27, 395/98).  The port's <c>TickClock</c> publishes both.
 /// </para>
 /// <para>
 /// The advisory's own window is <see cref="DisplayUnits"/> = 16 units of <c>[0xF0D0]</c>, and
-/// <c>[0xF0C8]</c> counts roughly seconds (r-P9), so a message is up for about four seconds and the
+/// <c>[0xF0C8]</c> counts roughly seconds, so a message is up for about four seconds and the
 /// repeat throttle of <see cref="RepeatThrottleUnits"/> is about a minute.
 /// </para>
 /// </remarks>
@@ -284,7 +277,7 @@ public static class AdvisorTiming
     /// <c>image@0x0F382</c>).
     /// </summary>
     /// <remarks>
-    /// It is 60 units of <c>[0xF0C8]</c>, which r-P9 measured as roughly one second each — i.e.
+    /// It is 60 units of <c>[0xF0C8]</c>, roughly one second each — i.e.
     /// about a MINUTE, not a second and a half.
     /// </remarks>
     public const int RepeatThrottleUnits = 0x3C;
@@ -312,10 +305,8 @@ public static class AdvisorTiming
     /// (<c>cmp ax,0x80 / jg 0xf006</c>, <c>image@0x0F044</c>) — so it speaks on 129 of 256 draws.
     /// </summary>
     /// <remarks>
-    /// The draw is the project's own <c>Fx.Indicators</c> site: assigns <c>image@0x0F03F</c> to
-    /// <c>FX_prng_rand8</c> ("FLIGHT-ADVISOR message gate … Text only").  The port therefore draws it
-    /// from <c>RandomStreams.FxIndicators</c>, which is byte-inert by construction — the verified
-    /// kernels never see it.
+    /// The port draws it from <c>RandomStreams.FxIndicators</c>, the presentation stream, so the
+    /// simulation's random streams never see it.
     /// </remarks>
     public const int KillGateThreshold = 0x80;
 
@@ -340,9 +331,8 @@ public static class AdvisorTiming
     /// and 20 all reach <c>mov byte [bp-2],2</c> at <c>image@0x0F097</c> — code 2 by falling into
     /// it, code 4 through <c>jmp 0xf097</c> at <c>image@0x0F0D7</c> and code 20 through <c>jmp
     /// 0xf097</c> at <c>image@0x0F2D2</c>.  Every other code keeps the 0 written at
-    /// <c>image@0x0F033</c>. Settled by W5 — it is not a mistake and not a guess: a code-4 advisory
-    /// MEASURES <c>[0xBCC2]/[0xBCC4] = (192, 49)</c>, the urgent portrait,
-    /// a captured frame of the original.
+    /// <c>image@0x0F033</c>.  In the running original a code-4 advisory carries
+    /// <c>[0xBCC2]/[0xBCC4] = (192, 49)</c>, the urgent portrait.
     /// </remarks>
     public static AdvisorDisplayType DisplayType(int code) => code switch
     {

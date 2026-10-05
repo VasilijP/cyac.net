@@ -22,7 +22,7 @@ public enum TitlePhase
     /// <summary>Black → the game palette, with CHOOSE ACTIVITY already drawn underneath.</summary>
     MenuFadeIn,
 
-    /// <summary>Over: the shell is an ordinary F1 shell again.</summary>
+    /// <summary>Over: the shell is the ordinary front end again.</summary>
     Done,
 }
 
@@ -32,7 +32,7 @@ public enum TitlePhase
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The decoded original.</b> <c>ui_title_screen_pair_show @image@0x24DB0</c> is called once from
+/// <b>The original.</b> <c>ui_title_screen_pair_show @image@0x24DB0</c> is called once from
 /// <c>mission_state_machine @image@0x00A24</c>, between the copy-protection prompt (which the port
 /// drops) and <c>ui_main_menu_enter @image@0x24334</c>.  Its VGA arm (<c>image@0x24E5E..0x2504D</c>,
 /// taken when <c>g_render_state_mask [0xE64E] &gt;= 0x100</c>) does this:
@@ -70,14 +70,14 @@ public enum TitlePhase
 /// <see cref="TickClock.TicksPerSecond"/>.  The FADES are not paced at all — the original simply
 /// uploads 129 palettes as fast as the machine will do it, so their duration is a property of the
 /// 1991 hardware and not of the game.  The port pins them to <see cref="FadeTicks"/> ticks, one
-/// blend step per PIT tick, which is what the reference capture measures.
+/// blend step per PIT tick, which matches a captured run of the original.
 /// </para>
 /// <para>
 /// <b>The pointer is not drawn during any of this</b> — not even over the fading menu.  The menu's
 /// fade call (<c>image@0x2573E</c>) precedes its event loop (<c>image@0x25746</c>), and the event
-/// loop is the only place <c>cursor_draw @image@0x2E7F8</c> runs.  The atlas agrees: at
-/// the original's blend step the whole frame matches except the 9 × 10 box at (290, 181)
-/// where the original's screen — the same screen, after the loop started — draws the arrow.
+/// loop is the only place <c>cursor_draw @image@0x2E7F8</c> runs.  Captured frames of the
+/// original agree: mid-fade there is no arrow in the 9 × 10 box at (290, 181), where the same
+/// screen draws it once the loop has started.
 /// </para>
 /// </remarks>
 public sealed class TitleSequence
@@ -158,7 +158,7 @@ public sealed class TitleSequence
 
     /// <summary>
     /// Loads the title pair, or <see langword="null"/> when this tree has no title art — in which
-    /// case the shell is exactly the F1 shell and the menu is up on frame 0.
+    /// case the shell is the plain front end and the menu is up on frame 0.
     /// </summary>
     /// <param name="tree">The data tree.</param>
     /// <param name="gamePalette">
@@ -227,7 +227,7 @@ public sealed class TitleSequence
     /// <summary>The blend step inside the current fade, <c>0..<see cref="BlendSteps"/></c>.</summary>
     public int Step => _step;
 
-    /// <summary>Whether the sequence is over and the shell is an ordinary F1 shell again.</summary>
+    /// <summary>Whether the sequence is over and the shell is the ordinary front end again.</summary>
     public bool Done => _phase == TitlePhase.Done;
 
     /// <summary>
@@ -393,7 +393,7 @@ public sealed class TitleSequence
     /// original works in: it interpolates DAC bytes (0..63) and the DAC widens them to eight bits by
     /// replicating the top two bits.  Widening first and interpolating afterwards would round
     /// differently on most entries — and it is this order that makes the frames byte-identical to
-    /// the atlas.
+    /// captured frames of the original.
     /// </remarks>
     private void Recolour()
     {
@@ -457,7 +457,7 @@ public sealed class TitleSequence
 
     /// <summary>
     /// The VGA DAC's own six-bit widening: replicate the top two bits
-    /// (<c>platform</c>; the same rule <c>FrontEndPixelTests</c> compares the atlas through).
+    /// (<c>platform</c>).
     /// </summary>
     /// <param name="sixBit">A DAC component, 0..63.</param>
     private static byte Widen(int sixBit) => (byte)(((sixBit << 2) | (sixBit >> 4)) & 0xFF);

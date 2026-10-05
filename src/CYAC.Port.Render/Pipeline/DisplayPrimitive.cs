@@ -21,19 +21,26 @@ internal enum PrimitiveKind
     /// <summary>The block one point record paints — one vertex, one depth.</summary>
     Point = 2,
 
-    // Retired with GroundMode.Classic, its only producer.  Every LINE record in the game is a
-    // shape with a real width now — a ground-plane band for a flat decal (GroundBand) and a
-    // screen-space capsule for everything else — so nothing could emit it and nothing tested it.
-    // The kinds below renumber; no value is persisted anywhere.
+    // There is no thin-line kind: every LINE record in the game is drawn with a real width — a
+    // ground-plane band for a flat decal (GroundBand) and a screen-space capsule for everything
+    // else.  No kind value is persisted anywhere.
 
-    /// <summary>A segment with a half-width at each end (the trapezoid-plus-caps of H15).</summary>
+    /// <summary>A segment with a half-width at each end (a trapezoid plus round caps).</summary>
     Capsule = 3,
 
     /// <summary>A palette-indexed billboard: one centre vertex, a destination rectangle.</summary>
     Sprite = 4,
 
-    /// <summary>A segment with a radial glow profile — H17's tracer halo, as pure geometry.</summary>
+    /// <summary>A segment with a radial glow profile — the tracer halo, as pure geometry.</summary>
     Halo = 5,
+
+    /// <summary>
+    /// A VIEW-SPACE BALL of participating medium (the volumetric smoke look): one projected centre
+    /// vertex for binning, a conservative screen radius in <c>ScalarA</c>, the world radius in
+    /// <c>ScalarB</c>, and the view-space centre in <see cref="DisplayPrimitive.Ball"/>.  It is never
+    /// a fragment: the raster accumulates its optical depth per pixel.
+    /// </summary>
+    Ball = 6,
 }
 
 /// <summary>
@@ -41,14 +48,13 @@ internal enum PrimitiveKind
 /// in a higher one, whatever their depths say.
 /// </summary>
 /// <remarks>
-/// sun/at-infinity &lt; ground decals &lt; world &lt; screen-space overlay effects").
-/// <see cref="Background"/> is declared but never emitted in R1 — the background is still the
-/// horizon fill the renderer paints before the list (it becomes primitives later),
-/// and the value exists so that change does not have to renumber the enum.
+/// Background fill &lt; sun/at-infinity &lt; ground decals &lt; world &lt; screen-space overlay effects.
+/// <see cref="Background"/> is declared but never emitted — the background is the horizon fill the
+/// renderer paints before the list — and the value is reserved so the enum need not renumber.
 /// </remarks>
 internal enum DrawLayer
 {
-    /// <summary>The ground/sky fills.  Not emitted in R1 — reserved.</summary>
+    /// <summary>The ground/sky fills.  Not emitted — reserved.</summary>
     Background = 0,
 
     /// <summary>The sun and anything else drawn AT INFINITY (<c>SceneInstance.AtInfinity</c>).</summary>
@@ -69,8 +75,7 @@ internal enum DrawLayer
 /// same pixel ("the seam rule").
 /// </summary>
 /// <remarks>
-/// /R4 — every rule is a real per-pixel rule in the fragment resolve now, and the stamp buffer is
-/// deleted.  The rules are read by <see cref="Raster.FragmentRaster"/>, never by the stage that
+/// Every rule is a real per-pixel rule in the fragment resolve.  The rules are read by <see cref="Raster.FragmentRaster"/>, never by the stage that
 /// fills the list.
 /// </remarks>
 internal enum CombineRule
@@ -119,7 +124,7 @@ internal enum CoverageProfile
 /// A record's colour, coverage, stipple, layer and group are resolved once per RECORD, while one
 /// record can emit many primitives (a line record is one primitive per segment, an explosion anchor
 /// is a disc plus sixteen shards).  Carrying them here keeps every <c>Add…</c> call to its own
-/// geometry.  they are stored there, this is only how they are filled in.
+/// geometry.  They are fields of the primitive; this struct is only how they are filled in.
 /// </remarks>
 internal struct PrimitiveStyle
 {
@@ -181,6 +186,7 @@ internal struct PrimitiveStyle
 ///   <item><term>Capsule</term><description>2 · half-width at the first end · at the second</description></item>
 ///   <item><term>Sprite</term><description>1 centre · destination width · height</description></item>
 ///   <item><term>Halo</term><description>2 · radius at the first end · at the second</description></item>
+///   <item><term>Ball</term><description>1 centre · screen radius · world radius</description></item>
 /// </list>
 /// </remarks>
 internal struct DisplayPrimitive
@@ -206,12 +212,24 @@ internal struct DisplayPrimitive
 
     /// <summary>
     /// VECTOR MARKINGS — the primitive's entry in the list's per-frame SURFACE SHADER table, or −1
-    /// for the flat colour every primitive carried until now.  <see cref="PrimitiveKind.Polygon"/>
+    /// for a flat colour.  <see cref="PrimitiveKind.Polygon"/>
     /// only.  A shaded primitive keeps <see cref="Color"/> as its skin: the shader composites the
     /// markings over it per pixel, and everything else about the primitive (coverage, depth, group,
     /// combine, layer) is untouched.
     /// </summary>
     public int Shader;
+
+    /// <summary>
+    /// <see cref="PrimitiveKind.Ball"/> only: the ball's centre in VIEW space (x right, y up,
+    /// z forward — the same frame <c>Projection.ToScreen</c> projects from).
+    /// </summary>
+    public Vec3 Ball;
+
+    /// <summary>
+    /// <see cref="PrimitiveKind.Ball"/> only: the optical depth through the ball's centre,
+    /// <c>−ln(1 − Coverage)</c>, computed once here rather than per (ball, tile).
+    /// </summary>
+    public double BallDensity;
 
     /// <summary>The kind's first scalar (see the table in the type's remarks).</summary>
     public double ScalarA;
@@ -250,7 +268,7 @@ internal struct DisplayPrimitive
     /// <summary>The coarse sort tier.</summary>
     public DrawLayer Layer;
 
-    /// <summary>The class's render-layer priority — a sort-key component, no longer a depth bias.</summary>
+    /// <summary>The class's render-layer priority — a sort-key component.</summary>
     public int Priority;
 
     /// <summary>
@@ -282,19 +300,19 @@ internal struct DisplayPrimitive
     /// </summary>
     /// <remarks>
     /// <para>
-    /// *(the pattern clause retired in R4 — it was needed only because the old stipple mode set a
-    /// masked record's <see cref="Coverage"/> to 1 and let the MASK do the work.  Under
-    /// <see cref="AlphaMode.Dither"/> the record carries its real alpha
-    /// (<c>popcount(selector)/8</c>, and a selector is <c>0xFF</c> exactly when that is 1), so the
-    /// coverage alone says it: a dithered surface is translucent and still lets what is behind it
-    /// through, which is what the original — with no depth buffer at all — does.)*
+    /// The coverage alone decides it.  Under <see cref="AlphaMode.Dither"/> the record carries its
+    /// real alpha (<c>popcount(selector)/8</c>, and a selector is <c>0xFF</c> exactly when that is
+    /// 1), so a dithered surface is translucent and still lets what is behind it through, which is
+    /// what the original — with no depth buffer at all — does.
     /// </para>
     /// <para>
     /// A <see cref="PrimitiveKind.Halo"/> is translucent BY CONSTRUCTION: it is a glow in the air,
     /// not a surface, its real per-pixel weight is its radial profile, and its
     /// <see cref="Coverage"/> is only the nominal peak — so the structure, not the number, keeps it
-    /// out of the depth-writing pass.
+    /// out of the depth-writing pass.  A <see cref="PrimitiveKind.Ball"/> is likewise a medium whose
+    /// opacity accumulates per pixel, never a surface.
     /// </para>
     /// </remarks>
-    public readonly bool IsOpaque => Kind != PrimitiveKind.Halo && Coverage >= OpaqueCoverage;
+    public readonly bool IsOpaque =>
+        Kind != PrimitiveKind.Halo && Kind != PrimitiveKind.Ball && Coverage >= OpaqueCoverage;
 }

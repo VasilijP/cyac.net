@@ -11,6 +11,7 @@ using CYAC.Port.Core.Sim.Combat.Effects;
 using CYAC.Port.Core.Sim.Combat.Lifecycle;
 using CYAC.Port.Core.Sim.Combat.Player;
 using CYAC.Port.Core.Sim.Flight;
+using CYAC.Port.Core.Sim.Flight.Float;
 using CYAC.Port.Core.Sim.Session;
 using CYAC.Port.Host.Configuration;
 using CYAC.Port.Host.Headless;
@@ -193,15 +194,39 @@ public sealed partial class FlightRasterizer
 
         FlightInputFrame input = _input.Sample(secondsSinceLastFrame);
 
-        // THE DOOR OUT OF A SORTIE.  The overlay was F1's marked PLACEHOLDER and is gone in menu
-        // mode: the original cuts straight to the DEBRIEFING screen, so the sortie ends the moment
-        // the verdict stands and NO key is needed.  The hold before that moment is the one the port
-        // already models — the fate machine's phases, or the End Mission the ESC menu just ran —
-        // so the screen comes exactly when the flight loop would have left, not a frame earlier.
-        // Direct mode is untouched: it keeps the overlay and its `R`. The ESC bar is excluded
+        // A WATCHED replay: the log drives the simulation, so every key that would change it (eject,
+        // the physics engine, a restart) is dropped here; the session ignores the rest of the flight
+        // controls itself (FlightSession.Advance).  Views, the menu and the capture keys work.
+        bool replaying = _session.Playback is not null;   // a leashed replay too
+        if (replaying)
+        {
+            input = input with { Eject = false, PhysicsToggle = false, PhysicsSet = null, RestartNow = false, Respawn = false, NavStep = 0 };
+        }
+
+        // Direct mode's DEBRIEF: W (the NAV key, which has nothing left to cycle once the sortie is over) watches
+        // this sortie's own recording, and the debrief comes back at its end.  Menu mode's DEBRIEFING screen has the
+        // same key (DebriefingScreen.Type).
+        if (!MenuMode && !replaying && !MenuOpen && input.NavStep != 0 && _session.Outcome?.Debrief is not null)
+        {
+            input = input with { NavStep = 0 };
+            WatchLastSortie();
+        }
+
+        // The recorder's notices (the size cap, a crowded folder) go on the strip.
+        if (_session.Recording?.TakeNotice() is { } recordingNotice)
+        {
+            PostNotice(recordingNotice);
+        }
+
+        // THE DOOR OUT OF A SORTIE.  In menu mode there is no overlay: the original cuts straight
+        // to the DEBRIEFING screen, so the sortie ends the moment the verdict stands and NO key is
+        // needed.  The hold before that moment is the one the port models — the fate machine's
+        // phases, or the End Mission the ESC menu just ran — so the screen comes exactly when the
+        // flight loop would have left, not a frame earlier.
+        // Direct mode keeps the overlay and its `R`.  The ESC bar is excluded
         // because End Mission closes it in the same act that sets the verdict, and a bar left open
         // would otherwise be torn down mid-frame.
-        if (MenuMode && !MenuOpen && _session.Outcome?.Debrief is not null)
+        if (MenuMode && !MenuOpen && !Watching && _session.Outcome?.Debrief is not null)
         {
             ReturnToMenuRequested = true;
         }
@@ -210,7 +235,8 @@ public sealed partial class FlightRasterizer
         // arrows, Enter and ESC are flight controls when the bar is down and menu keys when it is
         // up, and one physical key cannot mean both at once.
         _menu?.HandleInput(
-            input.MenuKeys, input.MenuTypeAhead, input.Held.Left, input.Held.Right);
+            input.MenuKeys, input.MenuTypeAhead, input.MenuHeldLeft, input.MenuHeldRight,
+            secondsSinceLastFrame, input.MouseDx, input.MouseDy);
         paused = _menu is { IsOpen: true };
         elapsed = paused ? 0.0 : secondsSinceLastFrame;
         if (paused)
@@ -310,12 +336,28 @@ public sealed partial class FlightRasterizer
             _advisor?.Raise((byte)input.AdvisorCode, AdvisorDispatchKind.Direct);
         }
 
+        // The PHYSICS ENGINE (J / the `physics*` script words), handled BEFORE this frame's steps: the
+        // request is latched by the session's driver and lands at the first step boundary of the
+        // Advance below (a switch is a state transform at a step boundary, never mid-frame).  Through
+        // the settings row, so the key and the dialog never disagree.
+        if (input.PhysicsToggle || input.PhysicsSet is not null)
+        {
+            ActiveKernel next = input.PhysicsSet ?? NextPhysics(Physics);
+            PhysicsKeyPresses++;
+            if (SettingsStore is { } store && PortSettings.Find("physics") is { } row)
+            {
+                store.Set(row, SettingValue.Choice(PhysicsWord(next)));
+            }
+
+            Physics = next;
+        }
+
         // The RADAR key.  The manual's R (p.51) toggles the radar, and since it is the port's R
         // too: neither restart accelerator is mapped, and the ESC menu's Restart Mission is the
         // one door.  The toggle is presentation only: it flips the display mode the original keeps
         // in region_1.flags bit 5 (image@0x0E1E3) and, through RadarState.PlayerEmitting,
         // PUBLISHES the emitter bit the same handler sets in the player's engagement block
-        // (image@0x0E1DE) — which is simulation state W6 must write, not this layer.
+        // (image@0x0E1DE) — which is simulation state, not this layer's.
         if (input.RadarToggle && HasRadar)
         {
             RadarOn = !RadarOn;
@@ -349,6 +391,18 @@ public sealed partial class FlightRasterizer
             AdvisoryRequests++;
         }
 
+        // D: the damage report (damage_pct_hud_show @image@0x100D0, key 'D', in flight only), with the
+        // port's list of what is broken appended.
+        if (input.DamageReport && _session.Mission is not null)
+        {
+            PostNotice(DamageReport());
+        }
+
+        // The flight recorder logs the view in effect for the steps this frame runs (the first call of a
+        // recording stamps the opening view at its first step).  Presentation only: nothing reads it back
+        // into the simulation.
+        _session.Recording?.Recorder.OnView((int)_view);
+
         // The ONE line the pause turns off.  Everything below still runs, so the frame is
         // re-rendered from the frozen state rather than held as a picture.
         if (!paused)
@@ -359,39 +413,74 @@ public sealed partial class FlightRasterizer
                 cockpitKeys,
                 input.Trigger,
                 input.CombatKeys,
-                input.WeaponStep);
+                input.WeaponStep,
+                // The analog stick (a PAIR or nothing) and the absolute throttle.
+                input.StickX is { } stickX && input.StickY is { } stickY ? (stickX, stickY) : null,
+                input.ThrottlePercent);
+        }
+
+        // A watched replay (plain or leashed) says once, on the strip and the console, how it ended.
+        if (_session.Leash is { Finished: true } leashed && !_replayEndAnnounced)
+        {
+            _replayEndAnnounced = true;
+            Console.WriteLine("replay-log: " + leashed.Verdict());
+            PostNotice(leashed.Failed ? "LEASH ENDED - PINNING FAILED" : "LEASH ENDED - EXACT");
+        }
+
+        if (_session.Replay is { Finished: true } watched && !_replayEndAnnounced)
+        {
+            _replayEndAnnounced = true;
+            Console.WriteLine("replay-log: " + watched.Verdict());
+            PostNotice(watched.FirstDivergence is null
+                ? "REPLAY ENDED - EXACT"
+                : watched.Failed ? "REPLAY ENDED - DIVERGED" : "REPLAY ENDED - WARNING");
         }
 
         Audio?.NoteCockpitToggle(statusBefore, (byte)_session.State.Aircraft.StatusFlags);
         Phase(ref phaseMark, ref _phaseSimMilliseconds);
 
+        // A front-end watch returns a few seconds after its replay ends.
+        AdvanceWatch(secondsSinceLastFrame, paused);
+
         // The SORTIE STATISTICS.  The sortie is counted the moment it ends — which is this frame,
         // because MissionOutcome.Observe runs inside the step above — and BEFORE the restart check
-        // below, so a debrief followed by `R` is one sortie and not two.
-        Stats?.Observe(_session);
+        // below, so a debrief followed by `R` is one sortie and not two.  A watched replay is never
+        // a sortie of the player's.
+        if (!Watching)
+        {
+            Stats?.Observe(_session);
+        }
 
         // The flight-end verdict.  DamageCheckStage.CheckCrash (S4 → S5) writes master[+0x122] =
         // 0 when the aircraft hits the ground outside a landing zone (`damage_or_crash_check
         // @image@0x2C07C` + `crash_conditions_valid @image@0x2C25C`), and ControlIntegrationStage
         // then freezes the aircraft.  The original's own next step is `flight_session_end
-        // @image@0x30328` → the debrief; the PoC restarts. with the fate machine on, the restart
-        // waits for the whole death sequence: --respawn now means "when the sortie is OVER", not
-        // "the instant the verdict lands".
-        bool over = _session.Fate is { Enabled: true, Passive: false } fate ? fate.Ended : FlightEnded;
+        // @image@0x30328` → the debrief; direct mode restarts.  With the fate machine on, the restart
+        // waits for the whole death sequence: --respawn means "when the sortie is OVER", not "the
+        // instant the verdict lands".  An EJECTED pilot's sortie is over when the parachute lands,
+        // not when the wreck's hold runs out (MissionOutcome.FateSortieOver; image@0x2C9E5).
+        bool over = _session.Fate is { Enabled: true, Passive: false } ? MissionOutcome.FateSortieOver(_session) : FlightEnded;
 
         // A MID-FLIGHT restart bypasses the `over` gate; the post-sortie one waits for the end.
         // Neither accelerator is mapped, so what reaches here is the ESC menu's Restart Mission,
         // --respawn and the script words.
-        if (_reopen is not null && (input.RestartNow || (over && (_autoRespawn || input.Respawn))))
+        if (_reopen is not null && !Watching && (input.RestartNow || (over && (_autoRespawn || input.Respawn))))
         {
             Reopen(input.RestartNow);
+        }
+
+        // A watched replay follows the RECORDED views (the log's View events up to the steps just run);
+        // a view key pressed while watching still wins until the next recorded change.
+        if (_session.Replay is { ExternalClock: false } followed && followed.TakeViewChange((uint)_session.StepsRun) is { } recordedView)
+        {
+            SelectView((ViewMode)recordedView);
         }
 
         // A view key is a PRESENTATION decision: it never reaches the simulation.
         if (input.RequestedView is { } requested)
         {
             // F9 selects the MAP (view id 0x0C, image@0x33288).  --map off keeps the previous
-            // view instead, which is what the PoC did before the map existed.
+            // view instead.
             if (requested != ViewMode.Map || _mapMode != MapMode.Off)
             {
                 if (requested == ViewMode.Map && _view != ViewMode.Map)
@@ -406,6 +495,9 @@ public sealed partial class FlightRasterizer
         {
             _view = _view == ViewMode.CockpitForward ? ViewMode.ExternalChase : ViewMode.CockpitForward;
         }
+
+        // …and the view this frame's keys chose, from the next step on.
+        _session.Recording?.Recorder.OnView((int)_view);
 
         // Whether the map is up AFTER this frame's view key: what the frame draws.
         bool mapUp = _mapMode != MapMode.Off && _view == ViewMode.Map;
@@ -439,12 +531,19 @@ public sealed partial class FlightRasterizer
 
         FlightSnapshot view = _session.Snapshot();
 
+        // The frame's PRESENTED poses start here, after this frame's steps ran (and after any
+        // restart swapped the session): the extrapolator reads the presenter's remainder now, and
+        // the player's drawn pose is fixed once for the camera, the mesh and the death camera. The
+        // cockpit instruments and the HUD readouts keep the RAW sim state (`view`): they are read,
+        // not tracked by the eye, and must show exactly what the simulation holds.
+        BeginPresentationFrame();
+        PoseSmoother.Pose playerPose = PresentPlayer(in view);
+
         // The DEATH CAMERA's view substitution has to be decided ONCE, before anything else reads
-        // "which view is this".  H9 computed it inside the camera block, so the cockpit gate, the
-        // HUD's forward-view mask and the player-mesh gate all went on reading the player's CHOSEN
-        // view: with F1 selected at the moment of the crash the camera swung out to the circling
-        // view while the wreck itself stayed hidden (the interior-view rule) and the HUD kept
-        // drawing its forward-view-only waterline and pipper over it.
+        // "which view is this": the cockpit gate, the HUD's forward-view mask and the player-mesh
+        // gate must all read the EFFECTIVE view, or with F1 selected at the moment of the crash the
+        // camera swings out to the circling view while the wreck stays hidden (the interior-view
+        // rule) and the HUD keeps drawing its forward-view-only waterline and pipper over it.
         CameraSubject? deathSubject = FateSubject();
 
         // In the INSET map mode the world is still drawn, so the camera (and the HUD's own view
@@ -455,6 +554,10 @@ public sealed partial class FlightRasterizer
             : chosenView;
         EffectiveView = effectiveView;
         CockpitState cockpitState = BuildCockpitState(view, effectiveView);
+
+        // The `overlay` row OFF: a CLEAN external view (no HUD text or marks, no overlay windows, no inset map,
+        // no readouts, no fate banner) for cinematic footage.  The six own-cockpit views keep everything.
+        bool cleanView = OverlayHiddenIn(effectiveView);
 
         // The INSTRUMENT CENSUS observes the same state the cockpit layer draws from, one row per
         // dial slot and per region.  Pure observation (--instrument-census).
@@ -502,7 +605,26 @@ public sealed partial class FlightRasterizer
         // --camera pins the eye for inspection; it is PRESENTATION state and the simulation is
         // untouched by it, exactly like --gear-angle.
         CameraPose camera;
-        if (_cameraOverride is { } pinned)
+        bool rigBuilt = false;   // the frame's camera came from the rig (not a track, a preset or --camera)
+        double presentedSeconds = PlayerDrawnAhead
+            ? _session.SimulatedSeconds + (_sampler.StepsAhead * FlightSession.StepSeconds)
+            : _session.SimulatedSeconds;
+
+        // The movie's CAMERA TRACK.  Asked first, with the frame's presented subjects; null keeps the
+        // normal camera.  Skipped while the death camera has replaced an interior view, so a track in
+        // the cockpit never puts the eye inside the wreck.
+        CameraPose? sourced = null;
+        if (CameraSource is { } source && !(deathSubject is not null && IsCockpitInterior(chosenView)))
+        {
+            sourced = source(new CameraSourceFrame(
+                PlayerSubject(in playerPose), TargetSubject(), MissileSubject(), presentedSeconds, ObjectSubject));
+        }
+
+        if (sourced is { } tracked)
+        {
+            camera = tracked;
+        }
+        else if (_cameraOverride is { } pinned)
         {
             camera = pinned with
             {
@@ -518,25 +640,41 @@ public sealed partial class FlightRasterizer
         else
         {
             // The eighteen view keys.  The renderer is HANDED the poses: the host resolves
-            // g_lockon_target [0x00BC] and the newest live projectile out of the sim. a dead pilot
+            // g_lockon_target [0x00BC] and the newest live projectile out of the sim.  A dead pilot
             // does not watch from his own cockpit: once the fate machine has fired, an interior
             // view becomes the CIRCLING view (Shift-F9) of whatever the sequence is about.  It is
             // presentation only, the view keys still work, and the player's own choice is
-            // remembered in _view.
-            CameraSubject subject = deathSubject ?? CameraSubject.FromSnapshot(view);
+            // remembered in _view.  The player's subject is the float sample (classic.float /
+            // free-float) or the raw integer pose (classic); the circling view's clock is carried
+            // ahead only when the player is (PlayerDrawnAhead), so classic's orbit stays on the step
+            // like the original.
+            CameraSubject subject = deathSubject ?? PlayerSubject(in playerPose);
+
+            // The external views stand off the aeroplane by the distances × the model-scale factor (exactly ×1 at the
+            // default or with chase-scale-follow off), so a smaller aeroplane is framed from closer.
+            _rig.SubjectScale = ChaseScaleFollow && _session.Mission is { ModelScaleClasses: not null } scaled
+                ? scaled.ModelScaleFactor
+                : 1.0;
+            rigBuilt = true;
             camera = _rig.Build(
                 effectiveView,
                 subject,
                 TargetSubject(),
                 MissileSubject(),
-                _session.SimulatedSeconds);
+                presentedSeconds);
         }
 
         _lastCamera = camera;   // For the scene dump
 
+        // And the field of view narrows PARTLY with it: fov × factor^k, k = ChaseFovExponent (0.5).  The base lens
+        // everywhere else, and always at the default.
+        _lens = rigBuilt && _rig.ScaledLastBuild
+            ? new CameraLens(Math.Clamp(_baseLens.HorizontalFovDegrees * Math.Pow(_rig.SubjectScale, ChaseFovExponent), 1.0, MaxFollowedFovDegrees))
+            : _baseLens;
+
         // The sound path's per-frame step: continuous_audio_state_update @image@0x29D2E, with the
-        // camera as the view anchor object_range_from_view_anchor measures from. the whole camera
-        // pose, because the positional layer pans from its right vector. the sound path is paused
+        // camera as the view anchor object_range_from_view_anchor measures from (the whole camera
+        // pose, because the positional layer pans from its right vector).  The sound path is paused
         // with the simulation: its own clock is the frame accumulator the frozen session no
         // longer advances, and a WAV run must not accrue seconds of silence while the player
         // reads a menu.
@@ -582,31 +720,44 @@ public sealed partial class FlightRasterizer
         else
         {
             _snapshot.BeginFrame();
+            _groundShifts.Clear();
 
             // The player's own aircraft is scene content only when the camera is OUTSIDE it — which
             // is every view whose flag byte does NOT carry bit 1, "cockpit-interior" (bit 1 is set
-            // on exactly F1..F6). the WRECK is scene content whenever the camera is outside it, and
+            // on exactly F1..F6).  The WRECK is scene content whenever the camera is outside it, and
             // after a fate trigger the camera is outside it even when the player's chosen view is
-            // F1..F6 (the death camera).  Gating on _view left the wreck invisible in exactly the
-            // frames the death camera exists to show. once the aircraft has come to REST it is a
+            // F1..F6 (the death camera).  Gating on _view would leave the wreck invisible in exactly
+            // the frames the death camera exists to show.  Once the aircraft has come to REST it is a
             // wreck, and the original leaves a destroyed aircraft as a crater
             // (engagement_kill_finalize re-classes the victim to `crater` [0x52A2]); the crater and
-            // its smoke are H7's, so the mesh goes. --wreck-mesh on restores H9 D4's look.
-            // Superseded here; the death camera still has the crater, the fireball and the smoke to
-            // show.
+            // its smoke are drawn elsewhere, so the mesh goes (--wreck-mesh on keeps it).  The
+            // death camera still has the crater, the fireball and the smoke to show.
             bool atRest = _session.Fate is { Enabled: true, Passive: false, Phase: PlayerFatePhase.Wreck or PlayerFatePhase.Ended };
             if (_playerMesh is not null && !_hidePlayerMesh && !IsCockpitInterior(effectiveView)
                 && (!atRest || _wreckMesh))
             {
+                // At the EXTRAPOLATED pose the chase camera is built from, so the two never judder against each other
+                // (identical to the raw pose when it is off), pivoted about the class's ground-contact point when
+                // model-scale shrinks it (unchanged at 1.0).
+                (double playerX, double playerY, double playerZ) = PlayerPivoted(
+                    _playerMesh, playerPose.X, playerPose.Y, playerPose.Z,
+                    playerPose.HeadingDegrees, playerPose.PitchDegrees, playerPose.RollDegrees);
+                if (PlayerModelScaleOverride(_playerMesh) > 0.0 && _session.Mission is { } scaledMission)
+                {
+                    _groundShifts.Add((_snapshot.Dynamic.Count, scaledMission.Combat.Registers.PlayerObjectRef, playerPose.Y - playerY));
+                }
                 _snapshot.Add(new SceneInstance(
                     _playerMesh,
-                    view.X / 256.0,
-                    view.Y / 256.0,
-                    view.Z / 256.0,
-                    view.HeadingDegrees,
-                    view.PitchDegrees,
-                    view.RollDegrees,
+                    playerX,
+                    playerY,
+                    playerZ,
+                    playerPose.HeadingDegrees,
+                    playerPose.PitchDegrees,
+                    playerPose.RollDegrees,
                     _gearAngleOverride >= 0 ? _gearAngleOverride : _session.GearAngleBam,
+                    // Model-scale: the player's own aeroplane at the same scale the pool's aircraft are drawn and hit
+                    // at (0 = the class's own; always 0 at the default 1.0).
+                    WorldScaleOverride: PlayerModelScaleOverride(_playerMesh),
                     // The AFTERBURNER PLUME.  Its leaves ship tagged DRAWN and the original's
                     // prepare callback hides them every frame the burner is cold (FlameLeaves;
                     // mesh_lod_prepare_gear_and_flame_state @image@0x2D8E9 piece 1), so a port that
@@ -726,7 +877,7 @@ public sealed partial class FlightRasterizer
 
         // The HUD OVERLAY goes over everything, exactly as the original's sole call to
         // hud_per_frame_draw at image@0x01708 does, after the cockpit and before the page flip.
-        if (_cockpitArt is not null && _cockpitFont is not null && (!mapFullScreen || _mapHud))
+        if (_cockpitArt is not null && _cockpitFont is not null && (!mapFullScreen || _mapHud) && !cleanView)
         {
             PixelTarget whole = new PixelTarget(
                 full, buffer.Width, buffer.Height, buffer.Height, PixelChannelOrder.BlueHigh);
@@ -743,7 +894,7 @@ public sealed partial class FlightRasterizer
         // designator label under it (21_mig21_cfg0F_target.png clips the label's "MiG" with the
         // envelope window).  The HUD's own corners are suppressed, not covered.
         Phase(ref phaseMark, ref _phaseHudMilliseconds);
-        if (_cockpitArt is not null && _cockpitFont is not null && !mapFullScreen)
+        if (_cockpitArt is not null && _cockpitFont is not null && !mapFullScreen && !cleanView)
         {
             PixelTarget whole = new PixelTarget(
                 full, buffer.Width, buffer.Height, buffer.Height, PixelChannelOrder.BlueHigh);
@@ -811,7 +962,7 @@ public sealed partial class FlightRasterizer
 
         // The INSET map is the LAST pixel layer, because in this mode the cockpit and the HUD are
         // still drawn and it must not disappear under the panel.
-        if (mapUp && !mapFullScreen)
+        if (mapUp && !mapFullScreen && !cleanView)
         {
             // PORT ADDITION — a third of the window, bottom-right, inside a margin.
             int inW = Math.Max(120, buffer.Width / 3);
@@ -832,6 +983,8 @@ public sealed partial class FlightRasterizer
         _phaseFrames++;
         _phaseTotalMilliseconds += Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
 
+        // The entity sampler keeps no tracks; the pool motion ledger ages its records per simulation step.
+
         _hostFrames++;
         double now = _wall.Elapsed.TotalSeconds;
         double delta = now - _lastHostSeconds;
@@ -843,16 +996,21 @@ public sealed partial class FlightRasterizer
 
         _lastHostSeconds = now;
 
-        if (_readout && !mapFullScreen)
+        if (_readout && !mapFullScreen && !cleanView)
         {
             DrawReadout(frame.Canvas, view);
         }
 
-        if (!mapFullScreen)
+        if (!mapFullScreen && !cleanView)
         {
             DrawNavReadout(frame.Canvas, view, buffer.Width, worldRows);
         }
-        DrawFateBanner(frame.Canvas, buffer.Width, buffer.Height);
+
+        if (!cleanView)
+        {
+            DrawFateBanner(frame.Canvas, buffer.Width, buffer.Height);
+        }
+
         DrawDebrief(frame.Canvas, buffer.Width, buffer.Height);
 
         // The ESC menu bar goes over EVERYTHING (the original's own order: the modal draws after
@@ -868,6 +1026,9 @@ public sealed partial class FlightRasterizer
                     buffer.Height,
                     PixelChannelOrder.BlueHigh),
                 _palette);
+
+            // An engine input dialog over the bar, through the frame's Canvas.
+            menu.RenderInputDialog(frame.Canvas, buffer.Width, buffer.Height);
         }
 
         if (_drawFrameChart.Value)

@@ -2,6 +2,7 @@ using System.Globalization;
 using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Core.Sim.Combat.Player;
 using CYAC.Port.Core.Sim.Flight;
+using CYAC.Port.Core.Sim.Flight.Float;
 using CYAC.Port.Core.Sim.Session;
 using CYAC.Port.Host.FrontEnd;
 using CYAC.Port.Host.Menu;
@@ -16,30 +17,37 @@ namespace CYAC.Port.Host.Input;
 /// <remarks>
 /// <para>
 /// Syntax: comma-separated entries <c>start-end:name[+name…]</c>, times in seconds of SIMULATED
-/// wall clock from the start of the run.  Example, the H1 acceptance script:
+/// wall clock from the start of the run.  Example:
 /// <c>0-2:back,2-4:right</c> — two seconds of stick back, then two of stick right.
 /// </para>
 /// <para>
 /// Names: <c>left right forward back centre</c> for the stick, and the cockpit keys <c>throttleup
 /// throttledown throttle1..throttle5 afterburner brakes flaps gear</c>, plus the two camera actions
-/// <c>viewcockpit</c> and <c>viewchase</c>, plus H9's <c>eject</c> (Shift-E) and H26's
-/// <c>navnext</c> / <c>navprev</c> (W and Shift+W) and H27's <c>viewmap</c> (F9), <c>mapzoomin</c> /
-/// <c>mapzoomout</c> (<c>+</c> / <c>−</c>), <c>mapcentre</c> and <c>mapfit</c>, plus M0's
-/// <c>restart</c> (restart the mission at once — the key is unmapped; the ESC menu's Restart Mission
-/// item is the one door) and <c>respawn</c> ("fly again", which only does anything once the sortie
-/// is over), plus W1's <c>radar</c> (<b>R</b>, the manual's radar switch, p.51), plus M1's ESC-menu
-/// words <c>menu</c> (open or close), <c>menuup menudown menuleft menuright menuhome menuend
-/// menupgup menupgdn menuenter menuesc</c> and <c>menutype&lt;c&gt;</c> — one trailing character,
-/// e.g. <c>menutypec</c>, because the entry is already split on <c>:</c> and <c>+</c>, plus M2's
-/// PORT SETTINGS words <c>settings</c> (open the dialog from anywhere), <c>settingsup settingsdown
-/// settingsleft settingsright settingshome settingsend settingspgup settingspgdn settingsenter
-/// settingsreset settingsesc</c>, plus F6's MOUSE words <c>mouseto:&lt;x&gt;x&lt;y&gt;</c> (alias
-/// <c>mouse:</c>) and <c>click:&lt;x&gt;x&lt;y&gt;</c> — design-space columns and rows joined with
-/// an <c>x</c>, because the script is comma-separated at the top level.  <c>click:</c> HOLDS the
-/// left button for its interval, so the widget is pressed by the RELEASE at the interval's end,
-/// which is the original's own press rule; give it at least two frames. A cockpit key fires ONCE, on
-/// the frame its interval opens — it is an edge, not a hold, exactly as <c>cockpit_key_dispatch
-/// @image@0x2A3FF</c> sees it.
+/// <c>viewcockpit</c> and <c>viewchase</c>, <c>eject</c> (Shift-E), <c>navnext</c> / <c>navprev</c>
+/// (W and Shift+W), <c>viewmap</c> (F9), <c>mapzoomin</c> / <c>mapzoomout</c> (<c>+</c> /
+/// <c>−</c>), <c>mapcentre</c> and <c>mapfit</c>, <c>view:&lt;word&gt;</c> (any <c>--view</c> word —
+/// <c>view:flyby</c>, <c>view:circling</c>…), <c>restart</c> (restart the mission at once — the key
+/// is unmapped; the ESC menu's Restart Mission item is the one door) and <c>respawn</c> ("fly again",
+/// which only does anything once the sortie is over), <c>radar</c> (<b>R</b>, the manual's radar
+/// switch, p.51), <c>damage</c> (D), the physics words <c>physics</c> (J) and
+/// <c>physicsclassic physicsclassicfloat physicsfreefloat</c>, the ESC-menu words <c>menu</c> (open
+/// or close), <c>menuup menudown menuleft menuright menuhome menuend menupgup menupgdn menuenter
+/// menuesc</c> and <c>menutype&lt;c&gt;</c> — one trailing character, e.g. <c>menutypec</c>, because
+/// the entry is already split on <c>:</c> and <c>+</c>, the PORT SETTINGS words <c>settings</c>
+/// (open the dialog from anywhere), <c>settingsup settingsdown settingsleft settingsright
+/// settingshome settingsend settingspgup settingspgdn settingsenter settingsreset settingsesc</c>,
+/// and the MOUSE words <c>mouseto:&lt;x&gt;x&lt;y&gt;</c> (alias <c>mouse:</c>) and
+/// <c>click:&lt;x&gt;x&lt;y&gt;</c> — design-space columns and rows joined with an <c>x</c>, because
+/// the script is comma-separated at the top level.  <c>click:</c> HOLDS the left button for its
+/// interval, so the widget is pressed by the RELEASE at the interval's end, which is the original's
+/// own press rule; give it at least two frames.
+/// The ANALOG words are HELD for their interval like the stick names: <c>stickx=&lt;f&gt;</c> /
+/// <c>sticky=&lt;f&gt;</c> (−1..1; +x right, +y PULL — either one alone reports the pair with the
+/// other at 0), <c>lookx=&lt;f&gt;</c> / <c>looky=&lt;f&gt;</c> (−1..1, snapping the view exactly as
+/// the look stick does) and <c>throttle=&lt;0..100&gt;</c> (an absolute throttle, applied once on the
+/// frame its interval opens).  Numbers are invariant-culture and clamped.
+/// A cockpit key fires ONCE, on the frame its interval opens — it is an edge, not a hold, exactly as
+/// <c>cockpit_key_dispatch @image@0x2A3FF</c> sees it.
 /// </para>
 /// </remarks>
 public sealed class KeyScript : IFlightInputSource
@@ -69,8 +77,7 @@ public sealed class KeyScript : IFlightInputSource
 
         foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            // At most TWO halves: the names half may itself carry a colon (`key:X`), and before
-            // F1 a second colon simply threw.
+            // At most TWO halves: the names half may itself carry a colon (`key:X`).
             string[] halves = part.Split(':', 2);
             if (halves.Length != 2)
             {
@@ -101,12 +108,20 @@ public sealed class KeyScript : IFlightInputSource
             bool radar = false;
             bool nearestBogey = false;
             bool nearestFriendly = false;
+            bool damageReport = false;                       // `damage` (D)
+            bool physicsToggle = false;                      // `physics` (J)
+            ActiveKernel? physicsSet = null;                 // `physicsclassic` / `physicsclassicfloat` / `physicsfreefloat`
             int advisorCode = -1;
             List<DebugKey> debugKeys = new List<DebugKey>();            // The scrutiny words
             List<FlightMenuKey> menuKeys = new List<FlightMenuKey>();
             List<CockpitOverlayFlags> overlays = new List<CockpitOverlayFlags>();
             List<FrontEndKey> frontEndKeys = new List<FrontEndKey>();
             char typed = '\0';
+            float? stickX = null;                            // The analog words
+            float? stickY = null;
+            float? lookX = null;
+            float? lookY = null;
+            int? throttle = null;
             ViewMode? view = null;
             (int X, int Y)? warp = null;
             bool mouseLeft = false;
@@ -175,16 +190,26 @@ public sealed class KeyScript : IFlightInputSource
                         break;
                     case "mapcentre" or "mapcenter": mapCentre = true; break;   // M
                     case "mapfit": mapFit = true; break;                 // N
-                    case "restart": restartNow = true; break;            // M0 (the ESC menu's item)
-                    case "respawn": respawn = true; break;               // M0 (--respawn by hand)
+                    case "restart": restartNow = true; break;            // The ESC menu's item
+                    case "respawn": respawn = true; break;               // --respawn by hand
                     // The MAP WINDOW's own zoom keys, `.` and `,` (image@0x012B2 / image@0x012C7).
-                    // Distinct from `mapzoomin` / `mapzoomout` above, which are H27's PORT-ADDED
+                    // Distinct from `mapzoomin` / `mapzoomout` above, which are the PORT-ADDED
                     // zoom for the F9 FULL-SCREEN map — different subsystems.
                     case "windowzoomin": windowZoomStep = -1; break;
                     case "windowzoomout": windowZoomStep = 1; break;
                     case "radar": radar = true; break;                   // R, the radar switch
+                    // The physics engine: `physics` is J (cycle the settings row); the set-words
+                    // pick one outright, so a replay of a switch sequence does not depend on the
+                    // engine it started in.  `physicsfloat` / `physicsfloatfree` are aliases.
+                    case "physics": physicsToggle = true; break;
+                    case "physicsclassic": physicsSet = ActiveKernel.Classic; break;
+                    case "physicsclassicfloat":
+                    case "physicsfloat": physicsSet = ActiveKernel.ClassicFloat; break;
+                    case "physicsfreefloat":
+                    case "physicsfloatfree": physicsSet = ActiveKernel.FreeFloat; break;
                     case "bogey": nearestBogey = true; break;            // Ctrl-Z
                     case "friendly": nearestFriendly = true; break;      // Ctrl-A
+                    case "damage": damageReport = true; break;           // D
                     // The RENDER SCRUTINY keys (F12 / P, K, L, I, Shift+I): a headless capture
                     // can photograph, dump and switch the debug looks exactly as a player does at
                     // the window.
@@ -205,6 +230,10 @@ public sealed class KeyScript : IFlightInputSource
                     case "menuend": menuKeys.Add(FlightMenuKey.End); break;
                     case "menupgup": menuKeys.Add(FlightMenuKey.PageUp); break;
                     case "menupgdn": menuKeys.Add(FlightMenuKey.PageDown); break;
+
+                    // PgUp / PgDn on the front end (REVIEW FILM's list pages, its Render… From/To by 10 s).
+                    case "pgup": frontEndKeys.Add(FrontEndKey.PageUp); break;
+                    case "pgdn": frontEndKeys.Add(FrontEndKey.PageDown); break;
                     case "menuenter": menuKeys.Add(FlightMenuKey.Enter); break;
                     // The PORT SETTINGS dialog.  `settings` is a key of its own (open the bar if
                     // it is down and go straight into the dialog); the rest are readable ALIASES
@@ -295,6 +324,36 @@ public sealed class KeyScript : IFlightInputSource
                             break;
                         }
 
+                        // The ANALOG words, `<name>=<number>`.
+                        if (TryParseAnalog(name, part, out string word, out float number))
+                        {
+                            switch (word)
+                            {
+                                case "stickx": stickX = Math.Clamp(number, -1f, 1f); break;
+                                case "sticky": stickY = Math.Clamp(number, -1f, 1f); break;
+                                case "lookx": lookX = Math.Clamp(number, -1f, 1f); break;
+                                case "looky": lookY = Math.Clamp(number, -1f, 1f); break;
+                                default: throttle = (int)MathF.Round(Math.Clamp(number, 0f, 100f)); break;
+                            }
+
+                            break;
+                        }
+
+                        // `view:<word>`: any view key by its --view word (view:flyby, view:circling,
+                        // view:exttarget…), presentation only.  Spelt with a colon like `key:X`,
+                        // the second half's free separator.
+                        if (name.StartsWith("view:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string viewWord = name["view:".Length..];
+                            view = ViewNames.All.FirstOrDefault(e =>
+                                           string.Equals(e.Option, viewWord, StringComparison.OrdinalIgnoreCase))
+                                       is { Option: not null } viewEntry
+                                ? viewEntry.Mode
+                                : throw new FormatException(
+                                    $"script entry '{part}': '{viewWord}' is not a view word ({ViewNames.OptionList})");
+                            break;
+                        }
+
                         // `menutypeX` — one character, no separator: the entry itself is already
                         // split on ':' and '+', so neither could be used here.
                         if (name.StartsWith("menutype", StringComparison.OrdinalIgnoreCase)
@@ -333,11 +392,43 @@ public sealed class KeyScript : IFlightInputSource
             entries.Add(new Entry(
                 start, end, held, keys, view, fire, combat, weaponStep, eject, navStep,
                 mapZoomStep, mapCentre, mapFit, restartNow, respawn, menuKeys, typed, frontEndKeys,
-                warp, mouseLeft, overlays, radar, nearestBogey, nearestFriendly,
-                windowZoomStep, advisorCode, debugKeys));
+                warp, mouseLeft, overlays, radar, nearestBogey, nearestFriendly, damageReport,
+                windowZoomStep, advisorCode, debugKeys, stickX, stickY, lookX, lookY, throttle,
+                physicsToggle, physicsSet));
         }
 
         return new KeyScript(entries);
+    }
+
+    /// <summary>Parses an analog word: <c>stickx=</c> / <c>sticky=</c> / <c>lookx=</c> / <c>looky=</c> / <c>throttle=</c>.</summary>
+    /// <param name="name">The word.</param>
+    /// <param name="part">The whole entry, for the error message.</param>
+    /// <param name="word">The lower-case name before the <c>=</c>.</param>
+    /// <param name="number">The number after it.</param>
+    /// <returns>False when the word is not one of the five.</returns>
+    private static bool TryParseAnalog(string name, string part, out string word, out float number)
+    {
+        word = string.Empty;
+        number = 0f;
+        int equals = name.IndexOf('=', StringComparison.Ordinal);
+        if (equals <= 0)
+        {
+            return false;
+        }
+
+        word = name[..equals].ToLowerInvariant();
+        if (word is not ("stickx" or "sticky" or "lookx" or "looky" or "throttle"))
+        {
+            return false;
+        }
+
+        if (!float.TryParse(name.AsSpan(equals + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+            || !float.IsFinite(number))
+        {
+            throw new FormatException($"script entry '{part}': '{name}' is not '{word}=<number>'");
+        }
+
+        return true;
     }
 
     /// <summary>Parses a <c>&lt;word&gt;&lt;x&gt;x&lt;y&gt;</c> mouse point.</summary>
@@ -386,6 +477,9 @@ public sealed class KeyScript : IFlightInputSource
         bool radar = false;
         bool nearestBogey = false;
         bool nearestFriendly = false;
+        bool damageReport = false;
+        bool physicsToggle = false;
+        ActiveKernel? physicsSet = null;
         int advisorCode = -1;
         bool mouseLeft = false;
         (int X, int Y)? warp = null;
@@ -396,10 +490,21 @@ public sealed class KeyScript : IFlightInputSource
         _debugKeys.Clear();
         HeldControls held = default(HeldControls);
         ViewMode? requested = null;
+        float? stickX = null;
+        float? stickY = null;
+        float? lookX = null;
+        float? lookY = null;
+        int? throttle = null;
         foreach (Entry entry in _entries)
         {
             if (_now >= entry.Start && _now < entry.End)
             {
+                // The analog words are HELD for the interval.
+                stickX ??= entry.StickX;
+                stickY ??= entry.StickY;
+                lookX ??= entry.LookX;
+                lookY ??= entry.LookY;
+
                 held = new HeldControls(
                     held.Left || entry.Held.Left,
                     held.Right || entry.Held.Right,
@@ -445,8 +550,11 @@ public sealed class KeyScript : IFlightInputSource
                 restartNow |= entry.RestartNow;
                 respawn |= entry.Respawn;
                 radar |= entry.Radar;
+                physicsToggle |= entry.PhysicsToggle;           // Once, on the edge
+                physicsSet ??= entry.PhysicsSet;
                 nearestBogey |= entry.NearestBogey;             // The `bogey` script word
                 nearestFriendly |= entry.NearestFriendly;       // The `friendly` script word
+                damageReport |= entry.DamageReport;             // The `damage` script word
                 if (entry.AdvisorCode >= 0)
                 {
                     advisorCode = entry.AdvisorCode;            // The `advisor<n>` word
@@ -462,8 +570,26 @@ public sealed class KeyScript : IFlightInputSource
                 }
 
                 warp ??= entry.Warp;
+                throttle ??= entry.Throttle;                    // Once, on the edge
             }
         }
+
+        // A stick word reports the PAIR (the other axis centred), as the pad does; the look words
+        // drive the same snap machine the look stick does.
+        if (stickX is not null || stickY is not null)
+        {
+            stickX ??= 0f;
+            stickY ??= 0f;
+        }
+
+        if (lookX is not null || lookY is not null)
+        {
+            lookX ??= 0f;
+            lookY ??= 0f;
+        }
+
+        ViewMode? snap = _look.Update(lookX ?? 0f, lookY ?? 0f, current: null);
+        requested ??= snap;
 
         return new FlightInputFrame(
             held, _pressed, requested, ToggleView: false, fire, _combat, weaponStep,
@@ -472,8 +598,13 @@ public sealed class KeyScript : IFlightInputSource
             MenuKeys: _menuKeys, MenuTypeAhead: typed, FrontEndKeys: _frontEndKeys,
             MouseLeft: mouseLeft, MouseWarp: warp, OverlayToggles: _overlays,
             RadarToggle: radar, NearestBogey: nearestBogey, NearestFriendly: nearestFriendly,
-            WindowZoomStep: windowZoomStep, AdvisorCode: advisorCode, DebugKeys: _debugKeys);
+            DamageReport: damageReport,
+            WindowZoomStep: windowZoomStep, AdvisorCode: advisorCode, DebugKeys: _debugKeys,
+            StickX: stickX, StickY: stickY, LookX: lookX, LookY: lookY, ThrottlePercent: throttle,
+            PhysicsToggle: physicsToggle, PhysicsSet: physicsSet);
     }
+
+    private readonly LookSnap _look = new();
 
     private readonly List<int> _combat = [];
     private readonly List<DebugKey> _debugKeys = [];
@@ -506,7 +637,15 @@ public sealed class KeyScript : IFlightInputSource
         bool Radar,
         bool NearestBogey,
         bool NearestFriendly,
+        bool DamageReport,
         int WindowZoomStep,
         int AdvisorCode,
-        IReadOnlyList<DebugKey> DebugKeys);
+        IReadOnlyList<DebugKey> DebugKeys,
+        float? StickX,
+        float? StickY,
+        float? LookX,
+        float? LookY,
+        int? Throttle,
+        bool PhysicsToggle,
+        ActiveKernel? PhysicsSet);
 }

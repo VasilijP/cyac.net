@@ -19,10 +19,11 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// failure names the table.
 /// </para>
 /// <para>
-/// Measured while extracting: <c>s_weapon_class_desc +0x10</c> holds a DGROUP near pointer to the
+/// <c>s_weapon_class_desc +0x10</c> holds a DGROUP near pointer to the
 /// world-object class record the projectile renders as — <c>0x4FC0</c> (<c>bullet</c>) in all 17 gun
 /// records, <c>0x74AE</c> (<c>hell</c>) in all three guided ones.  Hypothesis-grade: no reader is
-/// decoded, but shows <c>0x74AE</c> stamped into a pool template as exactly that kind of pointer.
+/// decoded, but the subsystem init at <c>image@0x023B6</c> stamps <c>0x74AE</c> into a pool template
+/// as exactly that kind of pointer.
 /// </para>
 /// </remarks>
 internal sealed class WeaponExeTables : IExeTable

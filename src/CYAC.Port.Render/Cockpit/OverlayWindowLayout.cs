@@ -16,26 +16,26 @@ namespace CYAC.Port.Render.Cockpit;
 /// <list type="bullet">
 /// <item>
 /// <c>g_cockpit_hud_row [0xBCF0]</c> is the band's TOP row — <c>image@0x0EA6B..0x0EA77</c> computes
-/// <c>0x13</c> (19) for the VGA sub-mode and <c>0x03</c> for CGA.  Measured on the original's own
-/// frames: the chrome's first row is 19 (a captured frame of the original).
+/// <c>0x13</c> (19) for the VGA sub-mode and <c>0x03</c> for CGA.  In captured frames of the
+/// original the chrome's first row is 19.
 /// </item>
 /// <item>
 /// <c>g_cockpit_hud_row_bottom [0xBCFE] = g_cockpit_hud_row + 0x0B</c> (<c>image@0x0EA7A</c>) is the
-/// CONTENT's top row — 30, which is exactly where the atlas' black map face starts.  So the title
+/// CONTENT's top row — 30, which is exactly where the black map face starts in captured frames.  So the title
 /// band is <see cref="BandHeight"/> = 11 rows deep, and the footer band below the content is the
 /// same depth.
 /// </item>
 /// <item>
 /// The panel fill in the map drawer is <c>menu_filled_rect_draw(…, 0x46, 0x48, g_cockpit_hud_row, 4)</c> at
-/// <c>image@0x0EAE8</c>.  The atlas says the window is 72 wide by 70 tall, so <c>0x48</c> = 72 is the WIDTH
-/// and <c>0x46</c> = 70 the HEIGHT — note that some nearby labels pair the two the other way round.
+/// <c>image@0x0EAE8</c>.  Captured frames show the window 72 wide by 70 tall, so <c>0x48</c> = 72 is the
+/// WIDTH and <c>0x46</c> = 70 the HEIGHT.
 /// </item>
 /// <item>
 /// The X is a CURSOR.  <c>g_cockpit_draw_row [0xBCF4]</c> starts at 4 (<c>image@0x0EA86</c>), the MAP drawer
 /// sets it to <c>0x80</c> = 128 (<c>image@0x0EACE</c>), and the dispatcher hands it to the ENVELOPE drawer as
 /// that drawer's own argument (<c>image@0x0EAA4</c>).  So with the map up the envelope sits at 128 and without
-/// it at 4 — which is exactly what the six cfg variants measure (<c>cfg 0x01</c> puts the envelope at 4;
-/// <c>cfg 0x0F</c> puts the map at 4 and the envelope at 128).  Its name is a misnomer: it is a draw COLUMN,
+/// it at 4 — which is what captured frames with different masks show (<c>0x01</c> puts the envelope at 4;
+/// <c>0x0F</c> puts the map at 4 and the envelope at 128).  Its name is a misnomer: it is a draw COLUMN,
 /// not a row.
 /// </item>
 /// <item>
@@ -44,7 +44,7 @@ namespace CYAC.Port.Render.Cockpit;
 /// </item>
 /// </list>
 /// <para>
-/// Settled by making him speak: it takes the FIRST slot — the literal 4 at <c>image@0x0EF22</c>, the
+/// The YEAGER advisor takes the FIRST slot — the literal 4 at <c>image@0x0EF22</c>, the
 /// map's own column — advances the cursor to <c>0x80</c> (<c>image@0x0EF1C</c>) and CLEARS whichever of the
 /// map's or the envelope's bit would have shared the slot (<c>image@0x0EF02</c>).  See
 /// <see cref="AdvisorWindow"/> and <see cref="EffectiveVisible"/>.
@@ -60,8 +60,8 @@ public static class OverlayWindowLayout
 
     /// <summary>
     /// The band's top row for the VGA sub-mode: <c>g_cockpit_hud_row [0xBCF0]</c> = <c>0x13</c>
-    /// (<c>image@0x0EA6B</c>; the CGA build uses 3, which the port does not ship — the project's
-    /// hard fact is that CYAC is 320×200 VGA only).
+    /// (<c>image@0x0EA6B</c>; the CGA build uses 3, which the port does not ship — CYAC runs
+    /// 320×200 VGA only).
     /// </summary>
     public const int Top = 0x13;
 
@@ -71,7 +71,7 @@ public static class OverlayWindowLayout
     /// </summary>
     public const int BandHeight = 0x0B;
 
-    /// <summary>The left and right border, in design pixels (measured off the atlas).</summary>
+    /// <summary>The left and right border, in design pixels (measured on captured frames).</summary>
     public const int BorderWidth = 4;
 
     /// <summary>
@@ -88,8 +88,8 @@ public static class OverlayWindowLayout
 
     /// <summary>
     /// The row a band's text sits on: the title is drawn at <c>g_cockpit_hud_row + 3</c>
-    /// (<c>image@0x0EAFB</c>: <c>add ax,3</c> before the glyph blit), and the atlas' title glyphs
-    /// occupy rows 22..26 — 19 + 3 = 22. ✔
+    /// (<c>image@0x0EAFB</c>: <c>add ax,3</c> before the glyph blit), and in captured frames the title
+    /// glyphs occupy rows 22..26 — 19 + 3 = 22.
     /// </summary>
     public const int BandTextOffset = 3;
 
@@ -139,8 +139,7 @@ public static class OverlayWindowLayout
     /// The clear happens INSIDE the frame's dispatch (<c>image@0x0EF02</c>) and is undone at its end
     /// (<c>image@0x0EABD</c>), so every drawer downstream of the advisor reads the reduced mask and
     /// nothing outside the dispatch ever does.  A CONTENTS pass that asks the raw mask instead would
-    /// draw a window whose chrome was never framed — the same defect class as the TARGET
-    /// silhouette's.
+    /// draw a window whose chrome was never framed.
     /// </remarks>
     public static CockpitOverlayFlags EffectiveVisible(
         CockpitOverlayFlags visible, bool advisorSpeaking) =>
@@ -173,9 +172,8 @@ public static class OverlayWindowLayout
         List<(CockpitOverlayFlags, int)> slots = new List<(CockpitOverlayFlags, int)>(4);
         int cursor = FirstSlotX;
 
-        // image@0x0EA8C dispatches bit 3 (the YEAGER advisor) FIRST.  Closed — it is a 72 × 70
-        // window at design column 4, measured on four frames in which Chuck speaks; it moves the
-        // cursor to 0x80 (image@0x0EF1C) and takes the map's bit, or the envelope's, off the band
+        // image@0x0EA8C dispatches bit 3 (the YEAGER advisor) FIRST: a 72 × 70 window at design
+        // column 4; it moves the cursor to 0x80 (image@0x0EF1C) and takes the map's bit, or the envelope's, off the band
         // for the rest of the frame.
         if (advisorSpeaking && visible.HasFlag(CockpitOverlayFlags.Yeager))
         {
@@ -211,10 +209,10 @@ public static class OverlayWindowLayout
     /// <param name="visible">The live mask.</param>
     /// <returns>True when the top-left corner belongs to a window.</returns>
     /// <remarks>
-    /// Measured, not assumed: the HUD's <c>ZOOM:1</c> + <c>&lt;weapon&gt; :&lt;rounds&gt; (&lt;hit%&gt;)</c>
+    /// In captured frames the HUD's <c>ZOOM:1</c> + <c>&lt;weapon&gt; :&lt;rounds&gt; (&lt;hit%&gt;)</c>
     /// block is drawn in <c>cfg 0x00</c>, <c>0x02</c> and <c>0x08</c> and absent in <c>0x01</c>,
     /// <c>0x04</c> and <c>0x0F</c> — i.e. absent exactly when the ENVELOPE or the MAP holds the
-    /// first slot (the six <c>21_mig21_cfg*_target.png</c> frames).
+    /// first slot.
     /// </remarks>
     public static bool CoversHudTopLeft(CockpitOverlayFlags visible) =>
         visible.HasFlag(CockpitOverlayFlags.Map) || visible.HasFlag(CockpitOverlayFlags.Envelope);
@@ -240,21 +238,17 @@ public static class OverlayWindowLayout
     /// <returns>The design column the first glyph is drawn at.</returns>
     /// <remarks>
     /// <para>
-    /// *(corrected W3, after W2 had already corrected the same rule for the TARGET window.  The three
-    /// drawers each push a DIFFERENT x, and none of them is a centring:</para>
+    /// The three drawers each push a DIFFERENT x, and none of them is a centring:</para>
     /// <list type="bullet">
     /// <item>MAP — the literal <c>0x20</c> = 32 (<c>image@0x0EAF4</c>), left-aligned, and the string
     /// is the three-character literal <c>"MAP"</c> at DGROUP <c>0x3BBE</c>
-    /// (the DGROUP image base is
-    /// <c>image@0x3BD60</c>, so the literal is at <c>image@0x3F91E</c> <c>image@0x3F91E</c>:
-    /// <c>4D 41 50 00</c>).  MEASURED: the <c>M</c>'s first ink column is
-    /// <b>32</b>, not 28, in every atlas frame that shows the window.</item>
+    /// (the DGROUP image base is <c>image@0x3BD60</c>, so the literal is at <c>image@0x3F91E</c>:
+    /// <c>4D 41 50 00</c>).  The <c>M</c>'s first ink column is <b>32</b> in every captured frame that
+    /// shows the window.</item>
     /// <item>ENVELOPE — <c>(cursor + 0x14) &amp; 0xFC</c> (<c>image@0x0EBB0..0x0EBB8</c>), which is
-    /// 148 at the second slot and 24 at the first.  For an eight-character string that happens to
-    /// equal the old rule, which is why it fitted.</item>
+    /// 148 at the second slot and 24 at the first.</item>
     /// <item>TARGET — the literal <c>0xF8</c> = 248 plus the type at <c>312 − 4·len</c>.</item>
     /// </list>
-    /// <para>The six-character field was an artefact of fitting one rule to three literals.)*</para>
     /// </remarks>
     public static int TitleX(CockpitOverlayFlags window, int x, string title)
     {
@@ -264,9 +258,7 @@ public static class OverlayWindowLayout
             CockpitOverlayFlags.Map => MapWindow.TitleX,
             CockpitOverlayFlags.Target => TargetTitleX,
 
-            // A FOURTH anchor, and a fourth rule: the advisor's title is the literal 16 the drawer
-            // pushes at image@0x0EF42.  Four windows, four different anchors — W0's "one law" is
-            // now disproved from every side.
+            // A fourth anchor: the advisor's title is the literal 16 the drawer pushes at image@0x0EF42.
             CockpitOverlayFlags.Yeager => AdvisorWindow.TitleX,
             _ => EnvelopeTitleX(x),
         };
@@ -281,8 +273,8 @@ public static class OverlayWindowLayout
     /// <c>image@0x0EBB0..0x0EBB8</c>: <c>mov ax,[bp-0x64] / add ax,0x14 / and al,0xFC</c>, where
     /// <c>[bp-0x64]</c> is the <c>AX</c> the dispatcher passed (<c>image@0x0EAA4</c>) — i.e.
     /// <c>g_cockpit_draw_row [0xBCF4]</c>, the slot cursor.  Measured: <c>ENVELOPE</c> starts at 148
-    /// with the window at 128.  Another part of the port owns the rest of that window; this anchor is here because the
-    /// shared <see cref="TitleX"/> had to name it.
+    /// with the window at 128.  The rest of that window is <see cref="EnvelopeWindow"/>'s; this anchor is here
+    /// because the shared <see cref="TitleX"/> names it.
     /// </remarks>
     public static int EnvelopeTitleX(int x) => (x + 0x14) & 0xFC;
 
@@ -292,12 +284,11 @@ public static class OverlayWindowLayout
     /// </summary>
     /// <remarks>
     /// <para>
-    /// It reproduces it only because that string happens to be sixteen characters long.
     /// <c>cockpit_target_info_panel_draw</c> draws the word <c>TARGET</c> with
     /// <c>glyph_blit_dispatch(str = DGROUP[0x3BCC], x = 0xF8, y = g_cockpit_hud_row + 3)</c> at
     /// <c>image@0x0EDCF..0x0EDDE</c> — <b><c>x</c> is the literal 248</b>, the content rectangle's
-    /// own left edge, with no length term at all.  Measured: the atlas' <c>T</c> is at design column
-    /// 248 in every frame that shows the window.
+    /// own left edge, with no length term at all.  In captured frames the <c>T</c> is at design column
+    /// 248 whenever the window is shown.
     /// </para>
     /// </remarks>
     public const int TargetTitleX = 0xF8;

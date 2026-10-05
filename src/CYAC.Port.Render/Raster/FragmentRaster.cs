@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using CYAC.Port.Render.Pipeline;
 
 namespace CYAC.Port.Render.Raster;
@@ -20,7 +21,7 @@ namespace CYAC.Port.Render.Raster;
 /// contributes 3 % of its colour and slides continuously as it moves (the anti-shimmer law, at its
 /// strongest reading); a 25 % puff over it contributes 25 %; a puff behind an opaque wing
 /// contributes nothing, because the wing's fragment is nearer. Super-sampling buys nothing against
-/// it — retired in R4.
+/// it.
 /// </para>
 /// <para>
 /// <b>The combine rules</b> ("the seam rule") decide what happens when several fragments of ONE
@@ -38,8 +39,7 @@ namespace CYAC.Port.Render.Raster;
 ///   <c>cloud</c>): the pixel takes the LARGEST coverage anywhere in the group and the front-most
 ///   member's colour, so the group is one layer however many of its parts overlap.  Here the
 ///   relation is the WHOLE pixel, not a run: the rule stands for "the original's single fixed
-///   screen-space stipple mask", which does not care what depth another object happens to sit at.
-///   It replaced R1/R2's blend-stamp buffer, which R4 deleted.</description></item>
+///   screen-space stipple mask", which does not care what depth another object happens to sit at.</description></item>
 ///   <item><description><see cref="CombineRule.Over"/> — different objects: ordinary front-to-back
 ///   compositing, which is where smoke accumulates.</description></item>
 ///   <item><description><see cref="CombineRule.Glow"/> — the tracer halo, whose own
@@ -55,14 +55,13 @@ namespace CYAC.Port.Render.Raster;
 /// stops.
 /// </para>
 /// <para>
-/// <b>There are no depth biases.</b> existed to break coplanar ties in a depth-buffered painter
+/// <b>There are no depth biases.</b> They existed to break coplanar ties in a depth-buffered painter
 /// (<c>SceneRenderer.LayerBiasPerPriority</c>, <c>EdgeBias</c>, <c>BackFacePenalty</c>,
 /// <c>InfinityDepthBias</c>); the SORT KEY does that job with <see cref="DisplayPrimitive.Layer"/>,
-/// <see cref="DisplayPrimitive.Priority"/> and <see cref="DisplayPrimitive.SubmissionIndex"/>, and
-/// R4 deleted them.
+/// <see cref="DisplayPrimitive.Priority"/> and <see cref="DisplayPrimitive.SubmissionIndex"/>.
 /// </para>
 /// <para>
-/// <b>THE CONTRACT THAT MAKES TILING EXACT</b> (and the law R3 was designed around): this class
+/// <b>THE CONTRACT THAT MAKES TILING EXACT</b>: this class
 /// rasterises in ABSOLUTE target coordinates and merely RESTRICTS its loops to the tile rectangle.
 /// It never translates a vertex by the tile origin — an integer offset would change the
 /// floating-point rounding of an edge crossing or a depth-plane evaluation and the picture would
@@ -131,8 +130,7 @@ internal sealed class FragmentRaster
 
     // Per TILE COLUMN, the first and last row a fragment reached.  Outside that span the column
     // is the background and nothing else, so it is a Span.Fill of one colour per zone instead of
-    // a per-pixel evaluation — which is what keeps a sky tile as cheap as the memset the retired
-    // horizon painter used to do (§4 of the report).
+    // a per-pixel evaluation — which is what keeps a sky tile as cheap as a memset.
     private int[] _columnFirst = [];
     private int[] _columnLast = [];
     private ulong[] _guardKey = [];
@@ -144,12 +142,90 @@ internal sealed class FragmentRaster
     // no list walk: it is the pixel's TERMINAL colour.  So such a pixel is written here — key +
     // colour — and the resolve composites the list's fragments in front of it (key < slot) over it,
     // exactly as it composites them over the background.  Pixels the slot serves alone never enter
-    // Resolve at all.  Measured serial cost per sprite pixel before this: ~10 ns; after: the two
-    // stores.  Bit-identical to the list path by construction
+    // Resolve at all.  Bit-identical to the list path by construction
     // (FragmentRasterTests.AnOpaqueSpriteThroughTheSlotMatchesTheListPath).
     private ulong[] _slotKey = [];
     private uint[] _slotColor = [];
     private int[] _spriteRows = [];
+
+    // THE VOLUMETRIC ACCUMULATORS (AlphaMode.Volumetric): per tile pixel, the optical depth τ = Σ
+    // σᵢ·Lᵢ of every ball the pixel's ray passes through (clipped at the pixel's opaque depth),
+    // the τ-weighted colour sums, and the τ-weighted mid-chord depth that places the smoke layers
+    // the resolve composites (front and back, see _nearest).  No fragment is stored.
+    private TauCell[] _tau = [];
+
+    // The NEAREST stored fragment's 1/z per tile pixel (0 = none): the depth the volumetric smoke
+    // is SPLIT at.  An anti-aliased polygon edge covers its pixel partially, so it never sets the
+    // opaque guard; a single smoke layer at a mean depth would sit in FRONT of the edge.  So the
+    // chord's part in front of the nearest fragment goes to the FRONT layer and the rest to the
+    // BACK layer, which the resolve places behind that fragment.
+    // Translucent fragments drawn after the balls still see one layer.
+    private float[] _nearest = [];
+
+    // THE SPLAT BUFFER (SmokeRender.Splat): per tile a
+    // grid of cells SmokeScale pixels wide, with a one-cell apron all round for the bilinear
+    // upsample, indexed in ABSOLUTE cell coordinates so a cell straddling two tiles is the same
+    // cell (and the same value) in both.  Each ball is a screen-space sprite composited front to
+    // back into the cells it covers.  The touched rectangle is cleared in EndTile, like every other
+    // per-tile datum.  For SIMD it is a STRUCTURE OF ARRAYS in float, ROW-major (a row of cells
+    // is contiguous), padded by a lane group at the end so a masked 4-wide store never runs off
+    // the array.
+    private float[] _spTau = [];
+    private float[] _spR = [];
+    private float[] _spG = [];
+    private float[] _spB = [];
+    private float[] _spW = [];
+    private float[] _spZ = [];
+    private float[] _spZf = [];
+    private float[] _spZb = [];
+    private int _splatCellX0, _splatCellY0, _splatCellsX, _splatCellsY;
+    private int _splatMinX = int.MaxValue, _splatMaxX = -1, _splatMinY = int.MaxValue, _splatMaxY = -1;
+
+    /// <summary>Whether the frame's look is the splat (<see cref="ResolveStyle.Splat"/>).</summary>
+    public bool SplatMode => _style.Splat;
+    private double[] _rayU = [];
+    private double[] _rayV = [];
+    private double[] _rayInvDd = [];      // 1 / |d|² per tile pixel — the loop's only division, hoisted
+    private bool _rayTableValid;
+    private int _rayTableOriginX = -1;
+    private int _rayTableOriginY = -1;
+
+    /// <summary>
+    /// The optical depth at which the smoke is treated as opaque: <c>−ln(1 − WalkSaturation)</c>.
+    /// A pixel past it takes no more ball work — the ray terminates, as in a path tracer.
+    /// </summary>
+    internal static readonly double TauCutoff = -Math.Log(1.0 - Blend.WalkSaturation);
+
+    // THE OPACITY LUT: 1 − e^−τ over [0, TauCutoff] in 4096 steps, linearly interpolated (max
+    // error ~2e-7, far below a LSB): it replaces a Math.Exp call per smoke pixel.
+    private const int OpacityLutSteps = 4096;
+    private static readonly double[] OpacityLut = BuildOpacityLut();
+    private static readonly double OpacityLutScale = OpacityLutSteps / TauCutoff;
+
+    private static double[] BuildOpacityLut()
+    {
+        double[] lut = new double[OpacityLutSteps + 2];
+        for (int i = 0; i < lut.Length; i++)
+        {
+            lut[i] = 1.0 - Math.Exp(-i * TauCutoff / OpacityLutSteps);
+        }
+
+        return lut;
+    }
+
+    /// <summary>1 − e^−τ for τ in [0, TauCutoff], from the LUT with linear interpolation.</summary>
+    private static double OpacityOf(double tau)
+    {
+        double scaled = tau * OpacityLutScale;
+        int i = (int)scaled;
+        if (i >= OpacityLutSteps)
+        {
+            return OpacityLut[OpacityLutSteps];
+        }
+
+        double f = scaled - i;
+        return OpacityLut[i] + ((OpacityLut[i + 1] - OpacityLut[i]) * f);
+    }
 
     /// <summary>Test seam: route opaque sprites through the list instead of the slot.</summary>
     internal bool UseSpriteSlot { get; set; } = true;
@@ -200,6 +276,7 @@ internal sealed class FragmentRaster
     private TracerHalo _halo = TracerHalo.Default;
 
     private long _inserted;
+    private long _candidates;
     private long _dropped;
     private long _trivialAccepts;
     private int _maxList;
@@ -218,7 +295,7 @@ internal sealed class FragmentRaster
 
     /// <summary>The fragment buffer's own census.</summary>
     public FragmentStats Fragments =>
-        new(_inserted, _dropped, _maxList, _backgroundPixels, _trivialAccepts, _seamPixels);
+        new(_inserted, _dropped, _maxList, _backgroundPixels, _trivialAccepts, _seamPixels, _candidates);
 
     /// <summary>
     /// The TOTAL INK the frame has emitted: the sum of every kept fragment's coverage.
@@ -259,6 +336,7 @@ internal sealed class FragmentRaster
         _mask = mask is { IsActive: true } ? mask : null;
         _seamPixels = 0;
         _inserted = 0;
+        _candidates = 0;
         _dropped = 0;
         _maxList = 0;
         _backgroundPixels = 0;
@@ -302,7 +380,31 @@ internal sealed class FragmentRaster
         Array.Fill(_columnLast, -1, 0, width);
 
         _coverage.BeginTile(originY, height);
+        _rayTableValid = false;
+
+        if (_style.Splat)
+        {
+            int scale = _style.SmokeScale;
+            _splatCellX0 = FloorDiv(originX, scale) - 1;
+            _splatCellY0 = FloorDiv(originY, scale) - 1;
+            _splatCellsX = FloorDiv(originX + width - 1, scale) + 1 - _splatCellX0 + 1;
+            _splatCellsY = FloorDiv(originY + height - 1, scale) + 1 - _splatCellY0 + 1;
+            int cells = (_splatCellsX * _splatCellsY) + Vector128<float>.Count;
+            if (_spTau.Length < cells)
+            {
+                _spTau = new float[cells];
+                _spR = new float[cells];
+                _spG = new float[cells];
+                _spB = new float[cells];
+                _spW = new float[cells];
+                _spZ = new float[cells];
+                _spZf = new float[cells];
+                _spZb = new float[cells];
+            }
+        }
     }
+
+    private static int FloorDiv(int a, int b) => (a >= 0 ? a : a - b + 1) / b;
 
     /// <summary>
     /// The sizes of this raster's five LAZILY GROWN scratch buffers.
@@ -343,15 +445,13 @@ internal sealed class FragmentRaster
     /// <param name="capacity">The sizes to reach.</param>
     /// <remarks>
     /// <para>
-    /// <b>This is the cure for a flaky "steady-state frames allocate nothing" assertion, and the
-    /// allocation it removes was REAL, not a measurement artefact.</b> Every one of these buffers
-    /// grows on demand from whatever the worker's own tiles have needed so far — the fragment pool
-    /// from the busiest tile's fragment count, the head/guard arrays from the largest tile — and the
+    /// <b>Why it exists.</b> Every one of these buffers grows on demand from whatever the worker's
+    /// own tiles have needed so far — the fragment pool from the busiest tile's fragment count, the
+    /// head/guard arrays from the largest tile — and the
     /// scheduler decides which worker meets which tile (<see cref="Pipeline.TileScheduler"/>: "every
     /// worker takes the NEXT tile").  So a worker that had drawn only sky tiles for twenty frames
     /// would allocate the first time the dynamic schedule handed it the horizon, on any frame,
-    /// however warm the renderer was.  Measured: 524,312 B on the calling thread, the fragment pool
-    /// doubling 8,192 → 16,384 entries of 32 B, in 2 runs of 9.
+    /// however warm the renderer was.
     /// </para>
     /// <para>
     /// The drawer therefore equalises every worker's scratch to the frame's maximum once per frame,
@@ -363,11 +463,10 @@ internal sealed class FragmentRaster
     /// <para>
     /// <b>The levelling converges only because this is EXACT.</b> The drawer feeds every worker the
     /// largest capacity any worker holds, so any slack added here becomes the next frame's maximum,
-    /// which every other worker is then levelled to, with slack again.  The per-tile buffers used to
-    /// add that slack (they grew by doubling), and a worker holding more than half the maximum was
-    /// levelled to twice its own size: the capacity doubled every two frames with no bound, past 10
-    /// GB in under twenty frames of the headless mig15 mission at 800 × 500.  Every buffer here is
-    /// therefore sized to exactly what is asked
+    /// which every other worker is then levelled to, with slack again.  Growth by doubling would
+    /// level a worker holding more than half the maximum to twice its own size, doubling the
+    /// capacity every two frames without bound.  Every buffer here is therefore sized to exactly
+    /// what is asked
     /// (<c>TileInvarianceTests.LevellingScratchReachesTheFrameMaximumAndNeverPassesIt</c>).
     /// </para>
     /// </remarks>
@@ -417,6 +516,9 @@ internal sealed class FragmentRaster
         _slotKey = new ulong[pixels];
         Array.Fill(_slotKey, ulong.MaxValue);
         _slotColor = new uint[pixels];
+        _tau = new TauCell[pixels];
+        _nearest = new float[pixels];
+        _rayInvDd = new double[pixels];
     }
 
     /// <summary>Sizes the per-COLUMN tile buffers (their contents are filled per tile).</summary>
@@ -430,8 +532,13 @@ internal sealed class FragmentRaster
             return;
         }
 
-        _columnFirst = new int[columns];
-        _columnLast = new int[columns];
+        // Padded to at least 64 entries: the workers' small per-tile arrays are allocated back to back,
+        // and a line shared between two workers' column bounds is written per (primitive, column)
+        // by both — false sharing that grows with the thread count.
+        int padded = Math.Max(columns, 64);
+        _columnFirst = new int[padded];
+        _columnLast = new int[padded];
+        _rayU = new double[padded];
     }
 
     /// <summary>THE RESOLVE: turns the tile's fragments into pixels.</summary>
@@ -446,8 +553,8 @@ internal sealed class FragmentRaster
     /// received none is the terminal function alone.
     /// </para>
     /// <para>
-    /// The walk covers the whole tile now: with no background pass in front of the list, EVERY pixel
-    /// of the frame is written exactly once, here.  The list of touched pixels retired with it — a
+    /// The walk covers the whole tile: with no background pass in front of the list, EVERY pixel
+    /// of the frame is written exactly once, here.  No list of touched pixels is kept — a
     /// pixel's per-pixel state is reset exactly when it is read, and the guard/length arrays can
     /// only be non-default where <c>_head</c> is set, so nothing needs a clear.
     /// </para>
@@ -481,7 +588,24 @@ internal sealed class FragmentRaster
                 int head = _head[index];
                 int y = _originY + ly;
                 ulong slotKey = _slotKey[index];
-                if (head < 0)
+                // The pixel's smoke: from the volumetric cell, or sampled from the splat buffer
+                // (bilinear, faded against this pixel's own opaque depth and split at its nearest
+                // fragment).
+                SmokeLayer front = default, back = default;
+                if (_style.Splat)
+                {
+                    SampleSplat(x, y, index, _guardDepth[index], _nearest[index], out front, out back);
+                }
+                else if (_tau[index].Tau > 0.0 || _tau[index].BackTau > 0.0)
+                {
+                    ref TauCell cell = ref _tau[index];
+                    front = Layer(x, y, cell.Tau, cell.R, cell.G, cell.B, cell.W, cell.Z);
+                    back = Layer(x, y, cell.BackTau, cell.BackR, cell.BackG, cell.BackB, cell.BackW, cell.BackZ);
+                    cell = default;
+                }
+
+                double tau = front.Alpha + back.Alpha;
+                if (head < 0 && tau <= 0.0)
                 {
                     if (slotKey == ulong.MaxValue)
                     {
@@ -497,6 +621,7 @@ internal sealed class FragmentRaster
                     _slotKey[index] = ulong.MaxValue;
                     _guardKey[index] = ulong.MaxValue;
                     _guardDepth[index] = 0f;
+                    _nearest[index] = 0f;
                     continue;
                 }
 
@@ -512,16 +637,39 @@ internal sealed class FragmentRaster
                 _guardKey[index] = ulong.MaxValue;
                 _guardDepth[index] = 0f;
                 _slotKey[index] = ulong.MaxValue;
+                _nearest[index] = 0f;
                 if (guard != ulong.MaxValue)
                 {
                     _depth[(x * _height) + y] = guardDepth;
                 }
 
-                Resolve(target, x, y, head, guardDepth, slotKey, _slotColor[index], background, in column);
+                Resolve(target, x, y, head, guardDepth, slotKey, _slotColor[index], background, in column, in front, in back);
             }
         }
 
         _poolCount = 0;
+
+        if (_style.Splat && _splatMaxX >= _splatMinX)
+        {
+            int count = _splatMaxX - _splatMinX + 1;
+            for (int cy = _splatMinY; cy <= _splatMaxY; cy++)
+            {
+                int start = ((cy - _splatCellY0) * _splatCellsX) + (_splatMinX - _splatCellX0);
+                Array.Clear(_spTau, start, count);
+                Array.Clear(_spR, start, count);
+                Array.Clear(_spG, start, count);
+                Array.Clear(_spB, start, count);
+                Array.Clear(_spW, start, count);
+                Array.Clear(_spZ, start, count);
+                Array.Clear(_spZf, start, count);
+                Array.Clear(_spZb, start, count);
+            }
+
+            _splatMinX = int.MaxValue;
+            _splatMaxX = -1;
+            _splatMinY = int.MaxValue;
+            _splatMaxY = -1;
+        }
     }
 
     /// <summary>
@@ -533,8 +681,8 @@ internal sealed class FragmentRaster
     /// <param name="firstRow">The first absolute row to paint.</param>
     /// <param name="endRow">One past the last.</param>
     /// <remarks>
-    /// The column's two flat runs are a <see cref="Span{T}.Fill"/> of one colour each — the same
-    /// memset the retired horizon painter did — and only the rows between them, where the band ramps
+    /// The column's two flat runs are a <see cref="Span{T}.Fill"/> of one colour each — a
+    /// memset — and only the rows between them, where the band ramps
     /// or the split grades, are evaluated per pixel.  That is why folding the background into the
     /// resolve costs a sky tile nothing.
     /// </remarks>
@@ -878,9 +1026,8 @@ internal sealed class FragmentRaster
             writeDepth);
     }
 
-    // Retired with PrimitiveKind.Line, its only caller.  Every line the game draws has a real
-    // width now; a zero-width segment is a degenerate capsule and paints nothing, which is what a
-    // line of no width should do.
+    // There is no line fill: every line the game draws has a real width, and a zero-width
+    // segment is a degenerate capsule and paints nothing.
 
     /// <summary>Blits a palette-indexed billboard at a constant depth.</summary>
     /// <param name="target">The pixels (unused).</param>
@@ -892,7 +1039,7 @@ internal sealed class FragmentRaster
     /// <param name="palette">The 256 packed colours, in the target's channel order.</param>
     /// <param name="writeDepth">Whether it may set the opaque guard.</param>
     /// <remarks>
-    /// One fragment per covered pixel, its colour the NEAREST source sample as before and its
+    /// One fragment per covered pixel, its colour the NEAREST source sample and its
     /// coverage the billboard's opacity.  Area-sampling the source and anti-aliasing the
     /// billboard's own rectangle are refinements that can be added later without changing anything
     /// above this call.
@@ -1025,6 +1172,10 @@ internal sealed class FragmentRaster
                 _slotColor[cell] = palette[index];
                 _guardKey[cell] = key;
                 _guardDepth[cell] = z;
+                if (z > _nearest[cell])
+                {
+                    _nearest[cell] = z;
+                }
                 _inserted++;
                 EmittedCoverage += 1.0;
                 if (localY < first)
@@ -1120,9 +1271,9 @@ internal sealed class FragmentRaster
                     continue;
                 }
 
-                // A glow is NOT an alpha (it is a relative lightening of the destination, §2.4 of
-                // the same law), so its weight rides the AREA channel and the retro dither
-                // leaves it alone: a speckled tracer halo would be a defect, not a look.
+                // A glow is NOT an alpha (it is a relative lightening of the destination), so its
+                // weight rides the AREA channel and the retro dither leaves it alone: a speckled
+                // tracer halo would be a defect, not a look.
                 if (Emit(
                     x, y, weight, 1.0, a.InvZ + ((b.InvZ - a.InvZ) * t), color, CombineRule.Glow,
                     guard: false))
@@ -1211,6 +1362,7 @@ internal sealed class FragmentRaster
         CombineRule combine,
         bool guard)
     {
+        _candidates++;   // Every pixel a primitive EVALUATED, kept or not
         if (_style.Dither)
         {
             alpha = OrderedDither.Quantise(x, y, alpha);
@@ -1249,6 +1401,11 @@ internal sealed class FragmentRaster
         if (_poolCount == _pool.Length)
         {
             Array.Resize(ref _pool, _pool.Length * 2);
+        }
+
+        if (z > _nearest[index])
+        {
+            _nearest[index] = z;
         }
 
         int slot = _poolCount++;
@@ -1323,14 +1480,42 @@ internal sealed class FragmentRaster
         ulong slotKey,
         uint slotColor,
         BackgroundField background,
-        in BackgroundColumn column)
+        in BackgroundColumn column,
+        in SmokeLayer front = default,
+        in SmokeLayer smoke = default)
     {
         double accR = 0.0, accG = 0.0, accB = 0.0, alpha = 0.0;
         int glowCount = 0;
 
-        for (int f = head; f >= 0 && alpha < Blend.OpaqueCoverage;)
+        // The FRONT smoke layer is in front of every stored fragment by construction (it is the
+        // chords' parts nearer than the nearest of them), so it opens the walk.
+        if (front.Alpha > 0.0)
+        {
+            accR = front.Alpha * front.R;
+            accG = front.Alpha * front.G;
+            accB = front.Alpha * front.B;
+            alpha = front.Alpha;
+        }
+
+        bool smokePending = smoke.Alpha > 0.0;
+
+        for (int f = head; f >= 0 && alpha < Blend.WalkSaturation;)
         {
             ref Fragment fragment = ref _pool[f];
+
+            // The BACK smoke layer sits at its τ-weighted depth: it goes in front of the first
+            // stored fragment that is farther than that depth.  (Its chords were clipped at the
+            // opaque depth, so it always precedes the opaque guard.)
+            if (smokePending && fragment.Depth < smoke.InvZ)
+            {
+                double smokeContribution = (1.0 - alpha) * smoke.Alpha;
+                accR += smokeContribution * smoke.R;
+                accG += smokeContribution * smoke.G;
+                accB += smokeContribution * smoke.B;
+                alpha += smokeContribution;
+                smokePending = false;
+                continue;    // re-test the walk's stop condition before touching the fragment
+            }
 
             // The opaque sprite slot: the list is key-sorted, so the first fragment behind the
             // slot ends the walk — the slot is what a list fragment of the same key would have
@@ -1487,13 +1672,24 @@ internal sealed class FragmentRaster
             alpha += contribution;
         }
 
+        if (smokePending && alpha < Blend.WalkSaturation)
+        {
+            double smokeContribution = (1.0 - alpha) * smoke.Alpha;
+            accR += smokeContribution * smoke.R;
+            accG += smokeContribution * smoke.G;
+            accB += smokeContribution * smoke.B;
+            alpha += smokeContribution;
+        }
+
         // The TERMINAL FUNCTION, evaluated ONLY where the resolve reaches it: a pixel the fragments
         // already cover opaquely never pays for it, and the arithmetic is the same either way
         // (Blend.Over at α ≥ 0.999 rounds its weight to 256/256 and returns the source exactly), so
         // this is a cost saving and not a second rule.
         uint result;
-        if (alpha >= Blend.OpaqueCoverage)
+        if (alpha >= Blend.WalkSaturation)
         {
+            // Saturated at Blend.WalkSaturation (0.99): the colour is renormalised by the
+            // accumulated alpha, at most 2.6 LSB from the full walk.
             result = Pack(accR / alpha, accG / alpha, accB / alpha);
         }
         else if (slotKey != ulong.MaxValue)
@@ -1501,8 +1697,7 @@ internal sealed class FragmentRaster
             // The opaque sprite is the terminal — folded in as the fully-covering layer the list
             // path would have walked to, in the SAME double accumulator, so a translucent
             // fragment over a slot pixel packs to exactly what it packs to over a list pixel.
-            // (Blend.Over, the background's fixed-point blend, lands one LSB lower per channel;
-            // the identity test caught that on its first run.)
+            // (Blend.Over, the background's fixed-point blend, lands one LSB lower per channel.)
             double contribution = 1.0 - alpha;
             accR += contribution * ((slotColor >> 16) & 0xFF);
             accG += contribution * ((slotColor >> 8) & 0xFF);
@@ -1573,6 +1768,638 @@ internal sealed class FragmentRaster
         _shape[1] = new ScreenVertex(x1, y0, invZ);
         _shape[2] = new ScreenVertex(x1, y1, invZ);
         _shape[3] = new ScreenVertex(x0, y1, invZ);
+    }
+
+    /// <summary>One pixel's resolved volumetric smoke: alpha, colour (0…255) and 1/z.</summary>
+    private readonly record struct SmokeLayer(double Alpha, double R, double G, double B, float InvZ);
+
+    /// <summary>
+    /// THE SPLAT (<see cref="SmokeRender.Splat"/>): one ball as a screen-space sprite, composited
+    /// front to back into the tile's reduced-resolution cells.
+    /// </summary>
+    /// <param name="centre">The ball's centre in view space.</param>
+    /// <param name="radius">Its radius in world units.</param>
+    /// <param name="color">Its colour, packed.</param>
+    /// <param name="density">The optical depth through its centre, <c>−ln(1 − c)</c>.</param>
+    /// <remarks>
+    /// The sprite is the circle of radius <c>r = R·f/z</c> about the projected centre, with the same
+    /// profile the volumetric look uses (<c>n² = 1 − (d/r)²</c>, raised to <c>p/2</c>), and its
+    /// alpha <c>1 − e^−k·w</c> from the LUT.  A cell's centre is sampled once per ball — no ray, no
+    /// square root per cell — and the cell keeps, besides the front-to-back accumulators, the
+    /// nearest and farthest depth any ball reached there (<c>z ∓ R·(1 − q)</c>), which is what the
+    /// per-pixel depth fade in <see cref="SampleSplat"/> works from.  Every quantity is a function
+    /// of the ABSOLUTE cell and the ball, and a ball is binned into every tile whose apron it
+    /// touches (<c>SceneRenderer.EmitBallRecord</c>), so a cell computes the same in both tiles it
+    /// belongs to: the picture stays tile- and thread-invariant.
+    /// </remarks>
+    public void SplatBall(Vec3 centre, double radius, uint color, double density)
+    {
+        RayModel ray = _style.Ray;
+        if (!ray.IsValid || !(radius > 0.0) || !(density > 0.0) || !(centre.Z > 1.0))
+        {
+            return;
+        }
+
+        int scale = _style.SmokeScale;
+        double invZ = 1.0 / centre.Z;
+        double cx = ray.CentreX + (centre.X * ray.Focal * invZ);
+        double cy = ray.CentreY - (centre.Y * ray.Focal * invZ);
+        double r = radius * ray.Focal * invZ;
+        if (r < 0.5 * scale)
+        {
+            r = 0.5 * scale;                         // a far puff still lands on one cell
+        }
+
+        // The cells whose centres (j + ½)·s, (i + ½)·s lie inside the circle, within the window.
+        int iLo = Math.Max(_splatCellY0, (int)Math.Ceiling(((cy - r) / scale) - 0.5));
+        int iHi = Math.Min(_splatCellY0 + _splatCellsY - 1, (int)Math.Floor(((cy + r) / scale) - 0.5));
+        if (iHi < iLo)
+        {
+            return;
+        }
+
+        // SIMD — four cells of a row per step (Vector128<float>: NEON on ARM64, SSE on x86),
+        // every lane through ONE code path: a lane outside the circle, past the row's end
+        // or already saturated is MASKED and its cell stored back unchanged, so the picture does
+        // not depend on where a row's groups fall.  The alpha 1 − e^−τ is a branch-free exp2
+        // polynomial (Exp2Negative) rather than the table: no gather, no division.
+        float invR2 = (float)(1.0 / (r * r));
+        float k = (float)density;
+        float cz = (float)centre.Z;
+        float rad = (float)radius;
+        float cr = (color >> 16) & 0xFF, cg = (color >> 8) & 0xFF, cb = color & 0xFF;
+        int profile = _style.SmokeProfile;
+        Vector128<float> lane = Vector128.Create(0f, 1f, 2f, 3f) * scale;
+        Vector128<float> vInvR2 = Vector128.Create(invR2);
+        Vector128<float> vK = Vector128.Create(k);
+        Vector128<float> vCz = Vector128.Create(cz);
+        Vector128<float> vRad = Vector128.Create(rad);
+        Vector128<float> vCr = Vector128.Create(cr), vCg = Vector128.Create(cg), vCb = Vector128.Create(cb);
+        Vector128<float> vSat = Vector128.Create((float)Blend.WalkSaturation);
+        Vector128<float> one = Vector128<float>.One;
+        Vector128<float> zero = Vector128<float>.Zero;
+        Vector128<float> tileX0 = Vector128.Create((float)_originX), tileX1 = Vector128.Create((float)(_originX + _tileWidth));
+        float tileY0 = _originY, tileY1 = _originY + _tileHeight;
+
+        long candidates = 0, hits = 0;
+        int minX = int.MaxValue, maxX = -1;
+        float[] spTau = _spTau, spR = _spR, spG = _spG, spB = _spB, spW = _spW, spZ = _spZ, spZf = _spZf, spZb = _spZb;
+        int cellsX = _splatCellsX;
+        for (int i = iLo; i <= iHi; i++)
+        {
+            double dyD = ((i + 0.5) * scale) - cy;
+            double d2 = (r * r) - (dyD * dyD);
+            if (!(d2 > 0.0))
+            {
+                continue;
+            }
+
+            double half = Math.Sqrt(d2);
+            int jLo = Math.Max(_splatCellX0, (int)Math.Ceiling(((cx - half) / scale) - 0.5));
+            int jHi = Math.Min(_splatCellX0 + _splatCellsX - 1, (int)Math.Floor(((cx + half) / scale) - 0.5));
+            if (jHi < jLo)
+            {
+                continue;
+            }
+
+            if (jLo < minX)
+            {
+                minX = jLo;
+            }
+
+            if (jHi > maxX)
+            {
+                maxX = jHi;
+            }
+
+            float rowY = (float)((i + 0.5) * scale);
+            bool rowOwned = rowY >= tileY0 && rowY < tileY1;
+            Vector128<float> vDy2 = Vector128.Create((float)(dyD * dyD));
+            int rowBase = (i - _splatCellY0) * cellsX;
+            candidates += jHi - jLo + 1;
+            for (int j = jLo; j <= jHi; j += Vector128<float>.Count)
+            {
+                int index = rowBase + (j - _splatCellX0);
+                Vector128<float> centreX = Vector128.Create((float)((j + 0.5) * scale)) + lane;
+                Vector128<float> dx = centreX - Vector128.Create((float)cx);
+                Vector128<float> q = ((dx * dx) + vDy2) * vInvR2;
+                Vector128<float> tau = Vector128.LoadUnsafe(ref spTau[index]);
+                Vector128<float> inRow = Vector128.LessThanOrEqual(Vector128.Create((float)j) + Vector128.Create(0f, 1f, 2f, 3f), Vector128.Create((float)jHi));
+                Vector128<float> mask = Vector128.LessThan(q, one) & Vector128.LessThan(tau, vSat) & inRow;
+                if (mask == zero)
+                {
+                    continue;
+                }
+
+                Vector128<float> n2 = Vector128.Max(one - q, zero);
+                Vector128<float> weight = profile switch
+                {
+                    1 => Vector128.Sqrt(n2),
+                    2 => n2,
+                    4 => n2 * n2,
+                    _ => n2 * n2 * n2,
+                };
+                Vector128<float> alpha = one - Exp2Negative(vK * weight);
+                Vector128<float> contribution = Vector128.ConditionalSelect(mask, (one - tau) * alpha, zero);
+
+                Vector128<float> w = Vector128.LoadUnsafe(ref spW[index]);
+                Vector128<float> touched = Vector128.GreaterThan(w, zero);
+                Vector128<float> halfChord = vRad * n2;
+                Vector128<float> zf = vCz - halfChord, zb = vCz + halfChord;
+                Vector128<float> oldZf = Vector128.LoadUnsafe(ref spZf[index]);
+                Vector128<float> oldZb = Vector128.LoadUnsafe(ref spZb[index]);
+                Vector128<float> newZf = Vector128.ConditionalSelect(touched, Vector128.Min(oldZf, zf), zf);
+                Vector128<float> newZb = Vector128.ConditionalSelect(touched, Vector128.Max(oldZb, zb), zb);
+                Vector128.StoreUnsafe(Vector128.ConditionalSelect(mask, newZf, oldZf), ref spZf[index]);
+                Vector128.StoreUnsafe(Vector128.ConditionalSelect(mask, newZb, oldZb), ref spZb[index]);
+
+                Vector128.StoreUnsafe(tau + contribution, ref spTau[index]);
+                Vector128.StoreUnsafe(Vector128.LoadUnsafe(ref spR[index]) + (contribution * vCr), ref spR[index]);
+                Vector128.StoreUnsafe(Vector128.LoadUnsafe(ref spG[index]) + (contribution * vCg), ref spG[index]);
+                Vector128.StoreUnsafe(Vector128.LoadUnsafe(ref spB[index]) + (contribution * vCb), ref spB[index]);
+                Vector128.StoreUnsafe(w + contribution, ref spW[index]);
+                Vector128.StoreUnsafe(Vector128.LoadUnsafe(ref spZ[index]) + (contribution * vCz), ref spZ[index]);
+
+                // The census counts a cell for the ONE tile that owns its centre (an apron cell is
+                // computed by two tiles): rows are decided per row, columns per lane.
+                if (rowOwned)
+                {
+                    Vector128<float> owned = mask & Vector128.GreaterThanOrEqual(centreX, tileX0) & Vector128.LessThan(centreX, tileX1);
+                    hits += System.Numerics.BitOperations.PopCount(owned.ExtractMostSignificantBits());
+                }
+            }
+        }
+
+        if (maxX >= 0)
+        {
+            if (minX < _splatMinX)
+            {
+                _splatMinX = minX;
+            }
+
+            if (maxX > _splatMaxX)
+            {
+                _splatMaxX = maxX;
+            }
+
+            if (iLo < _splatMinY)
+            {
+                _splatMinY = iLo;
+            }
+
+            if (iHi > _splatMaxY)
+            {
+                _splatMaxY = iHi;
+            }
+
+            // The tile PIXELS this sprite can reach through the upsample: its circle plus one cell.
+            int pxLo = Math.Max(_clipX0, (int)Math.Floor(cx - r - scale));
+            int pxHi = Math.Min(_clipX1, (int)Math.Ceiling(cx + r + scale));
+            int pyLo = Math.Max(_clipY0, (int)Math.Floor(cy - r - scale)) - _originY;
+            int pyHi = Math.Min(_clipY1, (int)Math.Ceiling(cy + r + scale)) - _originY;
+            for (int x = pxLo; x <= pxHi; x++)
+            {
+                int localX = x - _originX;
+                if (pyLo < _columnFirst[localX])
+                {
+                    _columnFirst[localX] = pyLo;
+                }
+
+                if (pyHi > _columnLast[localX])
+                {
+                    _columnLast[localX] = pyHi;
+                }
+            }
+        }
+
+        _candidates += candidates;
+        _inserted += hits;
+    }
+
+    /// <summary>
+    /// <c>e^−t</c> for <c>t ≥ 0</c>, four lanes, branch-free: <c>2^x</c> with <c>x = −t·log₂e</c> split
+    /// into its integer part (into the float's exponent field) and a degree-4 polynomial of the
+    /// fraction (max error ~4e-6 — far below a LSB after the alpha).  No division, no table.
+    /// </summary>
+    private static Vector128<float> Exp2Negative(Vector128<float> t)
+    {
+        Vector128<float> x = Vector128.Max(t * Vector128.Create(-1.4426950409f), Vector128.Create(-126f));
+        Vector128<float> xi = Vector128.Floor(x);
+        Vector128<float> f = x - xi;
+        // 2^f ≈ 1 + f·(0.6931472 + f·(0.2402265 + f·(0.0555041 + f·0.0096181)))
+        Vector128<float> p = Vector128.Create(0.0096181f);
+        p = (p * f) + Vector128.Create(0.0555041f);
+        p = (p * f) + Vector128.Create(0.2402265f);
+        p = (p * f) + Vector128.Create(0.6931472f);
+        p = (p * f) + Vector128<float>.One;
+        Vector128<int> exponent = Vector128.ShiftLeft(Vector128.ConvertToInt32(xi) + Vector128.Create(127), 23);
+        return p * exponent.AsSingle();
+    }
+
+    /// <summary>
+    /// One pixel's smoke from the splat buffer: bilinear over the four cells about the pixel's
+    /// centre, then faded against the pixel's opaque depth and split at its nearest fragment by
+    /// the fraction of the smoke's depth extent in front of each — the soft-particle law, which
+    /// never pops.
+    /// </summary>
+    private void SampleSplat(int x, int y, int index, float guard, float nearest, out SmokeLayer front, out SmokeLayer back)
+    {
+        _ = index;
+        front = default;
+        back = default;
+        int scale = _style.SmokeScale;
+        double fx = ((x + 0.5) / scale) - 0.5;
+        double fy = ((y + 0.5) / scale) - 0.5;
+        int j0 = (int)Math.Floor(fx), i0 = (int)Math.Floor(fy);
+        double tx = fx - j0, ty = fy - i0;
+        int c00 = ((i0 - _splatCellY0) * _splatCellsX) + (j0 - _splatCellX0);
+        int c10 = c00 + 1, c01 = c00 + _splatCellsX, c11 = c01 + 1;
+        double w00 = (1.0 - tx) * (1.0 - ty), w10 = tx * (1.0 - ty), w01 = (1.0 - tx) * ty, w11 = tx * ty;
+
+        double alpha = (w00 * _spTau[c00]) + (w10 * _spTau[c10]) + (w01 * _spTau[c01]) + (w11 * _spTau[c11]);
+        if (!(alpha > 0.0))
+        {
+            return;
+        }
+
+        double r = (w00 * _spR[c00]) + (w10 * _spR[c10]) + (w01 * _spR[c01]) + (w11 * _spR[c11]);
+        double g = (w00 * _spG[c00]) + (w10 * _spG[c10]) + (w01 * _spG[c01]) + (w11 * _spG[c11]);
+        double b = (w00 * _spB[c00]) + (w10 * _spB[c10]) + (w01 * _spB[c01]) + (w11 * _spB[c11]);
+        double w = (w00 * _spW[c00]) + (w10 * _spW[c10]) + (w01 * _spW[c01]) + (w11 * _spW[c11]);
+        double z = (w00 * _spZ[c00]) + (w10 * _spZ[c10]) + (w01 * _spZ[c01]) + (w11 * _spZ[c11]);
+        double zFront = double.MaxValue, zBack = 0.0;
+        Extent(c00, ref zFront, ref zBack);
+        Extent(c10, ref zFront, ref zBack);
+        Extent(c01, ref zFront, ref zBack);
+        Extent(c11, ref zFront, ref zBack);
+        double zMean = z / w;
+        double thickness = Math.Max(zBack - zFront, 1e-6);
+
+        // The fraction of the smoke's depth extent in front of a plane at z.
+        double visible = guard > 0f ? Math.Clamp(((1.0 / guard) - zFront) / thickness, 0.0, 1.0) : 1.0;
+        double frontFraction = nearest > 0f ? Math.Min(Math.Clamp(((1.0 / nearest) - zFront) / thickness, 0.0, 1.0), visible) : visible;
+        double inv = 1.0 / alpha;
+        front = LayerOf(x, y, alpha * frontFraction, r * inv, g * inv, b * inv, 0f);
+        double backAlpha = alpha * (visible - frontFraction);
+        if (backAlpha > 0.0)
+        {
+            // Behind the nearest fragment by construction: placed at the smoke's mean depth or
+            // just behind that fragment, whichever is farther.
+            float invZ = (float)Math.Min(1.0 / Math.Max(zMean, 1.0), nearest * 0.999);
+            back = LayerOf(x, y, backAlpha, r * inv, g * inv, b * inv, invZ);
+        }
+    }
+
+    private void Extent(int cell, ref double zFront, ref double zBack)
+    {
+        if (_spW[cell] > 0f)
+        {
+            if (_spZf[cell] < zFront)
+            {
+                zFront = _spZf[cell];
+            }
+
+            if (_spZb[cell] > zBack)
+            {
+                zBack = _spZb[cell];
+            }
+        }
+    }
+
+    /// <summary>A smoke layer from an alpha and a colour (0…255), dithered under the retro look.</summary>
+    private SmokeLayer LayerOf(int x, int y, double alpha, double r, double g, double b, float invZ)
+    {
+        if (!(alpha > 0.0))
+        {
+            return default;
+        }
+
+        double shown = _style.Dither ? OrderedDither.Quantise(x, y, alpha) : alpha;
+        return shown > 0.0 ? new SmokeLayer(shown, r, g, b, invZ) : default;
+    }
+
+    /// <summary>
+    /// One tile pixel's volumetric accumulators, FRONT (in front of the pixel's nearest stored
+    /// fragment, or all of it) and BACK: τ and the τ-weighted colour and depth sums.
+    /// </summary>
+    private struct TauCell
+    {
+        /// <summary>1 − transmittance so far (0 = untouched): the front layer's alpha.</summary>
+        public double Tau;
+        public double R;
+        public double G;
+        public double B;
+        public double W;      // Σ contributions, for the depth's weighting
+        public double Z;      // Σ contribution × mid-chord depth
+        public double BackTau;
+        public double BackR;
+        public double BackG;
+        public double BackB;
+        public double BackW;
+        public double BackZ;
+    }
+
+    /// <summary>
+    /// One smoke layer from its accumulators — <paramref name="alpha"/> is already <c>1 − T</c> and
+    /// the colour sums are premultiplied by the contributions, so the colour is their ratio; a zero
+    /// alpha is no layer.  Under the retro look the alpha is quantised through the ordered matrix
+    /// at the pixel, exactly as a disc's would be.
+    /// </summary>
+    private SmokeLayer Layer(int x, int y, double alpha, double r, double g, double b, double w, double z)
+    {
+        if (!(alpha > 0.0) || !(w > 0.0))
+        {
+            return default;
+        }
+
+        double shown = _style.Dither ? OrderedDither.Quantise(x, y, alpha) : alpha;
+        if (!(shown > 0.0))
+        {
+            return default;
+        }
+
+        double inv = 1.0 / alpha;
+        return new SmokeLayer(shown, r * inv, g * inv, b * inv, (float)(w / z));
+    }
+
+    /// <summary>
+    /// THE VOLUMETRIC BALL (<see cref="AlphaMode.Volumetric"/>): accumulates, into every tile
+    /// pixel whose ray passes through the ball, the optical depth of the chord.
+    /// </summary>
+    /// <param name="centre">The ball's centre in view space.</param>
+    /// <param name="radius">Its radius in world units.</param>
+    /// <param name="color">Its colour, packed in the target's channel order.</param>
+    /// <param name="density">
+    /// The optical depth through the ball's centre, <c>k = −ln(1 − c)</c> for the record's alpha
+    /// <c>c</c> (<c>popcount/8 × opacity × density</c>, <c>DisplayPrimitive.BallDensity</c>): so a
+    /// lone ball seen through its centre has exactly alpha <c>c</c>, and the profile
+    /// <c>n^p</c> of the normalised chord shapes it towards the rim.
+    /// </param>
+    /// <remarks>
+    /// Per pixel: the ray <c>(u, v, 1)·t</c> (<see cref="RayModel"/>) meets the sphere where
+    /// <c>t = (b ∓ √(b² − |d|²(|C|² − R²))) / |d|²</c>, <c>b = d·C</c>; the chord's z-interval is
+    /// clipped to the near plane and to the pixel's OPAQUE depth (the guard, 1/z), so an aeroplane
+    /// inside the column occludes exactly the smoke behind it.  τ accumulates ADDITIVELY over the
+    /// balls (independent puffs overlapping are denser), the colour by
+    /// τ-weight, and the chord's mid-depth by τ-weight for the layer's placement.  A pixel whose τ
+    /// has reached <see cref="TauCutoff"/> is skipped — the ray has terminated.  Every quantity is
+    /// a pure function of the absolute pixel and the ball, so the picture is tile- and
+    /// thread-invariant like everything else in this raster.
+    /// </remarks>
+    public void AccumulateBall(Vec3 centre, double radius, uint color, double density)
+    {
+        RayModel ray = _style.Ray;
+        if (!ray.IsValid || !(radius > 0.0) || !(density > 0.0) || !(centre.Z > 0.0))
+        {
+            return;
+        }
+
+        double k = density;                            // the optical depth through the centre
+        double rr = radius * radius;
+        double cc = centre.Dot(centre) - rr;           // |C|² − R²; > 0 while the eye is outside
+        if (!(cc > 0.0))
+        {
+            return;                                    // the eye is inside the ball: not drawn (WHAT rule)
+        }
+
+        // THE EXACT SILHOUETTE.  A ray (u, v, 1) meets the sphere iff disc(u, v) = b² − |d|²·cc > 0
+        // with b = u·Cx + v·Cy + Cz, |d|² = 1 + u² + v².  In v that is a quadratic
+        //   (Cy² − cc)·v² + 2·A·Cy·v + (A² − cc·(1 + u²)) > 0,  A = u·Cx + Cz,
+        // and the rows of a column are exactly the v between its roots; its own discriminant,
+        // 4·cc·[A² + (Cy² − cc)(1 + u²)] > 0, is a quadratic in u whose roots bound the columns:
+        //   (R² − Cz²)·u² + 2·Cx·Cz·u + (R² − Cx²) > 0.
+        // So no pixel outside the ball's outline is ever visited — the candidate count IS the
+        // silhouette's area, as the soft disc's is.
+        EnsureRayTable(ray);
+        double au = rr - (centre.Z * centre.Z);
+        double bu = 2.0 * centre.X * centre.Z;
+        double gu = rr - (centre.X * centre.X);
+        if (!(au < 0.0))
+        {
+            return;                                    // the ball reaches past the eye plane: skip (never emitted)
+        }
+
+        double du = (bu * bu) - (4.0 * au * gu);
+        if (!(du > 0.0))
+        {
+            return;
+        }
+
+        double sq = Math.Sqrt(du);
+        double uLo = (-bu + sq) / (2.0 * au);          // au < 0: the roots come out swapped
+        double uHi = (-bu - sq) / (2.0 * au);
+        int xStart = Math.Max(_clipX0, (int)Math.Floor(ray.CentreX + (uLo * ray.Focal) - 0.5));
+        int xEnd = Math.Min(_clipX1, (int)Math.Ceiling(ray.CentreX + (uHi * ray.Focal) - 0.5));
+        if (xEnd < xStart)
+        {
+            return;
+        }
+
+        double r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        double av = (centre.Y * centre.Y) - cc;        // < 0 whenever au < 0 (Cz² > R² ⇒ Cx²+Cz² > R²)
+        double invRr = 1.0 / rr;
+        bool mayClipNear = centre.Z - radius < 1.0;
+        int profile = _style.SmokeProfile;
+        long candidates = 0, hits = 0;    // the counters stay in registers; the fields take them once
+        TauCell[] cells = _tau;
+        float[] guardDepth = _guardDepth;
+        float[] nearest = _nearest;
+        double[] rayV = _rayV;
+        double[] rayInvDd = _rayInvDd;
+        for (int x = xStart; x <= xEnd; x++)
+        {
+            int localX = x - _originX;
+            double u = _rayU[localX];
+            double aa = (u * centre.X) + centre.Z;
+            double bv = 2.0 * aa * centre.Y;
+            double gv = (aa * aa) - (cc * (1.0 + (u * u)));
+            double dv = (bv * bv) - (4.0 * av * gv);
+            if (!(dv > 0.0))
+            {
+                continue;
+            }
+
+            double sv = Math.Sqrt(dv);
+            double vLo = (-bv + sv) / (2.0 * av);      // av < 0: swapped roots, vLo < vHi
+            double vHi = (-bv - sv) / (2.0 * av);
+            // screen y = CentreY − v·f − ½ ⇒ larger v is a SMALLER y
+            int yStart = Math.Max(_clipY0, (int)Math.Ceiling(ray.CentreY - (vHi * ray.Focal) - 0.5));
+            int yEnd = Math.Min(_clipY1, (int)Math.Floor(ray.CentreY - (vLo * ray.Focal) - 0.5));
+            if (yEnd < yStart)
+            {
+                continue;
+            }
+
+            int columnBase = localX * _tileHeight;
+            int first = int.MaxValue, last = -1;
+            for (int y = yStart; y <= yEnd; y++)
+            {
+                int localY = y - _originY;
+                int index = columnBase + localY;
+                candidates++;
+                ref TauCell cell = ref cells[index];
+                if (cell.Tau >= Blend.WalkSaturation)
+                {
+                    continue;    // the ray has terminated (the front layer alone is opaque)
+                }
+
+                double v = rayV[localY];
+                double invDd = rayInvDd[index];
+                double dd = 1.0 + (u * u) + (v * v);
+                double bb = (u * centre.X) + (v * centre.Y) + centre.Z;
+                double disc = (bb * bb) - (dd * cc);
+                if (!(disc > 0.0))
+                {
+                    continue;
+                }
+
+                // n² = (chord / 2R)² = disc / (|d|²·R²) — the profile needs no square root for an
+                // even exponent, and the chord's midpoint b/|d|² places the layer without one either.
+                double n2 = disc * invDd * invRr;
+                double weight = profile switch
+                {
+                    1 => Math.Sqrt(n2),
+                    2 => n2,
+                    4 => n2 * n2,
+                    6 => n2 * n2 * n2,
+                    _ => Math.Pow(n2, 0.5 * profile),
+                };
+                double mid = bb * invDd;
+                double tau = k * weight;
+
+                // Clipping and splitting — only where an opaque surface, a stored fragment or the
+                // near plane cuts the chord (the silhouette pixels of whatever is in the smoke).
+                float guard = guardDepth[index];
+                float split = nearest[index];
+                if (guard > 0f || split > 0f || mayClipNear)
+                {
+                    double s = Math.Sqrt(disc);
+                    double t0 = (bb - s) * invDd;
+                    double t1 = (bb + s) * invDd;
+                    double full = t1 - t0;
+                    if (t0 < 1.0)
+                    {
+                        t0 = 1.0;
+                    }
+
+                    if (guard > 0f)
+                    {
+                        double opaqueZ = 1.0 / guard;
+                        if (t1 > opaqueZ)
+                        {
+                            t1 = opaqueZ;
+                        }
+                    }
+
+                    if (!(t1 > t0))
+                    {
+                        continue;
+                    }
+
+                    double perLength = tau / full;
+                    if (split > 0f)
+                    {
+                        double splitZ = 1.0 / split;
+                        if (splitZ < t1)
+                        {
+                            // The part behind the nearest fragment → the BACK layer, composited
+                            // front to back in its own accumulators.
+                            double b0 = Math.Max(t0, splitZ);
+                            double backAlpha = OpacityOf(perLength * (t1 - b0));
+                            double backContribution = (1.0 - cell.BackTau) * backAlpha;
+                            cell.BackTau += backContribution;
+                            cell.BackR += backContribution * r;
+                            cell.BackG += backContribution * g;
+                            cell.BackB += backContribution * b;
+                            cell.BackW += backContribution;
+                            cell.BackZ += backContribution * 0.5 * (b0 + t1);
+                            t1 = splitZ;
+                            if (!(t1 > t0))
+                            {
+                                hits++;
+                                continue;
+                            }
+                        }
+                    }
+
+                    tau = perLength * (t1 - t0);
+                    mid = 0.5 * (t0 + t1);
+                }
+
+                // FRONT TO BACK: the balls arrive near → far, so this ball's alpha 1 − e^−τ is
+                // weighted by what is still transmitted, T = 1 − Tau, and Tau grows by it.
+                double layerAlpha = OpacityOf(tau);
+                double contribution = (1.0 - cell.Tau) * layerAlpha;
+                cell.Tau += contribution;
+                cell.R += contribution * r;
+                cell.G += contribution * g;
+                cell.B += contribution * b;
+                cell.W += contribution;
+                cell.Z += contribution * mid;
+                hits++;
+                if (localY < first)
+                {
+                    first = localY;
+                }
+
+                last = localY;
+            }
+
+            if (last >= 0)
+            {
+                if (first < _columnFirst[localX])
+                {
+                    _columnFirst[localX] = first;
+                }
+
+                if (last > _columnLast[localX])
+                {
+                    _columnLast[localX] = last;
+                }
+            }
+        }
+
+        _candidates += candidates;
+        _inserted += hits;
+    }
+
+    /// <summary>The per-column <c>u</c> and per-row <c>v</c> of the tile's pixel rays, built once per tile.</summary>
+    private void EnsureRayTable(in RayModel ray)
+    {
+        if (_rayTableValid && _rayTableOriginX == _originX && _rayTableOriginY == _originY)
+        {
+            return;
+        }
+
+        if (_rayV.Length < _tileHeight)
+        {
+            _rayV = new double[Math.Max(_tileHeight, 64)];
+        }
+
+        for (int lx = 0; lx < _tileWidth; lx++)
+        {
+            _rayU[lx] = (_originX + lx + 0.5 - ray.CentreX) / ray.Focal;
+        }
+
+        for (int ly = 0; ly < _tileHeight; ly++)
+        {
+            _rayV[ly] = -(_originY + ly + 0.5 - ray.CentreY) / ray.Focal;
+        }
+
+        for (int lx = 0; lx < _tileWidth; lx++)
+        {
+            double u = _rayU[lx];
+            int columnBase = lx * _tileHeight;
+            for (int ly = 0; ly < _tileHeight; ly++)
+            {
+                double v = _rayV[ly];
+                _rayInvDd[columnBase + ly] = 1.0 / (1.0 + (u * u) + (v * v));
+            }
+        }
+
+        _rayTableValid = true;
+        _rayTableOriginX = _originX;
+        _rayTableOriginY = _originY;
     }
 
     /// <summary>One (primitive, pixel) pair: what the resolve composites.</summary>

@@ -149,8 +149,8 @@ public sealed class AdvisorMessages
     /// </param>
     /// <returns>The upper and lower lines; the lower is empty for a single-line message.</returns>
     /// <remarks>
-    /// Code 16 is the only conditional message, and its truth table is a 2 × 2 rather than the
-    /// three-way the decoded file reads: <c>idx &lt;= 1</c> with the FLAPS bit already set falls
+    /// Code 16 is the only conditional message, and its truth table is a 2 × 2 rather than a
+    /// three-way: <c>idx &lt;= 1</c> with the FLAPS bit already set falls
     /// through <c>image@0x0F21F</c>'s redundant re-test to the fall-back variant, and so does <c>idx
     /// &gt; 1</c> with the BRAKE bit set.
     /// </remarks>

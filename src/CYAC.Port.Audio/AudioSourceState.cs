@@ -68,7 +68,7 @@ public readonly record struct AudioSourceState
 
     /// <summary>
     /// The class record's <c>flags_b_u8</c> bit 5 — a JET (<c>image@0x29E07</c>; set on
-    /// <c>f4</c>, <c>f86</c>, <c>mig15</c>, <c>mig21</c> and on no piston, H11 §3.2).
+    /// <c>f4</c>, <c>f86</c>, <c>mig15</c>, <c>mig21</c> and on no piston).
     /// </summary>
     public bool JetEngine { get; init; }
 

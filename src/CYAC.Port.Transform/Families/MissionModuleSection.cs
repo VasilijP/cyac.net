@@ -9,7 +9,7 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Law L6 — the module is code, so the transform does not "convert" it: the bytes stay in
+/// Code is not data — the module is code, so the transform does not "convert" it: the bytes stay in
 /// <c>data.trailer[].module_hex</c>.  What ships beside them is knowledge: the five-slot export ABI
 /// of the module, the briefing text export 0 copies out, the rule lines of the win-condition model, and
 /// the parameter catalog — every byte-stable editable scalar of the module with its offset, its
@@ -58,8 +58,8 @@ public static class MissionModuleSection
             ["about"] =
                 "The mission's rules as the original ships them: a position-independent x86 module " +
                 "with five far-called exports, copied verbatim to the far heap at load. Its bytes " +
-                "live in data.trailer[].module_hex and are NOT rewritten by this transform (law " +
-                "L6); the editable part is winRules.params[].value, which is written back into the " +
+                "live in data.trailer[].module_hex and are NOT rewritten by this transform (code " +
+                "is not data); the editable part is winRules.params[].value, which is written back into the " +
                 "code on export.",
             ["codeBytes"] = module.Bytes.Length,
             ["blockFileOffset"] = module.FileOffset,
@@ -209,7 +209,7 @@ public static class MissionModuleSection
 
         rules["params"] = Parameters(module, entry);
 
-        // The runtime models a mission's rules from this IR (transform-plan L2), so every module the
+        // The runtime models a mission's rules from this IR, so every module the
         // extractor can read carries it, template or not.  The extractor only returns a model that
         // re-synthesizes to the module byte for byte, so irReproducesTheModule is true by
         // construction; it stays because the document format has always carried it.

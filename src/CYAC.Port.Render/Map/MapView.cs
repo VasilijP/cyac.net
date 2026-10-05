@@ -21,7 +21,7 @@ public enum MapMode
 
     /// <summary>
     /// PORT ADDITION — an inset in the bottom-right corner, over the flying view.  The original has
-    /// no such thing (deviation D1).
+    /// no such thing.
     /// </summary>
     Inset = 2,
 }
@@ -37,7 +37,7 @@ public enum MapScenery
     /// </summary>
     Courses = 0,
 
-    /// <summary>PORT ADDITION — every scenery class with a footprint (deviation D3).</summary>
+    /// <summary>PORT ADDITION — every scenery class with a footprint.</summary>
     All = 1,
 }
 
@@ -121,7 +121,7 @@ public readonly record struct MapFrameStats(
 ///   across the bottom row.</description></item>
 /// </list>
 /// <para>
-/// The HUD text widgets stay on over it — <c>a captured frame of the original shows heading, altitude, speed, G, throttle, VSI and
+/// The HUD text widgets stay on over it — a captured frame of the original shows heading, altitude, speed, G, throttle, VSI and
 /// <c>ZOOM:1</c> in yellow over the map — which is exactly <see cref="Core.Model.Cockpit.HudMask"/>'s
 /// non-forward-view mask <c>0x2F7</c>.  The host keeps drawing them; the map does not draw them itself.
 /// </para>
@@ -155,7 +155,7 @@ public sealed class MapView
     /// (<c>data/palettes/palette.json</c>); a shorter list is padded with black.
     /// </param>
     /// <param name="widths">
-    /// The H15 line-width model, so a road and a river are drawn at the physical widths the ground
+    /// The line-width model, so a road and a river are drawn at the physical widths the ground
     /// layer gives them rather than at a made-up hairline.
     /// </param>
     public MapView(IReadOnlyList<Rgb24>? palette = null, LineWidthModel? widths = null)
@@ -277,7 +277,7 @@ public sealed class MapView
         // At one of the ORIGINAL's zoom levels the map is the original's map, and the original's is
         // ALWAYS centred on the player: scene_frame_setup_or_redraw seeds its origin from the camera
         // object (image@0x1E45E) and then only CLAMPS it to the scene's bounds, which the port does
-        // not do (deviation D5).
+        // not do.
         return MapProjection.ForZoomLevel(scene.PlayerX, scene.PlayerZ, level, width, height);
     }
 
@@ -391,7 +391,7 @@ public sealed class MapView
 
             // PORT ADDITION — the CURRENT waypoint (the one the compass points at,
             // g_nav_slot_current_index [0xEF92]) wears a ring.  The original draws all of them
-            // identically and leaves the pilot to read the number (deviation D4).
+            // identically and leaves the pilot to read the number.
             if (waypoint.Current)
             {
                 DrawRing(target, x, y, 5.5 * pixelScale, 0.9 * pixelScale, ink, 1.0);
@@ -446,7 +446,7 @@ public sealed class MapView
             if (options.Labels && font is not null && actor.Label is { Length: > 0 } label)
             {
                 // Placed at the HOST pixel, not snapped to a font-scaled design cell: the chevron
-                // slides at the projector's double and its label used to step beside it by whole
+                // slides at the projector's double, and its label must not step beside it by whole
                 // glyph-scale pixels.
                 CockpitRenderer.DrawTextUnscaled(
                     target, font, label,
@@ -473,7 +473,7 @@ public sealed class MapView
     /// The source vector <c>(0, 30)</c> (<c>image@0x1E882</c>) is rotated by the NEGATED heading
     /// (<c>image@0x1E898</c>), then two lines are drawn (<c>image@0x1E901..0x1E94B</c>): <c>(c +
     /// v/4) → (c − v/16)</c> and <c>(c + p) → (c − p)</c> with <c>p</c> the eighth-scale vector
-    /// turned a right angle.  Pixel-verified against <c>a captured frame of the original: with heading 0 the game
+    /// turned a right angle.  In a captured frame of the original, with heading 0 the game
     /// draws a vertical line from <c>(134, 150)</c> to <c>(134, 159)</c> and a bar from <c>(131,
     /// 152)</c> to <c>(137, 152)</c>, which is this construction to the pixel with <c>c = (134,
     /// 152)</c>.  The long arm therefore trails BEHIND the aeroplane and the short stub is its nose.
@@ -484,7 +484,7 @@ public sealed class MapView
     {
         // v = rotate((0, L), −heading) in SCREEN axes: +y is south, and the map's own north-up
         // inversion is already in the projection, so a heading of 0 leaves v pointing down-screen,
-        // which is what the screenshot shows.
+        // which is what a captured frame of the original shows.
         double th = headingDegrees * Math.PI / 180.0;
         double vx = MapLook.CrossVectorLength * Math.Sin(th) * pixelScale;
         double vy = MapLook.CrossVectorLength * Math.Cos(th) * pixelScale;

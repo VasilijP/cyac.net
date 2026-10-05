@@ -18,15 +18,13 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <c>Exit</c> <c>Fly</c>, with <c>Fly</c> greyed on the eight aircraft the player cannot fly.
 /// </para>
 /// <para>
-/// <b>Every number below was measured off the original's screen and then
-/// CONFIRMED against the bytes</b> — the measurement and the disassembly agree on all of them, which
-/// is why each carries an <c>image@</c> as well.  <c>FrontEndPixelTests</c> asserts that THIS code
-/// produces the same.
+/// <b>Every number below agrees with both the original's screen and its disassembly</b>, which is
+/// why each carries an <c>image@</c> citation.
 /// </para>
 /// <para>
 /// <b>The panel is drawn in the 4×6 MONOSPACE font</b>, not in <c>prop3</c>: every heading, every
-/// <c>pi.bin</c> value, both callouts and the description fit that font and no other (brute-forced
-/// against the reference pixels, the F2 method).  Only the title-bar name and the five button
+/// <c>pi.bin</c> value, both callouts and the description fit that font and no other when compared
+/// against a captured frame of the original.  Only the title-bar name and the five button
 /// captions are <c>propbold</c>.  That is also why the PERFORMANCE lines' printf field widths
 /// (<c>%7d</c>, <c>%10u</c>, <c>%10d</c>) line their numbers up.
 /// </para>
@@ -49,7 +47,7 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
     /// <summary>The two side-view sheet documents, by variant.</summary>
     public static readonly string[] SheetDocuments = ["images/planes0.json", "images/planes1.json"];
 
-    // ---------------------------------------------------------------- the chrome (measured + cited)
+    // ---------------------------------------------------------------- the chrome
 
     /// <summary>The aircraft name's pen (<c>image@0x26761: mov ax,0xE; mov dx,0x26</c>).</summary>
     private static readonly (int X, int Y) NameAt = (0x0E, 0x26);
@@ -60,7 +58,7 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
     /// <summary>The two grooved bands (<c>image@0x266DC</c>/<c>0x266E8</c>, AX = 0x30 / 0x86).</summary>
     private static readonly int[] BandRows = [0x30, 0x86];
 
-    /// <summary>A band's left edge and width — the panel's own interior, as F3's stats bands.</summary>
+    /// <summary>A band's left edge and width — the panel's own interior, as the stats screen's bands.</summary>
     private const int BandX = 10;
 
     /// <summary>Its width.</summary>
@@ -81,7 +79,7 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
     /// <summary>Its three tones — <c>gfx_or_palette_color_select</c>(0x16 / 0x18 / 0x10).</summary>
     private static readonly int[] DividerTones = [22, 24, 16];
 
-    /// <summary>The band's three rows: light, mid, dark (F3's <c>stats_panel_band_draw</c> shape).</summary>
+    /// <summary>The band's three rows: light, mid, dark (the <c>stats_panel_band_draw</c> shape).</summary>
     private static readonly int[] BandTones = [22, 24, 16];
 
     /// <summary>
@@ -128,7 +126,7 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
     /// <summary>Its right edge — the wrap measure is <c>0xE8 − 0xE</c> = 218 columns.</summary>
     private const int DescriptionRight = 0xE8;
 
-    /// <summary>The step between its lines, measured on the original's screen (139, 146, 153).</summary>
+    /// <summary>The step between its lines (rows 139, 146, 153 on the original's screen).</summary>
     private const int DescriptionLineStep = 7;
 
     /// <summary>A heading's ink: the panel teal.</summary>
@@ -180,9 +178,9 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
 
     /// <summary><c>propbold</c> codepoint 0x0F — the solid ◄ the <c>←</c> button carries.</summary>
     /// <remarks>
-    /// Measured, not assumed: 0x0F is a 9-wide advance whose fourteen inked pixels reproduce
-    /// the original's left button exactly at the centred pen x = 23.  (0x17/0x18, F1's focus
-    /// marks, are the SMALL pair; these are the big ones.)
+    /// 0x0F is a 9-wide advance whose fourteen inked pixels reproduce the original's left button
+    /// exactly at the centred pen x = 23.  (0x17/0x18, the focus marks, are the SMALL pair; these
+    /// are the big ones.)
     /// </remarks>
     public const char ArrowLeft = '\u000F';
 
@@ -290,8 +288,8 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
 
     /// <summary>What <c>Fly</c> hands the shell.</summary>
     /// <remarks>
-    /// The Test Flight's own site is F1's default draw — the hangar chooses the aeroplane, not the
-    /// place.
+    /// The Test Flight's site is the shell's default draw — the hangar chooses the aeroplane, not
+    /// the place.
     /// </remarks>
     public LastSortie Sortie => new(
         LastSortie.TestFlightKind, -1, 0, Plane.FlyableBasename, FrontEnd.DefaultSite);
@@ -451,7 +449,7 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
 
         // The hangar never MIRRORS its side view: plane_silhouette_draw's flip flag is pushed as
         // zero here (image@0x26A8F: sub al,al; push ax).  The TACTICS screen is where the flag is
-        // used — its right-hand aeroplane faces the left-hand one (F5).
+        // used — its right-hand aeroplane faces the left-hand one.
         FrontEndPainter.Blit(
             surface, sheet, 0, row.TopY, row.SheetWidth, row.Height,
             SilhouetteX, centre - (row.Height / 2));
@@ -581,7 +579,7 @@ public sealed class HangarScreen : FrontEndScreen, IDisposable
         fly.DisabledReason = plane.IsFlyable
             ? string.Empty
             : $"{plane.ClassName} is an enemy-only aircraft - the original greys Fly for it too "
-                + "(is_aircraft_flyable_get_player_idx @image@0x27404)";
+                + "(is_aircraft_flyable_get_player_idx @image@0x27404, reference/07d)";
     }
 
     private int Wrap(int page)

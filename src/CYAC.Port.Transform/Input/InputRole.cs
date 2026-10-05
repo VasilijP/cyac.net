@@ -3,9 +3,6 @@ namespace CYAC.Port.Transform.Input;
 /// <summary>
 /// What one file of an original CYAC installation is to the transform.
 /// </summary>
-/// <remarks>
-/// Source of truth: (the distribution layout) and (input recognition).
-/// </remarks>
 public enum InputRole
 {
     /// <summary>The game binary, <c>yeager.exe</c> — triple-packed (SLR LZH / OPTLINK EXEPACK / MSC 6.0).</summary>
@@ -19,4 +16,11 @@ public enum InputRole
     /// never matched against a known-distribution digest.
     /// </summary>
     Save,
+
+    /// <summary>
+    /// A Macintosh-edition resource fork (<c>13" Color Graphics</c>, <c>12" Color Graphics</c>,
+    /// <c>Extra Color Graphics</c>) — OPTIONAL input, found by the resources it holds
+    /// (<see cref="MacEditionInputs"/>), and verified resource by resource rather than as a file.
+    /// </summary>
+    MacEdition,
 }

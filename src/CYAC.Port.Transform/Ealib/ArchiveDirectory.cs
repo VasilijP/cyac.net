@@ -44,7 +44,7 @@ public sealed record ArchiveMemberRecord(
 /// </summary>
 /// <remarks>
 /// <para>
-/// Container layout (re-verified on all six shipping libs — see
+/// Container layout (true of all six shipping libs — see
 /// <c>CYAC.Formats.EaLib.EaLibWriter</c>): 7-byte header <c>"EALIB" + u16 file_count</c>, then
 /// <c>file_count + 1</c> 18-byte records <c>name[13] · flag_u8 · offset_u32-LE</c> with a sentinel
 /// last record whose offset is the archive size, then the payloads contiguously in directory order.

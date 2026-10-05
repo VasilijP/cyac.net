@@ -189,7 +189,7 @@ jobs:
             GPU driver, and on a laptop with two GPUs both drivers current.
           * The binaries are **not signed**. Windows SmartScreen will warn on the first start:
             *More info → Run anyway*.
-          * Keyboard and mouse only — no joystick support yet. The other known limitations are
+          * Keyboard, mouse and SDL2 game controllers (bind them in the in-game Controls menu). The known limitations are
             listed in the README.
           * Linux and macOS: no download yet, build from source (see the README).
 

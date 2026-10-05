@@ -8,19 +8,17 @@ namespace CYAC.Port.Host.Menu;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every number in this file was measured off the six screenshots</b>
-/// a captured frame of the original, which are clean 2× nearest upscales of the 320×200
-/// frame (verified: not one of their 64,000 2×2 blocks is non-uniform), so their colours are real
-/// palette indices once widened the way the VGA DAC widens six bits — <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>.
-/// A Python transcription of exactly the rules below reproduces all six pull-downs
-/// <b>pixel for pixel</b>: 112,160 menu pixels, zero mismatches.  So this is not a
-/// look-alike; it is the original's own layout, drawn at whatever resolution the window has.
+/// <b>Every number in this file comes from captured frames of the original's six pull-downs</b>,
+/// clean 2× nearest upscales of the 320×200 frame, so their colours are real palette indices once
+/// widened the way the VGA DAC widens six bits — <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c>.  The rules
+/// below reproduce all six pull-downs <b>pixel for pixel</b> (112,160 menu pixels): this is the
+/// original's own layout, drawn at whatever resolution the window has.
 /// </para>
 /// <para>
 /// Design space is the game's 320×200 and the mapping to the window is an <b>integer</b>
 /// number of host pixels per design pixel, <see cref="AutoScale"/> or <c>--menu-scale</c>, anchored
-/// at the window's top-left.  5.4 host rows per design row at 1080p made the 13-row strip 70 px tall and the
-/// popup a third of the screen — humongous — so it is scaled down to a quarter of that.  The
+/// at the window's top-left.  At the cockpit's 5.4 host rows per design row (1080p) the 13-row strip would be
+/// 70 px tall and the popup a third of the screen, so the menu is drawn at a quarter of that.  The
 /// scale is integer because the drawing rules are pixel-exact at 1×: a
 /// fractional scale re-quantises every bevel line and every glyph column and the object stops being
 /// the original's.  Only the strip's WIDTH is resolution-dependent — it is a bar and spans the
@@ -78,17 +76,15 @@ public sealed class FlightMenuRenderer
     /// The rightmost design column a popup's own right border may reach.
     /// </summary>
     /// <remarks>
-    /// Measured: five of the six popups open exactly under their title box, but Help's opens at
-    /// x = 143 while its title box is at x = 151, and 143 + 164 = 307.  The engine's own constant is
-    /// <b>(open)</b> — 307 is 320 − 13, and 13 is the strip height, but one sample cannot tell a
-    /// coincidence from a derivation.  What is certain is the observed result, and this reproduces
-    /// it (a captured frame of the original).
+    /// Five of the six popups open exactly under their title box, but Help's opens at x = 143 while
+    /// its title box is at x = 151, and 143 + 164 = 307 (320 − 13, 13 being the strip height).  This
+    /// reproduces that clamp as captured frames of the original show it.
     /// </remarks>
     public const int PopupRightLimit = 307;
 
     /// <summary>The "a help feature has been used this mission" square: 4 × 4 at (311, 4).</summary>
     /// <remarks>
-    /// Visible in all six screenshots (that session had cheats on).  The manual (p.24) makes it the
+    /// Visible in captured frames of a session with cheats on.  The manual (p.24) makes it the
     /// Ace's-Challenge disqualifier: using any Help item marks the sortie.
     /// </remarks>
     public static readonly (int X, int Y, int Size) HelpUsedMark = (311, 4, 4);
@@ -149,14 +145,13 @@ public sealed class FlightMenuRenderer
     /// The cockpit's own design scale is <c>min(width / 320, height / 200)</c> — 5.4 at 1080p and
     /// 10.8 at 4K — and the menu is drawn at a QUARTER of that pixel size.  A quarter of
     /// 5.4 is 1.35 and a quarter of 10.8 is 2.7, so the integer taken is the FLOOR: the menu is never
-    /// bigger than the quarter that was asked for, which is the direction the complaint came from
-    /// ("it is humongous").  Rounding would give 3 at 4K, i.e. 1.11× the requested size.
+    /// bigger than the quarter that was asked for.  Rounding would give 3 at 4K, i.e. 1.11× the
+    /// requested size.
     /// </para>
     /// <para>
     /// The result is an integer because the menu is a bitmap object: a fractional scale re-quantises
-    /// the one-pixel bevel lines and the glyph columns that the six screenshots proved exact
-    ///, and a 1.35× strip has bevel rows one pixel tall in some places and two in
-    /// others.  Nearest, whole design pixels, anchored top-left.
+    /// the one-pixel bevel lines and the glyph columns, and a 1.35× strip has bevel rows one pixel
+    /// tall in some places and two in others.  Nearest, whole design pixels, anchored top-left.
     /// </para>
     /// </remarks>
     public static int AutoScale(int width, int height)
@@ -290,8 +285,8 @@ public sealed class FlightMenuRenderer
             }
 
             // The section rule goes ON TOP of the row's text: "High Detail" and "Target Info" have
-            // descenders whose emboss reaches the rule's own row, and in the screenshots the rule
-            // wins (yeager_051 row 45, yeager_052 row 78).
+            // descenders whose emboss reaches the rule's own row, and in captured frames of the
+            // original the rule wins.
             if (item.SectionEnd && !selected)
             {
                 painter.Fill(x + 2, rowY + RowHeight - 1, width - 4, 1, SelectionIndex);
@@ -494,8 +489,8 @@ public sealed class FlightMenuRenderer
     /// <summary>
     /// One string, drawn the way the engine's own text routine draws it: the whole string first one
     /// row DOWN in the emboss colour, then again in the ink colour.  That is what makes the titles
-    /// and the item labels look engraved into the panel, and it is measurable — the two colours
-    /// alternate exactly a row apart in every screenshot.
+    /// and the item labels look engraved into the panel: the two colours alternate exactly a row
+    /// apart in captured frames of the original.
     /// </summary>
     private static void Text(
         in Painter painter, CockpitFont font, string text, int x, int y, int ink, int emboss)

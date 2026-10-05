@@ -12,7 +12,7 @@ namespace CYAC.Port.Transform.Families;
 /// <remarks>
 /// <para>
 /// One aircraft is two archive members — its 298-byte flight model and its 504-byte flight envelope
-/// — and the plan asks for one document per aircraft, so this family is the tree's only
+/// — and the tree keeps one document per aircraft, so this family is the tree's only
 /// <b>merge</b>: both members claim the same output path and the inverse is told which of them it is
 /// rebuilding (<see cref="IFamilyTransform.Inverse(string, IReadOnlyList{LoadedOutput}, TransformContext)"/>).
 /// Whichever member the archive walk reaches first writes the document; the second finds the path

@@ -48,7 +48,10 @@ public static class DataTreeReadme
         text.AppendLine("  faithfully each output round-trips (`exact` / `canonical` / `lossy` / `generated`).");
         foreach (IFamilyTransform family in registry.All)
         {
-            if (registry.IsSelected(family.Family))
+            // The Mac edition is optional input: its paragraph appears only in a tree that has a mac/ folder.
+            bool present = family.Family != FamilyRegistry.MacEditionFamily
+                           || manifest.Outputs.Any(o => o.Family == FamilyRegistry.MacEditionFamily);
+            if (registry.IsSelected(family.Family) && present)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"- {family.TreeDescription}");
             }
@@ -61,7 +64,7 @@ public static class DataTreeReadme
             text.AppendLine("  now lives in. Rebuilding those in index order reproduces the archive byte-for-byte.");
             text.AppendLine("- `libs/<lib>/<asset>.raw` — decoded members no family explains **yet**. They are");
             text.AppendLine("  carried verbatim so the round trip still closes, and counted as *unexplained bytes*:");
-            text.AppendLine("  that number is the project's burn-down, not a permanent state.");
+            text.AppendLine("  that number shrinks as more formats are decoded; it is not a permanent state.");
         }
 
         text.AppendLine();

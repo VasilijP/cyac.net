@@ -39,16 +39,16 @@ public enum AdvisorDispatchKind
 /// <remarks>
 /// <para>
 /// The integer kernels ALREADY raise the advisories — <c>IEngagementNodeEvents.AdvisorMessage</c>,
-/// <c>ILifecycleEvents.AdvisorAction</c> and <c>IKernelWorld.DispatchFlightAdvisor</c> — and until
-/// all three used only to count.  This class is what they now feed: a PRESENTATION-side queue
+/// <c>ILifecycleEvents.AdvisorAction</c> and <c>IKernelWorld.DispatchFlightAdvisor</c>.  This class
+/// is what they feed: a PRESENTATION-side queue
 /// that runs <c>ai_advisor_message_dispatch @image@0x0EFF1</c>'s own law (the cooldown, the one-shot
 /// bitmask, the code-2 bypass, the code-0 random gate, the two timestamps and the display type) and
 /// publishes an <see cref="AdvisorPanelState"/> for the window to draw.
 /// </para>
 /// <para>
 /// <b>Byte-inert by construction.</b> Nothing here writes simulation state; the only random draw is
-/// the kill advisory's, and that site (<c>image@0x0F03F</c>) is assigned to the <c>Fx.Indicators</c>
-/// stream by the project's own census, so it cannot reach a decision.  A raise that arrives inside a
+/// the kill advisory's, and that site (<c>image@0x0F03F</c>) draws from the <c>Fx.Indicators</c>
+/// stream, so it cannot reach a decision.  A raise that arrives inside a
 /// step is BUFFERED and pumped once per presented frame, which is also what keeps the class
 /// allocation-free in steady state.
 /// </para>
@@ -85,7 +85,7 @@ public sealed class AdvisorDispatch
     /// <param name="messages">The twenty-one message pairs, read from the data tree.</param>
     /// <param name="rand8">
     /// The kill advisory's gate: a draw in 0..255 from the <c>Fx.Indicators</c> stream.  Null makes
-    /// code 0 always speak, which is what a deterministic test wants.
+    /// code 0 always speak (deterministic).
     /// </param>
     public AdvisorDispatch(AdvisorMessages messages, Func<int>? rand8 = null)
     {
@@ -108,7 +108,7 @@ public sealed class AdvisorDispatch
     /// <summary>The most recent action code that spoke, or -1.</summary>
     public int LastCode { get; private set; } = -1;
 
-    /// <summary>The one-shot bitmask, for a test and for the census line.</summary>
+    /// <summary>The one-shot bitmask, for the census line.</summary>
     public uint Mask => _mask;
 
     /// <summary>

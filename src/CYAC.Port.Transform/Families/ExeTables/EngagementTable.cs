@@ -23,10 +23,6 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// word alignment between structures, listed as <c>alignmentPads</c>) and one 14-byte fragment at
 /// <c>[0x24E8]</c> that is the head of a 20th prototype the build dropped.
 /// </para>
-/// <para>
-/// <b>Why it matters.</b> Before this document the running port read all of it out of
-/// <c>data/exe/image.l1.bin</c> — the single biggest transform ask of the combat kernel.
-/// </para>
 /// </remarks>
 internal sealed class EngagementExeTable : IExeTable
 {
@@ -462,7 +458,7 @@ internal sealed class EngagementExeTable : IExeTable
             }
         }
 
-        // Law L4: +0x02, +0x03, +0x0B and +0x0D have no identified reader on a whole record; the
+        // Counted as unknown bytes: +0x02, +0x03, +0x0B and +0x0D have no identified reader on a whole record; the
         // 14-byte fragment carries the first four of them and nothing after; the 16-byte killed
         // prototype adds its closing word, whose only observed value is 0xFFFF and whose reader is
         // the whole-record slot-0 pointer read the killed record never takes.

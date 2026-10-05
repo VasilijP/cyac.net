@@ -5,9 +5,9 @@ namespace CYAC.Port.Transform.Transform;
 /// <c>cyac-transform</c>.
 /// </summary>
 /// <remarks>
-/// Law L3: <c>Inverse(Forward(x)) == x</c> is the proof that the family is understood, so the two
-/// halves are one interface and neither ships without the other.  Law L4: whatever the forward half
-/// cannot explain is emitted as a named <c>unknown_0xNN</c> field and counted, never dropped.
+/// Every transform ships its inverse: <c>Inverse(Forward(x)) == x</c> is the proof that the family
+/// is understood, so the two halves are one interface and neither ships without the other.  Whatever
+/// the forward half cannot explain is emitted as a named <c>unknown_0xNN</c> field and counted, never dropped.
 /// </remarks>
 public interface IFamilyTransform
 {

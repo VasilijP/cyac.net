@@ -9,7 +9,7 @@ namespace CYAC.Port.Render.Map;
 /// <remarks>
 /// <para>
 /// This is the same construction the mission editor's map panel uses
-/// (<c>CYAC.Formats/Mesh/SceneryFootprint.cs</c>, iteration 1), rebuilt over the port's own
+/// (<c>CYAC.Formats/Mesh/SceneryFootprint.cs</c>), rebuilt over the port's own
 /// <see cref="MeshModel"/> so the renderer stays pure — no image reads, no <c>CYAC.Formats</c>
 /// reference.
 /// </para>

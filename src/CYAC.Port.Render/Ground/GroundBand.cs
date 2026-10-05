@@ -1,14 +1,14 @@
 namespace CYAC.Port.Render.Ground;
 
 /// <summary>
-/// The GROUND-PLANE BAND builder: H15's "objects with dimensions instead of lines", promoted out of
-/// the retired analytic ground layer and into the WHAT stage.
+/// The GROUND-PLANE BAND builder: flat ground lines drawn as objects with dimensions instead of
+/// lines, in the WHAT stage.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A flat <c>y = 0</c> LINE record (a road, a city street, a runway centreline dash, an apron
-/// outline) and a flat RIBBON quad (the three linear features that carry an authored width — H15
-/// §0) are both drawn as a BAND about a centreline: a strip of a real world width, built IN THE
+/// outline) and a flat RIBBON quad (the three linear features that carry an authored width) are
+/// both drawn as a BAND about a centreline: a strip of a real world width, built IN THE
 /// GROUND PLANE, with round caps for a line and square ends for a ribbon.
 /// </para>
 /// <para>
@@ -26,7 +26,7 @@ namespace CYAC.Port.Render.Ground;
 /// sub-pixel coverage (<see cref="ApplyScreenFloor"/>): the exact-coverage renderer is honest about
 /// a thin bright feature and would draw a 48-foot road at 26,000 feet a fifth as bright, where the
 /// 1991 renderer — painting every pixel whose centre the polygon touched — kept it crisp to the
-/// horizon.  A missing element is a failure.
+/// horizon.
 /// </para>
 /// </remarks>
 internal sealed class GroundBand
@@ -154,10 +154,10 @@ internal sealed class GroundBand
     /// <returns>The half-width to draw at.</returns>
     /// <remarks>
     /// <para>
-    /// The first version of this measured <c>floor · z / focal</c> — the width a plane FACING the
-    /// camera needs — and it was wrong for the ground, which is seen almost edge-on: a 48-foot road
-    /// at 26,000 feet and 6.5° of depression subtends <c>48 · sin 6.5° · f / z = 0.17</c> pixels, not
-    /// 1.4, so the roads still faded out.  Measuring the projected separation of the band's own two
+    /// <c>floor · z / focal</c> — the width a plane FACING the camera needs — is wrong for the
+    /// ground, which is seen almost edge-on: a 48-foot road at 26,000 feet and 6.5° of depression
+    /// subtends <c>48 · sin 6.5° · f / z = 0.17</c> pixels, not 1.4, so the roads would still fade
+    /// out.  Measuring the projected separation of the band's own two
     /// edges gets the foreshortening for free and needs no trigonometry.
     /// </para>
     /// <para>

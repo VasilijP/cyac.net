@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CYAC.Port.Render.Raster;
 
 namespace CYAC.Port.Render.Pipeline;
@@ -29,6 +30,13 @@ namespace CYAC.Port.Render.Pipeline;
 /// <param name="TrivialAccepts">
 /// (primitive, tile) pairs the trivial accept took (<see cref="FragmentStats.TrivialAccepts"/>).
 /// </param>
+/// <param name="SeamPixels"><see cref="FragmentStats.SeamPixels"/>, summed over every worker.</param>
+/// <param name="Candidates"><see cref="FragmentStats.Candidates"/>, summed over every worker.</param>
+/// <param name="MaxTileMilliseconds">The longest single tile any worker drew.</param>
+/// <param name="TileMilliseconds">Tile time summed over every worker.</param>
+/// <param name="OpaqueMilliseconds">Opaque-pass time summed over every worker.</param>
+/// <param name="TranslucentMilliseconds">Translucent-pass time summed over every worker.</param>
+/// <param name="ResolveMilliseconds">Fragment-resolve time summed over every worker.</param>
 internal readonly record struct DrawListStats(
     long PixelsWritten,
     int Opaque,
@@ -42,14 +50,20 @@ internal readonly record struct DrawListStats(
     int MaxFragmentList = 0,
     long BackgroundPixels = 0,
     long TrivialAccepts = 0,
-    long SeamPixels = 0);
+    long SeamPixels = 0,
+    long Candidates = 0,
+    double MaxTileMilliseconds = 0.0,
+    double TileMilliseconds = 0.0,
+    double OpaqueMilliseconds = 0.0,
+    double TranslucentMilliseconds = 0.0,
+    double ResolveMilliseconds = 0.0);
 
 /// <summary>
 /// The HOW stage: a BINNED, TILED, MULTI-THREADED drawer for a <see cref="DisplayList"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Two passes, and that is the whole fix (R1).</b> Opaque primitives go down first in
+/// <b>Two passes, and that is the whole fix.</b> Opaque primitives go down first in
 /// <see cref="DisplayPrimitive.SubmissionIndex"/> order, depth-tested and depth-WRITING — the depth
 /// buffer is what makes their order irrelevant.  Everything else then goes down sorted
 /// (<see cref="DisplayPrimitive.Layer"/>, <see cref="DisplayPrimitive.SortDepth"/> far→near,
@@ -58,7 +72,7 @@ internal readonly record struct DrawListStats(
 /// puff behind it and the 50 % propeller disc erase a B-17.
 /// </para>
 /// <para>
-/// <b>Tiles and threads (R2).</b> The frame is cut into square tiles; every primitive is pushed into
+/// <b>Tiles and threads.</b> The frame is cut into square tiles; every primitive is pushed into
 /// each tile its screen box touches, keeping the pass's own order (<see cref="TileBinner"/>); and
 /// the tiles are drawn by a pool of persistent workers taking them off one atomic counter
 /// (<see cref="TileScheduler"/>).  Because two tiles never contain the same pixel and each tile
@@ -75,7 +89,7 @@ internal readonly record struct DrawListStats(
 /// <b>What retired here.</b> <c>ScanRaster</c>, its <c>BeginTranslucentGroup</c> and its blend-stamp
 /// buffer (<see cref="CombineRule.Max"/> became a real per-pixel maximum in the fragment resolve),
 /// the multiplicative depth biases (the sort key does that job), and <c>--ssaa</c> with its
-/// super-sampled buffer and its <c>pixelScale</c> plumbing — all.
+/// super-sampled buffer and its <c>pixelScale</c> plumbing.
 /// </para>
 /// </remarks>
 internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
@@ -90,14 +104,17 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
     /// The opaque primitives' indices, in SUBMISSION order.
     /// </summary>
     /// <remarks>
-    /// It was implicit before (the binner walked the whole list and skipped the translucents); the
-    /// binner takes both passes' orders explicitly now, which is what let R3b measure what a
-    /// front-to-back opaque order would buy — 7,469 more fragments dropped by the per-pixel guard
-    /// out of 773,447, i.e. 1 %, because the theatre's ground decals barely overlap.  Recorded in
-    /// the report rather than shipped.
+    /// The binner takes both passes' orders explicitly.  A front-to-back opaque order would drop
+    /// only about 1 % more fragments at the per-pixel guard, because the theatre's ground decals
+    /// barely overlap, so submission order is kept.
     /// </remarks>
     private int[] _opaqueOrder = new int[256];
     private float[] _depth = [];
+
+    // Per-worker tile timing: summed ticks and the longest single tile, so a frame can report how
+    // unbalanced its tiles were.
+    private long[] _tileTicks = [];
+    private long[] _maxTileTicks = [];
 
     // The frame's target, flattened so that a worker thread can rebuild an identical PixelTarget
     // over the pinned pixels — a ref struct cannot be handed to another thread.
@@ -124,13 +141,13 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
     public long WorkerAllocatedBytes => _scheduler.WorkerAllocatedBytes;
 
     /// <summary>Stops the tile pool and joins its helper threads.</summary>
-    /// <remarks>R2 §6's owed tidy; see <see cref="TileScheduler.Dispose"/> for the contract.</remarks>
+    /// <remarks>See <see cref="TileScheduler.Dispose"/> for the contract.</remarks>
     public void Dispose() => _scheduler.Dispose();
 
     /// <summary>How many workers the drawer holds per-worker state for.</summary>
     public int WorkerCount => _workers.Length;
 
-    /// <summary>One worker's lazily grown scratch sizes, for the zero-allocation law.</summary>
+    /// <summary>One worker's lazily grown scratch sizes, so steady-state frames allocate nothing.</summary>
     /// <param name="worker">Which worker, 0-based.</param>
     public FragmentRaster.ScratchCapacity WorkerScratch(int worker) =>
         _workers[worker].Raster.Scratch;
@@ -206,9 +223,18 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
         EnsureDepth(target.Width * target.Height);
         int workers = Math.Max(1, threads);
         EnsureWorkers(workers);
+        if (_tileTicks.Length < workers)
+        {
+            _tileTicks = new long[workers];
+            _maxTileTicks = new long[workers];
+        }
+
         for (int w = 0; w < workers; w++)
         {
             _workers[w].BeginFrame(_depth, target.Width, target.Height, style, background, mask);
+            _workers[w].BeginCensus(primitives.Length);
+            _tileTicks[w] = 0;
+            _maxTileTicks[w] = 0;
         }
 
         ClearDepth(target.Width * target.Height, workers);
@@ -223,6 +249,19 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
         RunTiles(target, workers);
         EqualiseWorkerScratch(workers);
 
+        // The pixel census: the workers' per-primitive counts summed into the list (integers: the
+        // order cannot matter).
+        for (int i = 0; i < primitives.Length; i++)
+        {
+            long total = 0;
+            for (int w = 0; w < workers; w++)
+            {
+                total += _workers[w].PixelsByPrimitive[i];
+            }
+
+            list.SetPixels(i, total);
+        }
+
         // ---- sum the per-worker counters (integers: the order of summation cannot matter) ------
         long pixels = 0;
         long haloPixels = 0;
@@ -232,9 +271,19 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
         long backgroundPixels = 0;
         long trivialAccepts = 0;
         long seamPixels = 0;
+        long candidates = 0;
+        long tileTicks = 0;
+        long maxTileTicks = 0;
+        long opaqueTicks = 0, translucentTicks = 0, resolveTicks = 0;
         int longest = 0;
         for (int w = 0; w < workers; w++)
         {
+            candidates += _workers[w].Raster.Fragments.Candidates;
+            tileTicks += _tileTicks[w];
+            maxTileTicks = Math.Max(maxTileTicks, _maxTileTicks[w]);
+            opaqueTicks += _workers[w].OpaqueTicks;
+            translucentTicks += _workers[w].TranslucentTicks;
+            resolveTicks += _workers[w].ResolveTicks;
             pixels += _workers[w].Raster.PixelsWritten;
             haloPixels += _workers[w].HaloPixels;
             haloTicks += _workers[w].HaloTicks;
@@ -261,7 +310,13 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
             longest,
             backgroundPixels,
             trivialAccepts,
-            seamPixels);
+            seamPixels,
+            candidates,
+            maxTileTicks * 1000.0 / Stopwatch.Frequency,
+            tileTicks * 1000.0 / Stopwatch.Frequency,
+            opaqueTicks * 1000.0 / Stopwatch.Frequency,
+            translucentTicks * 1000.0 / Stopwatch.Frequency,
+            resolveTicks * 1000.0 / Stopwatch.Frequency);
     }
 
     /// <summary>
@@ -275,9 +330,9 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
     /// whichever worker is free takes the next tile.  A worker that had drawn only cheap tiles for
     /// twenty frames therefore allocated the first time the schedule handed it the heavy one, on any
     /// later frame, and "steady-state frames allocate nothing" held only
-    /// for the workers that had already been unlucky.  That is exactly the flake M1 §6.4 reported:
-    /// <c>TileInvarianceTests.SteadyStateFramesAllocateNothingOnAnyThread</c> failing 2 runs in 9
-    /// with 524,312 B on the calling thread — one fragment-pool doubling, 16,384 × 32 B + header.
+    /// for the workers that had already been unlucky; it showed as an intermittent failure of
+    /// <c>TileInvarianceTests.SteadyStateFramesAllocateNothingOnAnyThread</c> (one fragment-pool
+    /// doubling, 16,384 × 32 B + header, on the calling thread).
     /// </para>
     /// <para>
     /// <b>Why here.</b>  Between the tile dispatch and the next frame no worker is running, so the
@@ -382,12 +437,19 @@ internal sealed class DisplayListDrawer : TileScheduler.IJob, IDisposable
 
         PixelTarget target = new PixelTarget(
             new Span<uint>((void*)_pixels, _pixelCount), _width, _height, _columnStride, _channelOrder);
+        long started = Stopwatch.GetTimestamp();
         _workers[worker].DrawTile(
             target,
             _list!,
             _binner.RectOf(index, _width, _height),
             _binner.OpaqueBin(index),
             _binner.TranslucentBin(index));
+        long ticks = Stopwatch.GetTimestamp() - started;
+        _tileTicks[worker] += ticks;
+        if (ticks > _maxTileTicks[worker])
+        {
+            _maxTileTicks[worker] = ticks;
+        }
     }
 
     /// <summary>

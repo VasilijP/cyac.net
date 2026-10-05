@@ -16,8 +16,8 @@ namespace CYAC.Port.Host;
 /// hands <c>polygon_fill_mesh_render_setup @image@0x146B8</c> its own render context
 /// (<c>[0xB74A]</c>, the second instance of the same 0x5A-byte object the mission renderer uses at
 /// <c>[0xC330]</c>) and its own clip rectangle, so the panel gets sky, ground and a horizon of its
-/// own — which the atlas confirms: a captured frame of the original's panel
-/// is half sky and half grass with the horizon across it, while <c>30_f4_110.png</c>'s is pure sky.
+/// own: a captured frame of the original's panel can be half sky and half grass with the horizon
+/// across it, or pure sky.
 /// </para>
 /// <para>
 /// <b>Where the camera is.</b>  <c>image@0x0A6BF..0x0A6D8</c> adds
@@ -31,8 +31,8 @@ namespace CYAC.Port.Host;
 /// </para>
 /// <para>
 /// <b>How far.</b>  <see cref="TargetPanel.SilhouetteCameraDistance"/> — the class record's
-/// <c>+0x0D</c> byte in sixteen-foot steps, <c>0x19</c> = 400 ft for every fighter.  Measured:
-/// <c>g_radar_range [0xB7A4] = 102400</c> in every probe dump.
+/// <c>+0x0D</c> byte in sixteen-foot steps, <c>0x19</c> = 400 ft for every fighter
+/// (<c>g_radar_range [0xB7A4] = 102400</c> at runtime).
 /// </para>
 /// <para>
 /// <b>The lens.</b>  <c>1 &lt;&lt; 7</c> design pixels of focal length (the literal pushed at
@@ -43,7 +43,7 @@ namespace CYAC.Port.Host;
 /// <b>One renderer, not two</b> — this is <see cref="SceneRenderer"/>, the flight's own pipeline,
 /// pointed at a scene with no theatre statics and exactly one dynamic instance, writing straight
 /// into a <see cref="PixelTarget"/> over the window's own content rectangle.  The pattern is
-/// <c>FrontEnd/HangarMeshView</c>'s, which F4 landed for the hangar.
+/// <c>FrontEnd/HangarMeshView</c>'s.
 /// </para>
 /// </remarks>
 public sealed class TargetSilhouetteView : IDisposable

@@ -5,6 +5,7 @@ using CYAC.Port.Core.Model.Combat;
 using CYAC.Port.Core.Model.Flight;
 using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Core.Model.World;
+using CYAC.Port.Core.Sim.Flight.Float;
 using CYAC.Port.Core.Sim;
 using CYAC.Port.Core.Sim.Combat;
 using CYAC.Port.Core.Sim.Combat.Effects;
@@ -107,6 +108,22 @@ public sealed partial class FlightRasterizer
         _ => AlphaMode.Blend,
     };
 
+    /// <summary>Reads the <c>--smoke-render splat|disc|volumetric</c> word; the default is splat.</summary>
+    internal static SmokeRender ParseSmokeRender(string? word) => word?.ToLowerInvariant() switch
+    {
+        "disc" or "discs" or "soft" => SmokeRender.Disc,
+        "volumetric" or "volume" or "balls" => SmokeRender.Volumetric,
+        _ => SmokeRender.Splat,
+    };
+
+    /// <summary>Reads the <c>--smoke-resolution full|half|quarter</c> word as pixels per splat cell.</summary>
+    internal static int ParseSmokeResolution(string? word) => word?.ToLowerInvariant() switch
+    {
+        "full" or "1" => 1,
+        "quarter" or "4" => 4,
+        _ => 2,
+    };
+
     /// <summary>Reads the <c>--edges</c> word.</summary>
     /// <param name="text">The option's text.</param>
     /// <exception cref="ArgumentException">It names neither edge rule.</exception>
@@ -125,6 +142,86 @@ public sealed partial class FlightRasterizer
     {
         "classic" or "original" or "distance" => LodPolicy.Classic,
         _ => LodPolicy.Max,
+    };
+
+    /// <summary>
+    /// Reads <c>--motion-smoothing extrapolate|off</c> (<c>ramp</c> is an alias of <c>extrapolate</c>):
+    /// true for on.
+    /// </summary>
+    /// <param name="word">The word; null or unknown reads as the default, on.</param>
+    public static bool ParseMotionSmoothing(string? word) =>
+        !string.Equals(word?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The <c>--motion-smoothing</c> row's alias: <c>ramp</c> is <c>extrapolate</c>.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> MotionSmoothingAliases =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["ramp"] = "extrapolate" };
+
+    /// <summary>
+    /// Reads <c>--motion-ramp frozen|rate-ramp</c>: true for rate-ramp.  Frozen is the default; the
+    /// rate ramp is opt-in.
+    /// </summary>
+    /// <param name="word">The word; null or unknown reads as the default, frozen.</param>
+    public static bool ParseMotionRamp(string? word) =>
+        string.Equals(word?.Trim(), "rate-ramp", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The default physics engine: <see cref="ActiveKernel.ClassicFloat"/> — the same simulation as
+    /// classic, exact replays, a smooth picture.
+    /// </summary>
+    public const ActiveKernel DefaultPhysics = ActiveKernel.ClassicFloat;
+
+    /// <summary>The three <c>--physics</c> words, in the settings row's (and the J key's) cycle order.</summary>
+    public static readonly string[] PhysicsWords = ["classic", "classic.float", "free-float"];
+
+    /// <summary>Older spellings still accepted, each mapped to the word it now means.</summary>
+    public static readonly IReadOnlyDictionary<string, string> PhysicsAliases =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["float"] = "classic.float",
+            ["classicfloat"] = "classic.float",
+            ["float-free"] = "free-float",
+            ["floatfree"] = "free-float",
+            ["freefloat"] = "free-float",
+        };
+
+    /// <summary>
+    /// Reads <c>--physics classic|classic.float|free-float</c> (the aliases in <see cref="PhysicsAliases"/>
+    /// accepted).  Null or unknown reads as <see cref="DefaultPhysics"/>.
+    /// </summary>
+    /// <param name="word">The word.</param>
+    public static ActiveKernel ParsePhysics(string? word)
+    {
+        string? trimmed = word?.Trim().ToLowerInvariant();
+        if (trimmed is not null && PhysicsAliases.TryGetValue(trimmed, out string? canonical))
+        {
+            trimmed = canonical;
+        }
+
+        return trimmed switch
+        {
+            "classic" => ActiveKernel.Classic,
+            "classic.float" => ActiveKernel.ClassicFloat,
+            "free-float" => ActiveKernel.FreeFloat,
+            _ => DefaultPhysics,
+        };
+    }
+
+    /// <summary>The settings/command-line word for a kernel.</summary>
+    /// <param name="kernel">The kernel.</param>
+    public static string PhysicsWord(ActiveKernel kernel) => kernel switch
+    {
+        ActiveKernel.ClassicFloat => "classic.float",
+        ActiveKernel.FreeFloat => "free-float",
+        _ => "classic",
+    };
+
+    /// <summary>The J key's cycle: classic → classic.float → free-float → classic.</summary>
+    /// <param name="kernel">The current kernel.</param>
+    public static ActiveKernel NextPhysics(ActiveKernel kernel) => kernel switch
+    {
+        ActiveKernel.Classic => ActiveKernel.ClassicFloat,
+        ActiveKernel.ClassicFloat => ActiveKernel.FreeFloat,
+        _ => ActiveKernel.Classic,
     };
 
     /// <summary><c>--mask-view off|silhouette|interior</c>.</summary>

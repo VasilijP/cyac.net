@@ -48,12 +48,9 @@ public readonly record struct TraceReplayResult(
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the HOST-LOOP check, not a re-verification: the kernel's own verification is
-/// <c>FlightKernelClosedLoopTests</c> (469,903 of 469,903 frames exact over 19 recordings), which
-/// also RECOMPUTES every external-channel write from <c>CockpitKeys</c> and
-/// <c>AircraftDamage</c>.  Here the three named channels are simply COPIED out of the trace, because
-/// what is under test is the loop that seeds, steps and re-seeds — a divergence means the host, not
-/// the kernel.  The channels are the same three K8/K9/an earlier pass named:
+/// This is the HOST-LOOP check: the three named external channels are simply COPIED out of the
+/// trace, because what is under test is the loop that seeds, steps and re-seeds — a divergence
+/// means the host, not the kernel.  The channels are:
 /// </para>
 /// <list type="bullet">
 ///   <item>cockpit keys — <c>master[+0xA0..+0xA3]</c> and <c>[+0x124]</c>

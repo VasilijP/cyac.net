@@ -25,10 +25,13 @@ public sealed class VerifyReport
 
     /// <summary>How many round trips were actually run.</summary>
     public int Checked { get; set; }
+
+    /// <summary>How many of them were Mac-edition resources that rebuilt exactly.</summary>
+    public int MacResources { get; set; }
 }
 
 /// <summary>
-/// Law L3 in code: re-encode everything the data tree holds and diff it against the originals the
+/// Re-encodes everything the data tree holds and diffs it against the originals the
 /// manifest names.
 /// </summary>
 /// <remarks>
@@ -37,7 +40,7 @@ public sealed class VerifyReport
 /// at "each member decodes the same": it rebuilds the whole container from <c>_directory.json</c> plus
 /// every member's content and compares the archive byte for byte, so the directory, the offsets, the
 /// LZSS re-encoding and the payload order are all under test at once.  That is only sound because the
-/// container has no gaps and no padding (re- verified on all six libs — <c>EaLibWriter</c> remarks)
+/// container has no gaps and no padding (verified on all six libs — <c>EaLibWriter</c> remarks)
 /// and because <c>LzssCompressor.Policy.EaExact</c> reproduces EA's own byte stream on all 138
 /// compressed assets.
 /// </para>
@@ -53,6 +56,7 @@ public sealed class TreeVerifier
     private readonly TransformContext _context;
     private readonly FamilyRegistry _registry = FamilyRegistry.Create([]);
     private readonly InputSet? _originals;
+    private readonly MacEditionSet? _macEdition;
     private byte[]? _image;
 
     /// <summary>Creates a verifier for one tree.</summary>
@@ -63,12 +67,19 @@ public sealed class TreeVerifier
     /// verifies what it just wrote).  When <see langword="null"/> they are searched for again at the
     /// manifest's recorded source — a directory, a zip, or several of either.
     /// </param>
-    public TreeVerifier(string dataDirectory, TransformManifest manifest, InputSet? originals = null)
+    /// <param name="macEdition">
+    /// The Mac edition's located forks, when the caller already located them.  When
+    /// <see langword="null"/> and the manifest records Mac inputs, the recorded source is searched again;
+    /// forks that are no longer there are verified against the manifest's per-resource digests.
+    /// </param>
+    public TreeVerifier(
+        string dataDirectory, TransformManifest manifest, InputSet? originals = null, MacEditionSet? macEdition = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         _dataDirectory = dataDirectory;
         _manifest = manifest;
         _originals = originals;
+        _macEdition = macEdition;
         _context = new TransformContext(dataDirectory, manifest.SourceVerified);
     }
 
@@ -87,7 +98,123 @@ public sealed class TreeVerifier
         VerifyExeTables(report, originals);
         VerifyExeMeshes(report, originals);
         VerifyArchives(report, originals);
+        VerifyMacEdition(report);
         return report;
+    }
+
+    /// <summary>
+    /// Rebuilds every resource body of each recorded Mac-edition fork from the tree and compares it with
+    /// the located fork's body, or, when that fork is no longer there, with the body digest the manifest
+    /// recorded.  The fork container itself is not rebuilt: two builds of one Mac file can be
+    /// resource-identical while their forks differ.  <see cref="VerifyReport.Checked"/> counts resources.
+    /// </summary>
+    private void VerifyMacEdition(VerifyReport report)
+    {
+        if (_manifest.MacInputs.Count == 0)
+        {
+            return;
+        }
+
+        MacEditionSet located = _macEdition ?? LocateMacEdition();
+        foreach (MacInputRecord recorded in _manifest.MacInputs)
+        {
+            string indexPath = MacEditionTransform.ForkIndexPath(recorded.Role);
+            string scope = $"{recorded.Name} ({indexPath})";
+            MacForkIndexDto index;
+            try
+            {
+                index = MacEditionTransform.ReadForkIndex(File.ReadAllBytes(_context.Resolve(indexPath)));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
+            {
+                report.Issues.Add(new VerifyIssue(scope, $"the fork index cannot be read: {ex.Message}"));
+                continue;
+            }
+
+            MacInput? fork = located.Find(recorded.Role);
+            string against;
+            if (fork is null)
+            {
+                against = "the recorded digests (the fork is not located now)";
+            }
+            else if (!string.Equals(fork.ResourceDigest, recorded.ResourceDigest, StringComparison.OrdinalIgnoreCase))
+            {
+                report.Issues.Add(new VerifyIssue(
+                    scope,
+                    $"its resources have changed since the tree was written (resource digest {fork.ResourceDigest[..12]}… " +
+                    $"!= {recorded.ResourceDigest[..Math.Min(12, recorded.ResourceDigest.Length)]}…; now {fork.Provenance})"));
+                continue;
+            }
+            else
+            {
+                against = fork.Provenance;
+            }
+
+            List<MacResourceRecordDto> resources = index.Resources ?? [];
+            if (resources.Count != recorded.Resources.Count)
+            {
+                report.Issues.Add(new VerifyIssue(
+                    scope, $"the index lists {resources.Count} resources; the manifest recorded {recorded.Resources.Count}"));
+            }
+
+            int exact = 0;
+            long bytes = 0;
+            foreach (MacResourceDigest digest in recorded.Resources)
+            {
+                string what = $"{recorded.Name}:{digest.Type.TrimEnd()}:{digest.Id}";
+                MacResourceRecordDto? record = resources.FirstOrDefault(r => r.Type == digest.Type && r.Id == digest.Id);
+                if (record is null)
+                {
+                    report.Issues.Add(new VerifyIssue(what, $"{indexPath} does not list it"));
+                    continue;
+                }
+
+                byte[] rebuilt;
+                try
+                {
+                    rebuilt = MacEditionTransform.RebuildResource(record, path => File.ReadAllBytes(_context.Resolve(path)));
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException
+                                               or ArgumentException or System.Text.Json.JsonException or FormatException)
+                {
+                    report.Issues.Add(new VerifyIssue(what, $"could not rebuild ({record.Codec}): {ex.Message}"));
+                    continue;
+                }
+
+                report.Checked++;
+                if (fork?.Fork.Find(digest.Type, digest.Id) is { } original)
+                {
+                    if (!rebuilt.AsSpan().SequenceEqual(original.Body.Span))
+                    {
+                        report.Issues.Add(new VerifyIssue(what, $"{record.Codec}: {Describe(original.Body.ToArray(), rebuilt)}"));
+                        continue;
+                    }
+                }
+                else if (!string.Equals(InputSet.Digest(rebuilt), digest.Sha256, StringComparison.OrdinalIgnoreCase)
+                         || rebuilt.Length != digest.Length)
+                {
+                    report.Issues.Add(new VerifyIssue(
+                        what, $"{record.Codec}: rebuilds to {rebuilt.Length} B hashing {InputSet.Digest(rebuilt)[..12]}…, not the recorded {digest.Length} B {digest.Sha256[..Math.Min(12, digest.Sha256.Length)]}…"));
+                    continue;
+                }
+
+                exact++;
+                report.MacResources++;
+                bytes += rebuilt.Length;
+            }
+
+            report.Lines.Add(
+                $"verify: mac {recorded.Name,-22} {exact}/{recorded.Resources.Count} resources rebuild exact " +
+                $"({bytes.ToString("N0", CultureInfo.InvariantCulture)} B) against {against}");
+        }
+    }
+
+    private MacEditionSet LocateMacEdition()
+    {
+        string[] roots = _manifest.SourceDirectory.Split(
+            InputSet.RootSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] present = [.. roots.Where(root => File.Exists(root) || Directory.Exists(root))];
+        return present.Length == 0 ? MacEditionSet.Empty : MacEditionInputs.Scan(present);
     }
 
     private InputSet? LocateOriginals(VerifyReport report)
@@ -110,12 +237,12 @@ public sealed class TreeVerifier
     }
 
     /// <summary>
-    /// Law L3 for the executable-resident meshes: re-encode every object document (and the census's
+    /// The round trip for the executable-resident meshes: re-encode every object document (and the census's
     /// unexplained runs) and diff the result against exactly the image bytes it claims.
     /// </summary>
     /// <remarks>
     /// The census is verified the same way as a modelled object on purpose.  Its whole job is to
-    /// carry the bytes nobody explains yet, and a burn-down nobody checks is a number that drifts:
+    /// carry the bytes nobody explains yet, and a count nobody checks is a number that drifts:
     /// this makes "N bytes still open" a claim about the actual image, re-proved on every run.
     /// </remarks>
     private void VerifyExeMeshes(VerifyReport report, InputSet originals)
@@ -183,7 +310,7 @@ public sealed class TreeVerifier
     }
 
     /// <summary>
-    /// Law L3 for the exe-resident tables: re-encode each document and diff it against exactly the
+    /// The round trip for the exe-resident tables: re-encode each document and diff it against exactly the
     /// image slices the table occupies.
     /// </summary>
     /// <remarks>
@@ -283,7 +410,8 @@ public sealed class TreeVerifier
 
     private void VerifyInputs(VerifyReport report, InputSet originals)
     {
-        foreach (InputFile input in _manifest.Inputs)
+        // Mac-edition forks are verified resource by resource (VerifyMacEdition), not as files.
+        foreach (InputFile input in _manifest.Inputs.Where(i => i.Role != InputRole.MacEdition))
         {
             if (originals.Find(input.Name) is not { } found)
             {
@@ -299,7 +427,8 @@ public sealed class TreeVerifier
             }
         }
 
-        report.Lines.Add($"verify: {_manifest.Inputs.Count} input file(s) still hash as recorded.");
+        report.Lines.Add(
+            $"verify: {_manifest.Inputs.Count(i => i.Role != InputRole.MacEdition)} input file(s) still hash as recorded.");
     }
 
     private void VerifyConfig(VerifyReport report, InputSet originals)
@@ -336,7 +465,7 @@ public sealed class TreeVerifier
     }
 
     /// <summary>
-    /// Law L3 for a family that has no inverse: the unpack is deterministic, so re-derive both
+    /// The round trip for a family that has no inverse: the unpack is deterministic, so re-derive both
     /// artefacts from the original executable and diff them against what the tree holds.  When the
     /// manifest names a known distribution, also check them against its recorded digests — that is
     /// the reference-image comparison, and it is what catches a decoder that is

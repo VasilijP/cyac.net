@@ -13,7 +13,7 @@ namespace CYAC.Port.Render.Cockpit;
 /// meaningful without a single re-authored coordinate.
 /// </para>
 /// <para>
-/// <b>The world keeps the H3 lens.</b>  The 3-D viewport is always the full window WIDTH, so the
+/// <b>The world keeps the default lens.</b>  The 3-D viewport is always the full window WIDTH, so the
 /// horizontal field of view is unchanged at <see cref="CameraLens.DefaultHorizontalFovDegrees"/>
 /// (102.68°, derived from the original's own 2^7-pixel focal length).  Only its HEIGHT changes: the
 /// aircraft's viewport rows scaled by <see cref="ScaleY"/>.  Because

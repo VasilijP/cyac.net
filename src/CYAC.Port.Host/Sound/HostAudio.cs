@@ -35,6 +35,8 @@ public sealed class HostAudio : IDisposable
     private readonly Dictionary<ushort, bool> _jetByClass = [];
     private readonly string? _wavPath;
     private readonly int _wavFrameCap;
+    private readonly bool _streamWav;
+    private StreamingWavWriter? _wavSink;
     private long _frameTime;
     private double _wavCarry;
     private bool _finished;
@@ -47,9 +49,11 @@ public sealed class HostAudio : IDisposable
         string? wavPath,
         DriverCallCensus census,
         double wavSeconds,
-        bool resetOnReopen)
+        bool resetOnReopen,
+        bool streamWav)
     {
         _runtime = runtime;
+        _streamWav = streamWav;
         _output = output;
         _wavPath = wavPath;
         _census = census;
@@ -67,16 +71,25 @@ public sealed class HostAudio : IDisposable
     /// <summary>How many seconds of audio have been rendered.</summary>
     public double RenderedSeconds => _runtime.SampleCursor / (double)AudioFormat.SampleRate;
 
-    /// <summary>Whether frames are being accumulated for a WAV file.</summary>
+    /// <summary>How many sample frames have gone into the WAV (streamed or accumulated).</summary>
+    public long WavFramesWritten => _wavSink?.FramesWritten ?? (_wav.Count / AudioFormat.Channels);
+
+    /// <summary>
+    /// Whether the WAV is streamed to its file as it renders: no <c>--wav-seconds</c> cap and nothing
+    /// held in memory.
+    /// </summary>
+    public bool StreamsWav => _streamWav;
+
+    /// <summary>Whether frames are being written to a WAV file.</summary>
     public bool WritesWav => _wavPath is not null;
 
     /// <summary>
     /// Whether a session REOPEN runs <c>audio_continuous_state_reset @image@0x298BD</c>.
     /// </summary>
     /// <remarks>
-    /// On (the default) is the correct behaviour and the fix for the restart-loop bug; off is the
-    /// H11 behaviour, kept ONLY so the bug can be reproduced and measured from the same binary
-    /// (<c>--audio-reset off</c>, H13 §2).
+    /// On (the default) is the correct behaviour and the fix for the restart-loop bug; off skips the
+    /// reset, kept ONLY so the bug can be reproduced and measured from the same binary
+    /// (<c>--audio-reset off</c>).
     /// </remarks>
     public bool ResetOnReopen { get; }
 
@@ -105,6 +118,10 @@ public sealed class HostAudio : IDisposable
     /// <param name="outsideLowPassHz">the outside-listening low-pass cutoff, 0 = off.</param>
     /// <param name="resetOnReopen">reset the sound path when a session reopens.</param>
     /// <param name="outputKind">which live output device to open (<c>--audio-output</c>).</param>
+    /// <param name="streamWav">
+    /// stream the WAV to <paramref name="wavPath"/> as it renders, ignoring <paramref name="wavSeconds"/>.
+    /// Off keeps the <c>--wav</c> behaviour (accumulate, cap, write at <see cref="Finish"/>).
+    /// </param>
     public static HostAudio? TryCreate(
         DataTree tree,
         bool enabled,
@@ -120,7 +137,8 @@ public sealed class HostAudio : IDisposable
         int audibleRadiusFeet = PositionalAudio.AudibleRadiusFeet,
         double outsideLowPassHz = SourceVoicePool.DefaultOutsideLowPassHz,
         bool resetOnReopen = true,
-        AudioOutputKind outputKind = AudioOutputKind.Auto)
+        AudioOutputKind outputKind = AudioOutputKind.Auto,
+        bool streamWav = false)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -147,7 +165,8 @@ public sealed class HostAudio : IDisposable
 
         DriverCallCensus census = new DriverCallCensus();
 
-        // The shipped game draws them from the single LFSR).
+        // The audio jitter comes from the port's own random stream, so a sound draw can never move
+        // a simulation stream and change the mission (the shipped game draws them from its single LFSR).
         RandomStreams streams = RandomStreams.FromMasterSeed(seed);
         AudioRuntime runtime = new AudioRuntime(driver, streams.AudioJitter, census)
         {
@@ -179,8 +198,8 @@ public sealed class HostAudio : IDisposable
                 + $", {runtime.Sources.MaxSources} positional source(s) within "
                 + $"{runtime.Sources.AudibleRadiusFeet:N0} ft, outside low-pass "
                 + $"{(runtime.Sources.OutsideLowPassHz <= 0 ? "off" : $"{runtime.Sources.OutsideLowPassHz:N0} Hz")}"
-                + $", reset-on-reopen {(resetOnReopen ? "on" : "OFF (H11 bug repro)")}"));
-        return new HostAudio(runtime, output, wavPath, census, wavSeconds, resetOnReopen);
+                + $", reset-on-reopen {(resetOnReopen ? "on" : "OFF (bug repro)")}"));
+        return new HostAudio(runtime, output, wavPath, census, wavSeconds, resetOnReopen, streamWav && wavPath is not null);
     }
 
     /// <summary>
@@ -282,7 +301,7 @@ public sealed class HostAudio : IDisposable
             WarningsEnabled = true,
             PlayerNotFlying = session.Fate is { Enabled: true, Passive: false, Ended: true },
             DriverType = 2,                                   // the port renders adldrive.drv
-            WeaponNameFirstByte = -1,                         // (open) — the lock tones, H11 §4
+            WeaponNameFirstByte = -1,                         // (open) — the lock tones
         };
 
         // Everything that makes an engine noise this frame: the player always, and every live
@@ -375,7 +394,7 @@ public sealed class HostAudio : IDisposable
     /// <param name="session">The freshly opened session.</param>
     /// <remarks>
     /// <para>
-    /// Two things happen here, and an earlier pass did neither.  The new session's mission gets the sound seam
+    /// Two things happen here.  The new session's mission gets the sound seam
     /// again — without this an AI's gun, every impact and the whole kill sequence are silent for
     /// the rest of the run, because <see cref="Attach"/> wired the OLD <c>MissionSession</c>.  And
     /// the sound path runs the original's own scene reset
@@ -414,7 +433,7 @@ public sealed class HostAudio : IDisposable
     /// stamped in the session's own <c>g_frame_time_accum</c>, and the next sortie's restarts at
     /// zero — leaving them behind is what made the gear sound loop for ever.  The difference is that
     /// nothing is re-wired afterwards, because the player is in the menu and the menu makes no sound
-    /// (the front end's own sound is a 0.2 item).
+    /// (the front end has no sound of its own here).
     /// </remarks>
     public void NoteSessionEnded()
     {
@@ -430,6 +449,13 @@ public sealed class HostAudio : IDisposable
     /// <summary>Renders any remaining audio and writes the WAV.</summary>
     public void Finish()
     {
+        if (_wavSink is not null)
+        {
+            _finished = true;
+            _wavSink.Dispose();
+            return;
+        }
+
         if (_finished || _wavPath is null || _wav.Count == 0)
         {
             return;
@@ -656,6 +682,12 @@ public sealed class HostAudio : IDisposable
 
     private void RenderIntoWav(double seconds)
     {
+        if (_streamWav)
+        {
+            StreamIntoWav(seconds);
+            return;
+        }
+
         if (_wav.Count >= _wavFrameCap * AudioFormat.Channels)
         {
             return;                       // --wav-seconds reached; the sortie runs on in silence
@@ -672,5 +704,30 @@ public sealed class HostAudio : IDisposable
         float[] block = new float[frames * AudioFormat.Channels];
         _runtime.Render(block, frames);
         _wav.AddRange(block);
+    }
+
+    /// <summary>
+    /// The streamed WAV: the same frame arithmetic (<c>_wavCarry</c>) as the accumulated one, so the
+    /// sample count is a pure function of the seconds rendered, but written straight to the file.
+    /// </summary>
+    private void StreamIntoWav(double seconds)
+    {
+        if (_finished)
+        {
+            return;
+        }
+
+        double want = (seconds * AudioFormat.SampleRate) + _wavCarry;
+        int frames = (int)want;
+        _wavCarry = want - frames;
+        if (frames <= 0)
+        {
+            return;
+        }
+
+        float[] block = new float[frames * AudioFormat.Channels];
+        _runtime.Render(block, frames);
+        _wavSink ??= new StreamingWavWriter(_wavPath!);
+        _wavSink.Append(block);
     }
 }

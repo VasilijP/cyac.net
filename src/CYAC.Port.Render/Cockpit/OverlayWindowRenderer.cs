@@ -17,19 +17,19 @@ namespace CYAC.Port.Render.Cockpit;
 /// <see cref="OverlayWindowLayout"/> for the byte trail.
 /// </para>
 /// <para>
-/// <b>Fidelity ruling (human): chrome integer-scaled, contents host-res.</b> This class draws the
+/// <b>Fidelity: chrome integer-scaled, contents at host resolution.</b> This class draws the
 /// chrome through <see cref="CockpitRenderer"/>'s own design-space primitives, so a window scales
 /// with the cockpit art and lands on the same fractional edges; what goes INSIDE the content
-/// rectangle is each window's own slice, and it draws at host resolution.
+/// rectangle is each window's own drawer's, and it draws at host resolution.
 /// </para>
 /// <para>
-/// W0 frames the MAP, ENVELOPE and TARGET windows and fills each content rectangle with its face
-/// colour; the contents are W3, W4 and W2.  Closed by W5 — the fourth window is framed here like the
-/// others, at design column 4, while and only while a message is up; see <see cref="AdvisorWindow"/>.
+/// This class frames the MAP, ENVELOPE and TARGET windows and fills each content rectangle with its
+/// face colour; the contents have drawers of their own.  The fourth window, YEAGER, is framed here like
+/// the others, at design column 4, while and only while a message is up; see <see cref="AdvisorWindow"/>.
 /// </para>
 /// <para>
 /// The layer is drawn AFTER the HUD, because a window overdraws the world and the designator label
-/// under it (<c>21_mig21_cfg0F_target.png</c> shows the label's <c>MiG</c> clipped by the envelope
+/// under it (a captured frame of the original shows the label's <c>MiG</c> clipped by the envelope
 /// window).  The HUD's own two corner blocks are not overdrawn but SUPPRESSED — see
 /// <see cref="OverlayWindowLayout.CoversHudTopLeft"/>.
 /// </para>
@@ -38,7 +38,7 @@ public sealed class OverlayWindowRenderer
 {
     /// <summary>
     /// The face colour behind a window's contents, by window.  The MAP and the TARGET clear to
-    /// palette 0 (the atlas' black map face; the target window's own sky/ground fill is W2's), and
+    /// palette 0 (the black map face; the target window's own sky/ground fill comes with its mini-scene), and
     /// the ENVELOPE's four-colour plot covers its whole face, so black is only ever seen for one
     /// frame at a mode change.
     /// </summary>
@@ -50,21 +50,20 @@ public sealed class OverlayWindowRenderer
     /// <param name="window">Which window.</param>
     /// <returns>Its palette index.</returns>
     /// <remarks>
-    /// Refined W4 — the ENVELOPE's face is never cleared at all.  <c>menu_filled_rect_draw(1, 1,
+    /// The ENVELOPE's face is never cleared at all.  <c>menu_filled_rect_draw(1, 1,
     /// 0x46, 0x48, [0xBCF0], draw_col)</c> at <c>image@0x0EBA4</c> paints the WHOLE 72 × 70 panel in
     /// the toolkit's background colour — <c>0xFF07</c> for the VGA sub-mode
-    /// (<c>menu_bg_fill_color_select @image@0x20CB8</c>, P424) — and the drawer then paints its
+    /// (<c>menu_bg_fill_color_select @image@0x20CB8</c>) — and the drawer then paints its
     /// regions over the middle of it.  So when the load factor has no envelope record the drawer
-    /// returns immediately (<c>image@0x0EC2B</c>) and the content shows GREY, not black.  Measured on
-    /// every atlas frame: the four regions cover the face completely, so the difference is only
-    /// visible in that degenerate case — but the degenerate case is the one worth getting right.
+    /// returns immediately (<c>image@0x0EC2B</c>) and the content shows GREY, not black.  In captured
+    /// frames the four regions cover the face completely, so the difference is only
+    /// visible in that degenerate case.
     /// <para>
     /// And the YEAGER window's face is the panel grey too, for the same reason: its drawer fills the
     /// whole 72 × 70 with <c>menu_filled_rect_draw</c> (<c>image@0x0EF36</c>) and then blits a 64 ×
     /// 42 portrait into the top of the content rectangle, leaving the six rows under it grey.
-    /// Measured on the window's own pixels: of its 5,040 design pixels 2,047 are palette 7 and none
-    /// is palette 0 outside the portrait's own dark tones
-    /// (a captured frame of the original).
+    /// In a captured frame of the original, of the window's 5,040 design pixels 2,047 are palette 7
+    /// and none is palette 0 outside the portrait's own dark tones.
     /// </para>
     /// </remarks>
     public static int FaceFor(CockpitOverlayFlags window) =>
@@ -128,13 +127,11 @@ public sealed class OverlayWindowRenderer
     /// <para>
     /// 0 means AUTO: HALF the design scale the window would otherwise get, floored at 2 — which is
     /// 3 at 1080p and 5 at 4K, i.e. the window keeps the same fraction of the screen at any
-    /// resolution and its frame is half the thickness it used to be.
+    /// resolution and its frame is half as thick as at the full design scale.
     /// </para>
     /// <para>
-    /// AUTO is the honest compromise: it answers the complaint the ask was really about (the frame
-    /// was six pixels thick per design pixel) without making the instrument useless, and
-    /// <c>--window-scale 1</c> gives the literal reading to anyone who wants it. The comparison is
-    /// in the port's own notes.
+    /// AUTO keeps the frame from reading as too thick without making the instrument useless;
+    /// <c>--window-scale 1</c> gives the literal one-to-one reading.
     /// </para>
     /// </remarks>
     public static int PixelScale(PixelTarget target, in CockpitOptions options)
@@ -205,7 +202,7 @@ public sealed class OverlayWindowRenderer
 
         // The windows live in the same 320×200 design space the cockpit does, and they are drawn
         // whether or not the panel is painted (they sit over the world, above the viewport), so the
-        // mapping is the panel's own with cockpitDrawn = true.  that mapping now only says WHERE
+        // mapping is the panel's own with cockpitDrawn = true.  That mapping only says WHERE
         // each window belongs; the window itself is drawn at PixelScale host pixels per design
         // pixel (WindowScale), so its frame stops being enlarged with the panel art.
         CockpitScale baseScale = CockpitScale.For(
@@ -244,7 +241,7 @@ public sealed class OverlayWindowRenderer
 
             // The TARGET window's band is TWO strings at two fixed anchors, not one centred one:
             // the word TARGET at design column 248 (image@0x0EDCF) and the type at 312 − 4·len
-            // (image@0x0EE02).  Every other window keeps the toolkit's centring rule.
+            // (image@0x0EE02).  Every other window has its own single anchor (OverlayWindowLayout.TitleX).
             if (window == CockpitOverlayFlags.Target)
             {
                 CockpitRenderer.DrawText(
@@ -302,8 +299,8 @@ public sealed class OverlayWindowRenderer
     /// <para>
     /// The content text is <b>BLACK</b>, not the band's white: <c>image@0x0A7C8</c> sets
     /// <c>g_text_color [0x220] = byte[0xF1A8] &lt;&lt; 8</c> with <c>AL</c> forced to zero (<c>sub
-    /// al,al</c>), so the foreground index is palette 0 whatever else happens.  Measured on the
-    /// atlas: the title rows are <c>(255,255,255)</c> and every content row is <c>(0,0,0)</c>.
+    /// al,al</c>), so the foreground index is palette 0 whatever else happens.  In captured frames
+    /// the title rows are <c>(255,255,255)</c> and every content row is <c>(0,0,0)</c>.
     /// </para>
     /// </remarks>
     /// <param name="target">The frame.</param>
@@ -416,9 +413,9 @@ public sealed class OverlayWindowRenderer
     /// (<c>image@0x0D6C2..0x0D6CE</c>) — so a contact that lands on the centre is overdrawn by it.
     /// </para>
     /// <para>
-    /// <b>Fidelity ruling (human): chrome integer-scaled, contents host-res.</b> A dot is an
-    /// anti-aliased disc at the projector's fractional position, the same treatment an earlier pass gave the
-    /// scopes' blips, rather than a snapped design pixel.  A <see cref="ScopeContact.Wide"/> contact
+    /// <b>Fidelity: chrome integer-scaled, contents at host resolution.</b> A dot is an
+    /// anti-aliased disc at the projector's fractional position, like the scopes' blips, rather than a
+    /// snapped design pixel.  A <see cref="ScopeContact.Wide"/> contact
     /// (a bomber) is the original's two-pixel span, drawn as two discs one design pixel apart.
     /// </para>
     /// </remarks>
@@ -663,9 +660,8 @@ public sealed class OverlayWindowRenderer
     /// <remarks>
     /// This MUST be asked with the raw mask and the advisor's state, never with the suppressed mask:
     /// with all four bits up and Chuck speaking the map is gone, but the cursor has still been
-    /// advanced (<c>image@0x0EF1C</c>) and the envelope is still at 128.  Handing this the reduced
-    /// mask instead put the envelope's plot at column 4, over the portrait — caught by the per-pixel
-    /// diff against the original, which is what the diff is for.
+    /// advanced (<c>image@0x0EF1C</c>) and the envelope is still at 128.  The reduced mask would put
+    /// the envelope's plot at column 4, over the portrait.
     /// </remarks>
     public static int EnvelopeSlotX(CockpitOverlayFlags visible, bool advisorSpeaking)
     {
@@ -681,8 +677,8 @@ public sealed class OverlayWindowRenderer
     }
 
     /// <summary>
-    /// A map dot's radius in design pixels — the same 0.9 an earlier pass gave a scope blip, so one original
-    /// pixel reads as one dot at any host resolution.
+    /// A map dot's radius in design pixels — the same 0.9 as a scope blip, so one original pixel reads
+    /// as one dot at any host resolution.
     /// </summary>
     public const double DotRadius = CockpitRenderer.BlipRadius;
 
@@ -720,9 +716,8 @@ public sealed class OverlayWindowRenderer
     /// <param name="state">The frame's state.</param>
     /// <returns>The string, or empty when the window has no title.</returns>
     /// <remarks>
-    /// The three shipped titles come from the atlas' own glyphs: <c>MAP</c>, <c>ENVELOPE</c> and
-    /// <c>TARGET</c> followed by the target's type.  The Yeager window's title is <b>(open)</b> — he
-    /// was silent in every captured frame, so making him speak is the only way to read it off the result.
+    /// The titles are <c>MAP</c>, <c>ENVELOPE</c>, <c>TARGET</c> followed by the target's type, and
+    /// <c>CHUCK YEAGER</c>.
     /// </remarks>
     private static string TitleFor(InFlightStrings strings, CockpitOverlayFlags window, in OverlayWindowState state) =>
         window switch
@@ -733,9 +728,8 @@ public sealed class OverlayWindowRenderer
             CockpitOverlayFlags.Map => strings.MapTitle,
             CockpitOverlayFlags.Envelope => strings.EnvelopeTitle,
 
-            // Done: the drawer pushes DGROUP[0x3BD4] at image@0x0EF3E, which is "CHUCK YEAGER"
-            // (image@0x3F934), and the OCR of four captured frames reads exactly that at design
-            // column 16.
+            // The drawer pushes DGROUP[0x3BD4] at image@0x0EF3E, which is "CHUCK YEAGER"
+            // (image@0x3F934), drawn at design column 16.
             CockpitOverlayFlags.Yeager => strings.AdvisorTitle,
             CockpitOverlayFlags.Target => state.TargetTitle.Length > 0
                 ? strings.TargetTitle + "  " + state.TargetTitle
@@ -749,7 +743,7 @@ public sealed class OverlayWindowRenderer
             CockpitOverlayFlags.Map => state.MapFooter,
             CockpitOverlayFlags.Envelope => state.EnvelopeFooter,
 
-            // There is no callsign anywhere in the panel.  The marks an earlier pass read as a colon are the
+            // There is no callsign anywhere in the panel.  The marks that look like a colon are the
             // WEAPON-STATION LADDER, a dithered vertical run at design column 248 whose length is
             // block[+0x05] & 3: three lit rows for the MiG-21's target, two for the F-4's.
             // RenderTargetContents draws it.
@@ -761,7 +755,7 @@ public sealed class OverlayWindowRenderer
     /// last, and the row just below it from its second column to that same column.
     /// </summary>
     /// <remarks>
-    /// Measured on <c>21_mig21_cfg0F_target.png</c>: with the MAP window at x = 4 the shadow is
+    /// Measured on a captured frame of the original: with the MAP window at x = 4 the shadow is
     /// palette 0 at column 76 over rows 20..88 and at row 89 over columns 5..76.
     /// </remarks>
     private static int DrawShadow(

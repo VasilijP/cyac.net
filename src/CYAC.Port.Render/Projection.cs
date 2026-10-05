@@ -21,17 +21,17 @@ public readonly record struct ScreenPoint(double X, double Y, double InvZ);
 /// S        = g_gfx_zoom_shift [0xE836] = [0xD8A2] + [0xD8A0]
 /// </code>
 /// <para>
-/// (<c>CYAC.Port.Core.Sim.Combat.Player.ObjectScreenProjection</c>, verified
-/// 15,090 / 15,090 against the genuine machine.)  <c>X</c>, <c>Y</c> and <c>Z</c> are the same
+/// (<c>CYAC.Port.Core.Sim.Combat.Player.ObjectScreenProjection</c> is the port's integer
+/// counterpart.)  <c>X</c>, <c>Y</c> and <c>Z</c> are the same
 /// camera-space units, so <c>2^S</c> IS the focal length in pixels — see
 /// <see cref="CameraLens.DefaultHorizontalFovDegrees"/>.
 /// </para>
 /// <para>
 /// What the port does NOT reproduce is the 1991 arithmetic: the 16-bit <c>IDIV</c> that is meant to
 /// fault (its return addresses are stamped into <c>cs:[0x8FF4/6/2]</c> and
-/// <c>int00_divzero_isr @image@0x191C8</c> saturates at ±0x7F00 — 71,084 fix-ups over the recorded sorties),
-/// the <c>((v &lt;&lt; 8) | (v &amp; 0xFF))</c> shift-block quirk, and the emitted code itself.  Geometry
-/// is <c>double</c> (renderer law D2).
+/// <c>int00_divzero_isr @image@0x191C8</c> saturates at ±0x7F00), the
+/// <c>((v &lt;&lt; 8) | (v &amp; 0xFF))</c> shift-block quirk, and the emitted code itself.  Geometry
+/// is <c>double</c>.
 /// </para>
 /// </remarks>
 public static class Projection

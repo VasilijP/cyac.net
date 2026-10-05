@@ -16,8 +16,17 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <param name="Memory">What the sortie was, for <c>settings.json</c>'s <c>lastSortie</c>.</param>
 public sealed record Sortie(FlightRasterizer Rasterizer, LastSortie Memory)
 {
-    /// <summary>The session being flown (it changes under a mid-flight restart).</summary>
-    public FlightSession Session => Rasterizer.Session;
+    /// <summary>
+    /// The session being flown (it changes under a mid-flight restart) — the player's own
+    /// (<see cref="FlightRasterizer.LiveSession"/>), also while a watch has a replay on screen.
+    /// </summary>
+    public FlightSession Session => Rasterizer.LiveSession;
+
+    /// <summary>
+    /// True for a watch opened from the DEBRIEFING screen (<see cref="FlightFactory.OpenWatch"/>): a replay,
+    /// never counted, closed by <see cref="FlightFactory.CloseWatch"/>.
+    /// </summary>
+    public bool IsWatch { get; init; }
 }
 
 /// <summary>
@@ -26,18 +35,15 @@ public sealed record Sortie(FlightRasterizer Rasterizer, LastSortie Memory)
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing about HOW a sortie is built changed — the factory calls <c>Program</c>'s own
-/// <c>OpenSession</c> and <c>CreateRasterizer</c>, which are the same methods the pre-F1 window path
-/// called and are still the only place a session is opened.  What is new is WHEN: the choice of
-/// mission / aircraft is written into <see cref="FlyOptions"/> first, so a sortie started from the
-/// menu is byte-for-byte the sortie the same command line would have started
+/// The factory calls <c>Program</c>'s own <c>OpenSession</c> and <c>CreateRasterizer</c>, the only
+/// place a session is opened.  The choice of mission / aircraft is written into
+/// <see cref="FlyOptions"/> first, so a sortie started from the menu is byte-for-byte the sortie the same command line would have started
 /// (<c>--mission N</c> ≡ menu → Fly Historic Mission with <c>--mission N</c> given).
 /// </para>
 /// <para>
-/// <b>Nothing is cached.</b> A sortie rebuilds the mesh library, the world scene and the cockpit
-/// art.  The brief allows caching them across sorties of the same theatre; F1 does not, because
-/// correctness comes first and the cost is one-off at a sortie's start rather than per frame — it is
-/// measured in the report and left as a named follow-up.
+/// A sortie rebuilds the world scene and the cockpit art (the mesh and marking libraries come from
+/// <see cref="Preloaded"/> when their conditioning matches); the cost is one-off at a sortie's start
+/// rather than per frame.
 /// </para>
 /// </remarks>
 public sealed class FlightFactory
@@ -100,8 +106,7 @@ public sealed class FlightFactory
     /// <remarks>
     /// The start rule: <c>--mission</c> / <c>--test-flight</c> / <c>--seed-trace</c> put the port
     /// straight into flight, and this is that sortie.  With none of them the shell opens CHOOSE
-    /// ACTIVITY and this is what its <c>Fly Historic Mission</c> row flies until F2 lands the
-    /// pickers — mission slot 0, the catalogue's own first record.
+    /// ACTIVITY and this is the default sortie — mission slot 0, the catalogue's own first record.
     /// </remarks>
     public LastSortie CommandLineSortie() =>
         _options.Custom is { } custom
@@ -166,7 +171,7 @@ public sealed class FlightFactory
     /// seed; false for a sortie the MENU chose, which must not inherit one.
     /// </param>
     /// <remarks>
-    /// F8 split it out of <see cref="Open"/> so the bridge is assertable without opening a session:
+    /// Separate from <see cref="Open"/> so the bridge is testable without opening a session:
     /// a CUSTOM memory has to reach <c>--custom</c>, which is what makes <c>Last Mission</c> re-fly
     /// the same sentence.
     /// </remarks>
@@ -234,6 +239,48 @@ public sealed class FlightFactory
     }
 
     /// <summary>
+    /// Opens the DEBRIEFING screen's "watch last sortie" (key W): the recording's replay in a flight rasterizer
+    /// of its own, under the shell, ending when the replay ends or ESC is pressed
+    /// (<see cref="FlightRasterizer.WatchFinished"/>).  Nothing is counted: the sortie recorder is never told.
+    /// </summary>
+    /// <param name="path">The recording.</param>
+    /// <param name="memory">The sortie it recorded.</param>
+    /// <returns>The watch.</returns>
+    public Sortie OpenWatch(string path, LastSortie memory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        FlightSession session = Program.OpenReplaySession(_options, _tree, path);
+        FlightRasterizer rasterizer = Program.CreateRasterizer(
+            session, _input, _options, _tree, _readout, _settings, _stats, _recorder, Preloaded);
+        rasterizer.MenuMode = true;
+        if (_audio is not null)
+        {
+            _audio.Attach(session);
+            rasterizer.Audio = _audio;
+        }
+
+        rasterizer.BeginWatch(session, WatchReturn.Shell, Path.GetFileName(path));
+        return new Sortie(rasterizer, memory) { IsWatch = true };
+    }
+
+    /// <summary>
+    /// REVIEW FILM's services for this run: the recordings folder, the home folder, the live settings,
+    /// the profiles, ffmpeg, and the render / events workers — each on a copy of the options.
+    /// </summary>
+    public Movie.ReplayServices ReplayServices() => Program.ReplayServicesFor(_options, _tree, _settings);
+
+    /// <summary>Tears a watch down: like <see cref="Close"/>, but the sortie recorder is never told.</summary>
+    /// <param name="watch">The watch.</param>
+    public void CloseWatch(Sortie watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        _settings.Detach();
+        watch.Rasterizer.Audio = null;
+        _audio?.NoteSessionEnded();
+        watch.Rasterizer.Dispose();
+    }
+
+    /// <summary>
     /// Tears a sortie down: the recorder is told, the tile pool joins, the sound path forgets the
     /// scene and the settings store lets go of the rasterizer.
     /// </summary>
@@ -243,7 +290,7 @@ public sealed class FlightFactory
     {
         ArgumentNullException.ThrowIfNull(sortie);
 
-        // M3's one-door rule: Abandon is a no-op on a sortie the debrief already counted, so this
+        // The one-door rule: Abandon is a no-op on a sortie the debrief already counted, so this
         // line is safe on EVERY exit path and is what makes "counted exactly once" true.
         _recorder.Abandon(sortie.Session, why);
         _settings.Detach();

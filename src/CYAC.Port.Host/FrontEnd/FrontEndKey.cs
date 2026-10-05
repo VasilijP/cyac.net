@@ -6,13 +6,11 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <remarks>
 /// <para>
 /// The manual's paragraph is "Tab moves the cursor, Space selects, Esc backs up, the first letter of
-/// an option selects it; the arrow keys also move".  The atlas shows that in the original <b>Tab
-/// moves the mouse POINTER</b> and Space activates whatever the pointer is over
-/// (a captured frame of the original is pixel-identical to
-/// <c>02_main_menu.png</c> after seven Tabs — only the pointer moved, into the Credits button — and
-/// the next Space opened the credits).  The port had no mouse at first, so Tab moves the
-/// port's own focus ring instead and the `► ◄` marks the original puts on a list's selected row are
-/// what shows where the ring is.
+/// an option selects it; the arrow keys also move".  In the original <b>Tab moves the mouse
+/// POINTER</b> and Space activates whatever the pointer is over (after seven Tabs the main menu is
+/// pixel-identical except that the pointer moved into the Credits button, and the next Space opens
+/// the credits).  In the port Tab moves the port's own focus ring, and the `► ◄` marks the
+/// original puts on a list's selected row show where the ring is.
 /// </para>
 /// <para>
 /// A letter arrives separately, as <c>FlightInputFrame.MenuTypeAhead</c> — the same character the
@@ -60,4 +58,10 @@ public enum FrontEndKey
     /// accelerator <c>0x08</c> in the shipped template (<c>image@0x40960</c>).
     /// </summary>
     BackUp,
+
+    /// <summary>PgUp: REVIEW FILM pages its list up, and moves the render dialog's From/To back by 10 s.</summary>
+    PageUp,
+
+    /// <summary>PgDn: the other way.</summary>
+    PageDown,
 }

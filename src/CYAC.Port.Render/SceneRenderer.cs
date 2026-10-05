@@ -34,7 +34,6 @@ public enum AlphaMode
     /// default: overlapping records of one object do not double-blend
     /// (the fragment resolve's <c>CombineRule.Max</c>).
     /// </summary>
-    /// <remarks>The AREA term is also a coverage now.</remarks>
     Blend = 1,
 
     /// <summary>
@@ -47,6 +46,34 @@ public enum AlphaMode
     /// the pattern.
     /// </remarks>
     Dither = 2,
+
+    // How SMOKE is rendered is its own choice, <see cref="SmokeRender"/>, orthogonal to how a
+    // record's stipple alpha is composited; under Off a soft disc is solid.
+}
+
+/// <summary>How the soft effect discs (smoke, chaff, the explosion puff) are drawn.</summary>
+public enum SmokeRender
+{
+    /// <summary>Each disc record as a soft translucent disc (<c>1 − (d/R)²</c>), a fragment per pixel.</summary>
+    Disc = 0,
+
+    /// <summary>
+    /// VOLUMETRIC: every soft disc becomes a BALL in view space, and each pixel's ray accumulates
+    /// the OPTICAL DEPTH of the balls it passes through — front to back, clipped at the pixel's
+    /// opaque depth and split at its nearest fragment — which the resolve composites as front and
+    /// back smoke layers.  No fragment is stored for smoke.
+    /// </summary>
+    Volumetric = 1,
+
+    /// <summary>
+    /// SPLAT: a smoke accumulation buffer.  The same balls, but each is a screen-space SPRITE — a
+    /// circle of radius <c>R·f/z</c> with a radial profile — accumulated front to back into a
+    /// per-tile buffer at a REDUCED resolution (<c>SmokeResolution</c>: 1, 2 or 4 pixels per cell),
+    /// then bilinearly upsampled per pixel and faded against the pixel's own opaque depth and split
+    /// at its nearest fragment (a soft-particle fade over the smoke's depth extent).  The same order
+    /// and occlusion as the volumetric look at a quarter or a sixteenth of the per-pixel work.
+    /// </summary>
+    Splat = 2,
 }
 
 /// <summary>
@@ -70,9 +97,8 @@ public enum EdgeMode
 
 /// <summary>Knobs the host exposes on the scene renderer.</summary>
 /// <remarks>
-/// Deleted — R3b §7 flagged it redundant with <see cref="Edges"/> the day the background moved into the resolve:
-/// "both map to the centre test".  <see cref="EdgeMode.Hard"/> is now the one control for every edge in the frame,
-/// the horizon's split included, and the host's <c>--no-aa</c> is a deprecated alias for <c>--edges hard</c>.
+/// There is no separate horizon anti-alias switch: it would map to the same centre test as <see cref="Edges"/>.
+/// <see cref="EdgeMode.Hard"/> is the one control for every edge in the frame, the horizon's split included, and the host's <c>--no-aa</c> is a deprecated alias for <c>--edges hard</c>.
 /// </remarks>
 /// <param name="DrawScenery">Draw the theatre's static scenery.</param>
 /// <param name="DrawObjects">Draw the frame's dynamic instances.</param>
@@ -87,7 +113,7 @@ public enum EdgeMode
 /// <param name="ClassicCull">
 /// Honour each class's own cull distance (<see cref="MeshModel.CullDistanceWorldUnits"/> =
 /// <c>lodThresholds[0] × 256</c>, <c>mesh_visibility_lod_select @image@0x16BE8</c>) — what the
-/// original does, and what the PoC did before this step.  Off by default.
+/// original does.  Off by default.
 /// </param>
 /// <param name="Alpha">
 /// How a stippled record (<see cref="MeshFace.Stipple"/> ≠ <c>0xFF</c>) is drawn — see
@@ -134,7 +160,7 @@ public enum EdgeMode
 /// </param>
 /// <param name="LineWidths">
 /// The width a LINE record is drawn at, by class (<see cref="LineWidthModel"/>).  Null takes
-/// <see cref="LineWidthModel.Default"/>.  there is one ground path now: every LINE record is a shape with a width, on
+/// <see cref="LineWidthModel.Default"/>.  Every LINE record is a shape with a width, on
 /// the ground plane for a flat decal and in screen space for anything else.
 /// </param>
 /// <param name="Tracer">
@@ -157,7 +183,7 @@ public enum EdgeMode
 /// </param>
 /// <param name="SmokeDensity">
 /// A tuning multiplier on a grown smoke disc's COVERAGE (<c>--smoke-density</c>);
-/// 1 is the record's own 25 % under H5b's soft falloff.  Why a knob: the three masks
+/// 1 is the record's own 25 % under the soft falloff.  Why a knob: the three masks
 /// <c>0x28</c>/<c>0x14</c>/<c>0x41</c> are DISJOINT (even rows <c>0x88|0x44|0x11</c>, odd
 /// <c>0x22|0x11|0x44</c>), so where the original's three discs overlap the puff is 75 % solid grey,
 /// while three soft 25 % alpha discs blend to far less — a faithful size can still read thinner
@@ -165,7 +191,7 @@ public enum EdgeMode
 /// </param>
 /// <param name="TileSize">
 /// The side, in TARGET pixels, of the square tiles the display list is binned into and rasterised in (host
-/// <c>--tile</c>).  128 to start. It is a performance knob ONLY: the picture is bit-identical at every tile size,
+/// <c>--tile</c>).  It is a performance knob ONLY: the picture is bit-identical at every tile size,
 /// which is what <c>TileInvarianceTests</c> asserts, so a value that does not divide the target is legal and is
 /// deliberately tested.
 /// </param>
@@ -216,6 +242,9 @@ public readonly record struct SceneRenderOptions(
     double SmokeSizeScale = 1.0,
     double SmokeDensity = 1.0,
     int TileSize = SceneRenderOptions.DefaultTileSize,
+    int SmokeProfileExponent = SceneRenderOptions.DefaultSmokeProfileExponent,
+    SmokeRender SmokeRender = SmokeRender.Splat,
+    int SmokeResolution = SceneRenderOptions.DefaultSmokeResolution,
     int Threads = 1,
     bool SeamMask = true,
     bool BackfaceCull = true,
@@ -227,9 +256,23 @@ public readonly record struct SceneRenderOptions(
     MaskView MaskView = MaskView.Off)
 {
     /// <summary>The tile side the renderer uses unless the host says otherwise.</summary>
-    public const int DefaultTileSize = 128;
+    public const int DefaultTileSize = Pipeline.TileBinner.DefaultTileSize;
 
-    /// <summary>The anti-shimmer LOD hysteresis the PoC ships: 6 % of the boundary distance.</summary>
+    /// <summary>
+    /// The volumetric look's centre-to-edge PROFILE: a ball's optical depth is <c>k·n^p</c> with
+    /// <c>n</c> the normalised chord <c>√(1 − (d/R)²)</c>.  <b>1</b> is the physical sphere (infinite
+    /// slope at the rim — many overlapping rims read as onion rings); <b>2</b> is exactly the soft
+    /// disc's <c>1 − (d/R)²</c> the other looks draw (the default); <b>4</b> is the C¹ bump
+    /// <c>(1 − (d/R)²)²</c>, softer still.  Even values need no square root.
+    /// </summary>
+    public const int DefaultSmokeProfileExponent = 2;
+
+    /// <summary>
+    /// The SPLAT look's accumulation cell size in pixels: 1 (full), 2 (half) or 4 (quarter resolution).
+    /// </summary>
+    public const int DefaultSmokeResolution = 2;
+
+    /// <summary>The anti-shimmer LOD hysteresis the port ships: 6 % of the boundary distance.</summary>
     public const double DefaultLodHysteresis = 0.06;
 
     /// <summary>
@@ -261,8 +304,8 @@ public readonly record struct SceneRenderOptions(
     /// the eye plane.
     /// </para>
     /// <para>
-    /// The radius bound is what keeps this from becoming the whole-instance near reject H5b
-    /// deliberately removed: it can only ever fire on an object SMALLER than 200 world units — a
+    /// The radius bound is what keeps this from becoming the whole-instance near reject the
+    /// port deliberately does not have: it can only ever fire on an object SMALLER than 200 world units — a
     /// vehicle, a piece of debris, a puff — never on a scenery footprint whose bounding sphere
     /// legitimately contains the camera (<c>city</c>, <c>road</c>, the ground grid).  200 is a
     /// little over an aircraft's own span (the P-51 measures 152 world units wingtip to wingtip).
@@ -275,8 +318,7 @@ public readonly record struct SceneRenderOptions(
     /// <remarks>
     /// Spelled out rather than <c>new</c>: a record struct's implicit parameterless constructor does
     /// NOT run the primary constructor, so <c>new</c> would zero every field and quietly turn the
-    /// whole scene off.  (The same trap <see cref="CameraLens.Default"/> already carries a note
-    /// about — it cost H3 one debugging round.)
+    /// whole scene off.  (The same trap <see cref="CameraLens.Default"/> carries a note about.)
     /// </remarks>
     public static SceneRenderOptions Default { get; } = new(
         DrawScenery: true,
@@ -327,11 +369,9 @@ public readonly record struct SceneRenderOptions(
 /// centre row and slope.
 /// </summary>
 /// <remarks>
-/// R3b §7 recorded that the field CHANGED MEANING when the background stopped being a painter and became the
-/// resolve's terminal function: no pass writes these pixels any more, most of them are covered by fragments,
-/// and a pixel an opaque fragment owns never evaluates the function at all.  The old name invited a reader —
-/// and a readout — to take it for a count of painted pixels, which it has not been since R3b; the new name
-/// says it is a description of the horizon's GEOMETRY.  The <see cref="HorizonFrameStats"/> type keeps its
+/// The background is not a painter but the resolve's terminal function: no pass writes these pixels any more, most of them are covered by fragments,
+/// and a pixel an opaque fragment owns never evaluates the function at all, so the field is not a count of
+/// painted pixels but a description of the horizon's GEOMETRY.  The <see cref="HorizonFrameStats"/> type keeps its
 /// name: it still is what <see cref="HorizonRenderer.Render"/> paints on the one path that still paints.
 /// </remarks>
 /// <param name="InstancesConsidered">Instances the frame looked at.</param>
@@ -372,6 +412,13 @@ public readonly record struct SceneFrameStats(
 /// (primitive, tile) pairs the trivial accept took: a tile wholly inside a primitive, whose every
 /// pixel got coverage 1 with no edge work.
 /// </param>
+/// <param name="Candidates">Fragment candidates, summed over every worker (<see cref="DrawListStats"/>).</param>
+/// <param name="MaxTileMilliseconds">The longest single tile any worker drew.</param>
+/// <param name="TileMilliseconds">Tile time summed over every worker.</param>
+/// <param name="BinEntries">How many (primitive, tile) pairs the binner produced.</param>
+/// <param name="OpaqueMilliseconds">Opaque-pass time summed over every worker.</param>
+/// <param name="TranslucentMilliseconds">Translucent-pass time summed over every worker.</param>
+/// <param name="ResolveMilliseconds">Fragment-resolve time summed over every worker.</param>
 public readonly record struct DisplayFrameStats(
     int Primitives,
     int Opaque,
@@ -384,7 +431,14 @@ public readonly record struct DisplayFrameStats(
     long SeamPixels = 0,
     long SeamMaskInteriorPixels = 0,
     double SeamMaskMilliseconds = 0.0,
-    int WireSegments = 0);
+    int WireSegments = 0,
+    long Candidates = 0,
+    double MaxTileMilliseconds = 0.0,
+    double TileMilliseconds = 0.0,
+    int BinEntries = 0,
+    double OpaqueMilliseconds = 0.0,
+    double TranslucentMilliseconds = 0.0,
+    double ResolveMilliseconds = 0.0);
 
 /// <summary>
 /// What the frame's <see cref="DrawLayer.GroundDecal"/> tier held: the flat <c>y = 0</c> scenery, now
@@ -392,7 +446,7 @@ public readonly record struct DisplayFrameStats(
 /// </summary>
 /// <param name="Polygons">Flat polygon records emitted (a ribbon counts as a band, not here).</param>
 /// <param name="Bands">
-/// Flat LINE records and RIBBON quads emitted as a band of real world width — H15's capsules and
+/// Flat LINE records and RIBBON quads emitted as a band of real world width — capsules and
 /// ribbons, built in the ground plane and emitted as ordinary polygons.
 /// </param>
 /// <param name="Clipped">Flat records that were collected but clipped or culled away.</param>
@@ -461,7 +515,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly DisplayList _list = new();
 
     /// <summary>
-    /// R1 / the HOW stage: the list binned into tiles and rasterised opaque-first then sorted,
+    /// The HOW stage: the list binned into tiles and rasterised opaque-first then sorted,
     /// on a pool of workers.
     /// </summary>
     private readonly DisplayListDrawer _drawer = new();
@@ -504,7 +558,7 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>VECTOR MARKINGS — scratch for one record's marking planes.</summary>
     private MarkingPlaneEntry[] _planeScratch = new MarkingPlaneEntry[8];
     private ScreenVertex[] _projected = new ScreenVertex[64];
-    /// <summary>H8 addendum — the degenerate-projection watch, when a host attaches one.</summary>
+    /// <summary>The degenerate-projection watch, when a host attaches one.</summary>
     private ProjectionWatch? _watch;
 
     private MeshModel? _watchMesh;
@@ -536,7 +590,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly BackgroundField _background = new();
 
     /// <summary>
-    /// The ground-plane BAND builder: H15's widened lines and ribbons, above the list.
+    /// The ground-plane BAND builder: widened lines and ribbons, above the list.
     /// </summary>
     private readonly GroundBand _band = new();
 
@@ -704,8 +758,7 @@ public sealed class SceneRenderer : IDisposable
 
         // The ground plane's own frame constants: the flat y = 0 records are emitted into
         // DrawLayer.GroundDecal by the ORDINARY walk below, and a flat LINE or RIBBON is widened
-        // into a band ON THE PLANE first (GroundBand) — H15's construction, unchanged, moved above
-        // the display list where it belongs.
+        // into a band ON THE PLANE first (GroundBand), above the display list.
         _band.BeginFrame(
             frame.Focal,
             frame.CentreX,
@@ -782,7 +835,13 @@ public sealed class SceneRenderer : IDisposable
             // through a screen-space ordered matrix at the HOST's pitch, and --edges hard
             // quantises the area term to the classic centre sample.  Both are presentation: the
             // display list above is bit-identical under all four combinations.
-            new ResolveStyle(options.Alpha == AlphaMode.Dither, options.Edges),
+            new ResolveStyle(
+                options.Alpha == AlphaMode.Dither,
+                options.Edges,
+                // The volumetric look's pixel → view-ray model (the projection's inverse).
+                new RayModel(frame.Focal, frame.CentreX, frame.CentreY),
+                options.SmokeProfileExponent,
+                options.SmokeRender == SmokeRender.Splat ? Math.Clamp(options.SmokeResolution, 1, 8) : 0),
             // The TERMINAL FUNCTION the resolve finishes every pixel against.
             _background,
             _interiorMask.IsActive ? _interiorMask : null);
@@ -819,7 +878,14 @@ public sealed class SceneRenderer : IDisposable
                 draw.SeamPixels,
                 _interiorMask.InteriorPixels,
                 _seamMaskMilliseconds,
-                _wireSegments));
+                _wireSegments,
+                draw.Candidates,
+                draw.MaxTileMilliseconds,
+                draw.TileMilliseconds,
+                draw.BinEntries,
+                draw.OpaqueMilliseconds,
+                draw.TranslucentMilliseconds,
+                draw.ResolveMilliseconds));
     }
 
     /// <summary>Paints <see cref="Render.MaskView"/> over the world rows.</summary>
@@ -885,10 +951,10 @@ public sealed class SceneRenderer : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// One owed tidy: the pool's helpers are BACKGROUND threads (so
-    /// they never hold a process open) but they are never joined, and a renderer that is dropped
-    /// leaves them parked for ever.  The host owns one renderer for the life of the process, so
-    /// nothing was leaking in practice; a test class or a tool that builds several would.
+    /// The pool's helpers are BACKGROUND threads (so they never hold a process open); without this
+    /// call they are never joined, and a renderer that is dropped leaves them parked for ever.  The
+    /// host owns one renderer for the life of the process; a test class or a tool that builds
+    /// several needs it.
     /// </para>
     /// <para>
     /// Call it with no frame in flight — <c>Render</c> does not return until every tile is drawn, so
@@ -1071,7 +1137,7 @@ public sealed class SceneRenderer : IDisposable
         // clipped to the near plane and then projected by 1/z, so a twelve-unit canopy level with
         // the eye paints a flat wedge across the frame; see
         // SceneRenderOptions.DefaultEyeInsideSkipRadiusWorldUnits for why the radius bound is what
-        // makes this safe next to H5b's removal of the whole-instance near reject.
+        // makes this safe without a whole-instance near reject.
         double hullRadius = lod.BoundingRadius * scale;
         if (frame.Options.EyeInsideSkipRadiusWorldUnits > 0
             && hullRadius <= frame.Options.EyeInsideSkipRadiusWorldUnits
@@ -1272,8 +1338,8 @@ public sealed class SceneRenderer : IDisposable
             && flags[_watchRecord];
 
         // Opcode 4 is not a shape: it is a per-class FAR CALLBACK stored in record[+3..+6]
-        // (mesh_poly_emit_effect_cb @image@0x1B55A).  `explosio`'s WHOLE mesh is one such record, so
-        // every explosion in the port was INVISIBLE.  Its callback resolves to
+        // (mesh_poly_emit_effect_cb @image@0x1B55A).  `explosio`'s WHOLE mesh is one such record, and
+        // drawing nothing for it would make every explosion invisible.  Its callback resolves to
         // deferred_effect_render @image@0x03E18, whose dominant arm draws a palette-7 disc growing 8
         // → 28 world units; the port draws that, softly — see EffectLook.
         if (face.Primitive == MeshPrimitive.Effect)
@@ -1315,7 +1381,7 @@ public sealed class SceneRenderer : IDisposable
         // The record's APPEARANCE, resolved once and carried by every primitive it emits.  A
         // translucent record joins its instance's overlap GROUP with CombineRule.Max, which the HOW
         // stage turns into the one-blend-per-group stamp; an opaque one records CombineRule.Add (a
-        // tessellated surface of one instance) and R1's HOW ignores it.
+        // tessellated surface of one instance) and the HOW stage ignores it.
         _list.Style = new PrimitiveStyle
         {
             // Or the contrast colour under --face-colors contrast.  A flat ground decal keeps its
@@ -1346,19 +1412,24 @@ public sealed class SceneRenderer : IDisposable
                 // A soft disc's coverage varies per pixel, so it must NOT join an overlap group —
                 // the group exists to stop two records of one object double-blending a FLAT
                 // coverage, and it would freeze the falloff at the first record that touched a
-                // pixel.  It composites `over` instead.
-                if (frame.Options.SoftEffects && EffectLook.Soft(mesh.Basename))
+                // pixel.  It composites `over` instead.  Under --alpha off a soft disc is SOLID, as
+                // every other record is.
+                if (frame.Options.SoftEffects && frame.Options.Alpha != AlphaMode.Off && EffectLook.Soft(mesh.Basename))
                 {
                     _list.Style.Profile = CoverageProfile.Radial;
                     _list.Style.Combine = CombineRule.Over;
                     _list.Style.Group = 0;
+                    if (frame.Options.SmokeRender != SmokeRender.Disc)
+                    {
+                        return EmitBallRecord(face, frame, scale);   // the volumetric / splat looks
+                    }
                 }
 
                 return EmitDiscRecord(face, frame, scale);
 
             case MeshPrimitive.Line:
-                // A flat LINE is a band ON THE GROUND PLANE (H15's capsule); every other line is
-                // the screen-space capsule of H15/H17.
+                // A flat LINE is a band ON THE GROUND PLANE ; every other line is
+                // a screen-space capsule.
                 return flat
                     ? EmitGroundLineRecord(mesh, indices, frame)
                     : EmitLineRecord(mesh, indices, frame);
@@ -1706,12 +1777,11 @@ public sealed class SceneRenderer : IDisposable
     /// <param name="frame">The frame's camera and target geometry.</param>
     /// <returns>Whether a primitive was appended.</returns>
     /// <remarks>
-    /// H15's <c>GroundLayer.AddCapsule</c>, unchanged in substance and moved above the display list:
-    /// the class's physical width (<see cref="LineWidthModel.WidthFeetFor"/>, with its per-mesh
+    /// The class's physical width (<see cref="LineWidthModel.WidthFeetFor"/>, with its per-mesh
     /// overrides), widened to the on-screen floor by the separation the band's own edges SUBTEND
     /// (<see cref="GroundBand"/>), built in the ground plane with round caps.  A ground decal is
     /// never a THREAD — <see cref="LineWidthModel.IsThread"/> is false for every class a flat
-    /// record can carry (road, river, mark, line) — so the sub-floor dimming of H17 cannot apply
+    /// record can carry (road, river, mark, line) — so the tracer's sub-floor dimming cannot apply
     /// here and is not consulted.
     /// </remarks>
     private bool EmitGroundLineRecord(MeshModel mesh, int[] indices, in FrameContext frame)
@@ -1893,11 +1963,11 @@ public sealed class SceneRenderer : IDisposable
     /// <c>R·f/z</c>, floored at <see cref="TracerHalo.FloorPixelsFor"/> so a distant burst keeps a
     /// visible bloom, and capped at <see cref="TracerHalo.MaxRadiusFraction"/> of the target width
     /// so a round passing the canopy cannot cost a whole screen fill.  The floor is the same
-    /// "widen, don't dim" rule an earlier pass gave the capsule — a tracer is a light source, not a surface.
+    /// "widen, don't dim" rule the capsule follows — a tracer is a light source, not a surface.
     /// </para>
     /// <para>
     /// The colour is the record's own palette entry (<c>bullet</c>'s <c>.PNT</c> stream says
-    /// palette 32, H15 §7) unless <see cref="TracerHalo.ColorIndex"/> names another.
+    /// palette 32) unless <see cref="TracerHalo.ColorIndex"/> names another.
     /// </para>
     /// </remarks>
     private void EmitTracerHalo(
@@ -2012,6 +2082,68 @@ public sealed class SceneRenderer : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Emits one soft disc record as a VIEW-SPACE BALL for the volumetric and splat looks
+    /// (<see cref="SmokeRender"/>): the record's centre and radius in view units, plus the projected
+    /// centre and a CONSERVATIVE screen radius for binning (the sphere's silhouette is bounded by
+    /// <c>R·f/(z − R)</c> when the eye is outside it).  A ball whose front reaches the near plane is
+    /// still emitted — the raster clips the chord at the plane — but one that contains the eye is
+    /// not: inside the puff the whole frame would be one flat layer, and the original's disc is not
+    /// drawn there either (<c>v.Z &lt; NearPlaneWorldUnits</c> in <see cref="EmitDiscRecord"/>).
+    /// </summary>
+    private bool EmitBallRecord(in MeshFace face, in FrameContext frame, double scale)
+    {
+        Vec3 v = _viewVertices[face.Indices[0]];
+        double radius = face.Radius * scale;
+        if (v.Z < NearPlaneWorldUnits || !(radius > 0.0))
+        {
+            return false;
+        }
+
+        double front = Math.Max(v.Z - radius, NearPlaneWorldUnits);
+        double screenRadius = radius * frame.Focal / front;
+
+        // The silhouette's exact screen extents (FragmentRaster.AccumulateBall's own quadratics):
+        // columns where (R² − Cz²)u² + 2·Cx·Cz·u + (R² − Cx²) > 0, rows likewise in v with Cy.
+        if (!Silhouette(v.X, v.Z, radius, out double uLo, out double uHi)
+            || !Silhouette(v.Y, v.Z, radius, out double vLo, out double vHi))
+        {
+            return false;
+        }
+
+        // SPLAT: a tile's cell window has a one-cell APRON for the bilinear upsample, so a ball
+        // must be binned into every tile whose apron it touches: the bounds grow by one cell.
+        double apron = frame.Options.SmokeRender == SmokeRender.Splat ? frame.Options.SmokeResolution + 1.0 : 0.0;
+        _list.AddBall(
+            Project(v, frame), screenRadius, v, radius, v.Z,
+            frame.CentreX + (uLo * frame.Focal) - apron, frame.CentreY - (vHi * frame.Focal) - apron,
+            frame.CentreX + (uHi * frame.Focal) + apron, frame.CentreY - (vLo * frame.Focal) + apron);
+        return true;
+    }
+
+    /// <summary>
+    /// The tangent-ray interval of a sphere along one view axis: <c>(R² − Cz²)t² + 2·Ca·Cz·t + (R² − Ca²) > 0</c>
+    /// between its roots (<c>Ca</c> the centre's coordinate on that axis).  False when the sphere reaches
+    /// the eye plane, where there is no bounded silhouette.
+    /// </summary>
+    private static bool Silhouette(double ca, double cz, double radius, out double lo, out double hi)
+    {
+        double a = (radius * radius) - (cz * cz);
+        double b = 2.0 * ca * cz;
+        double c = (radius * radius) - (ca * ca);
+        double d = (b * b) - (4.0 * a * c);
+        lo = hi = 0.0;
+        if (!(a < 0.0) || !(d > 0.0))
+        {
+            return false;
+        }
+
+        double s = Math.Sqrt(d);
+        lo = (-b + s) / (2.0 * a);      // a < 0: the roots come out swapped
+        hi = (-b - s) / (2.0 * a);
+        return true;
+    }
+
     /// <summary>Emits one DISC record.</summary>
     /// <param name="face">The record.</param>
     /// <param name="frame">The frame's camera and target geometry.</param>
@@ -2051,7 +2183,7 @@ public sealed class SceneRenderer : IDisposable
     /// <returns>Whether a primitive was appended.</returns>
     /// <remarks>
     /// <para>
-    /// <see cref="EffectLook"/> carries the derivation.  The sim now hands the instance its
+    /// <see cref="EffectLook"/> carries the derivation.  The sim hands the instance its
     /// record's AGE, FORK byte and SEQUENCE (<c>CombatSceneObjects.Live</c>), so both of
     /// <c>deferred_effect_render @image@0x03E18</c>'s arms are drawn: the growing disc plus its
     /// eight-shard ring, and the six-disc particle burst plus its sixteen shards / the
@@ -2093,7 +2225,7 @@ public sealed class SceneRenderer : IDisposable
         double perWorldUnit = scale * frame.Focal / v.Z;
 
         // Every primitive an effect anchor emits is a SOFT, self-contained blob: it
-        // composites `over` and joins no overlap group, exactly as the pre-R1 paints did.
+        // composites `over` and joins no overlap group.
         _list.Style = new PrimitiveStyle
         {
             Color = _palette[EffectLook.ExplosionColorIndex],
@@ -2109,7 +2241,7 @@ public sealed class SceneRenderer : IDisposable
         };
 
         // An anchor with no record behind it (the host's --effect-probe, or a class whose callback
-        // the port does not model) keeps H5b's ageless mid-life disc.
+        // the port does not model) keeps the ageless mid-life disc.
         int age = _effectAge;
         if (age < 0)
         {

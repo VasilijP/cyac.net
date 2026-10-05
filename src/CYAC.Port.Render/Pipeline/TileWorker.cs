@@ -17,9 +17,8 @@ namespace CYAC.Port.Render.Pipeline;
 /// </para>
 /// <para>
 /// <b>What stays here</b> is what is NOT a rasterisation decision: which pass a primitive belongs
-/// to, what its sort key is, and how a capsule's two endpoints become an outline.  The stamp map
-/// went with the blend-stamp buffer; <see cref="CombineRule.Max"/> is resolved per pixel in the
-/// fragment resolve.
+/// to, what its sort key is, and how a capsule's two endpoints become an outline.
+/// <see cref="CombineRule.Max"/> is resolved per pixel in the fragment resolve.
 /// </para>
 /// </remarks>
 internal sealed class TileWorker
@@ -34,11 +33,39 @@ internal sealed class TileWorker
     private readonly ScreenVertex[] _capsule = new ScreenVertex[(2 * CapSegments) + 2];
     private readonly FragmentRaster _raster = new();
 
+    // The per-primitive pixel census is accumulated per worker and summed into the list once per
+    // frame, so tiles never contend on a shared counter.  Grow-only, cleared per frame over the
+    // list's count.
+    private long[] _pixelsByPrimitive = [];
+
+    /// <summary>This worker's per-primitive pixel counts for the frame (valid to <c>list.Count</c>).</summary>
+    public long[] PixelsByPrimitive => _pixelsByPrimitive;
+
+    /// <summary>Clears the per-primitive counts for a list of <paramref name="count"/> primitives.</summary>
+    public void BeginCensus(int count)
+    {
+        if (_pixelsByPrimitive.Length < count)
+        {
+            _pixelsByPrimitive = new long[Math.Max(count, _pixelsByPrimitive.Length * 2)];
+        }
+
+        Array.Clear(_pixelsByPrimitive, 0, count);
+    }
+
     /// <summary>This worker's rasteriser.</summary>
     /// <remarks>
     /// There is ONE (<see cref="FragmentRaster"/>).
     /// </remarks>
     public FragmentRaster Raster => _raster;
+
+    /// <summary><see cref="Stopwatch"/> ticks this worker spent in the opaque pass, the translucent pass and the tile resolve.</summary>
+    public long OpaqueTicks { get; private set; }
+
+    /// <summary>See <see cref="OpaqueTicks"/>.</summary>
+    public long TranslucentTicks { get; private set; }
+
+    /// <summary>See <see cref="OpaqueTicks"/>.</summary>
+    public long ResolveTicks { get; private set; }
 
     /// <summary>Pixels this worker's <see cref="PrimitiveKind.Halo"/> primitives blended.</summary>
     public long HaloPixels { get; private set; }
@@ -66,6 +93,9 @@ internal sealed class TileWorker
         _raster.BeginFrame(depth, targetWidth, targetHeight, style, background, mask);
         HaloPixels = 0;
         HaloTicks = 0;
+        OpaqueTicks = 0;
+        TranslucentTicks = 0;
+        ResolveTicks = 0;
     }
 
     /// <summary>Draws one tile: its opaque bin, then its translucent bin.</summary>
@@ -75,10 +105,10 @@ internal sealed class TileWorker
     /// <param name="opaque">Its opaque primitives, in submission order.</param>
     /// <param name="translucent">Its translucent primitives, in the frame's sort order.</param>
     /// <remarks>
-    /// The two passes are R1's, restricted to one tile: opaque first in SUBMISSION order writing
-    /// depth (which is what keeps a depth TIE between two coplanar decals resolving the same way on
-    /// both sides of a tile boundary — H12 §4 point 2), then everything else in the frame's total
-    /// sort order, depth-tested and writing no depth.
+    /// Two passes, restricted to one tile: opaque first in SUBMISSION order writing depth (which is
+    /// what keeps a depth TIE between two coplanar decals resolving the same way on both sides of a
+    /// tile boundary), then everything else in the frame's total sort order, depth-tested and
+    /// writing no depth.  Volumetric balls are drawn last, near to far.
     /// </remarks>
     public void DrawTile(
         in PixelTarget target,
@@ -90,25 +120,39 @@ internal sealed class TileWorker
         FragmentRaster raster = Raster;
         raster.BeginTile(rect.X, rect.Y, rect.Width, rect.Height);
 
+        long phase = Stopwatch.GetTimestamp();
         ReadOnlySpan<DisplayPrimitive> primitives = list.Primitives;
         for (int k = 0; k < opaque.Length; k++)
         {
             int i = opaque[k];
             long before = raster.PixelsWritten;
             DrawOne(target, list, i, in primitives[i], writeDepth: true);
-            list.AddPixels(i, raster.PixelsWritten - before);
+            _pixelsByPrimitive[i] += raster.PixelsWritten - before;
         }
 
+        long afterOpaque = Stopwatch.GetTimestamp();
+        OpaqueTicks += afterOpaque - phase;
+        phase = afterOpaque;
+        // The balls go last and NEAR → FAR (the bin is far → near): the volumetric smoke composites
+        // front to back per pixel, so a near dark column hides a far light one, and the split at the
+        // nearest fragment sees every stored fragment.
+        bool balls = false;
         for (int k = 0; k < translucent.Length; k++)
         {
             int i = translucent[k];
             ref readonly DisplayPrimitive primitive = ref primitives[i];
+            if (primitive.Kind == PrimitiveKind.Ball)
+            {
+                balls = true;
+                continue;
+            }
+
             bool halo = primitive.Kind == PrimitiveKind.Halo;
             long tick = halo ? Stopwatch.GetTimestamp() : 0;
             long before = raster.PixelsWritten;
             DrawOne(target, list, i, in primitive, writeDepth: false);
             long written = raster.PixelsWritten - before;
-            list.AddPixels(i, written);
+            _pixelsByPrimitive[i] += written;
             if (halo)
             {
                 HaloPixels += written;
@@ -116,7 +160,27 @@ internal sealed class TileWorker
             }
         }
 
+        if (balls)
+        {
+            for (int k = translucent.Length - 1; k >= 0; k--)
+            {
+                int i = translucent[k];
+                ref readonly DisplayPrimitive primitive = ref primitives[i];
+                if (primitive.Kind != PrimitiveKind.Ball)
+                {
+                    continue;
+                }
+
+                long before = raster.PixelsWritten;
+                DrawOne(target, list, i, in primitive, writeDepth: false);
+                _pixelsByPrimitive[i] += raster.PixelsWritten - before;
+            }
+        }
+
+        long afterTranslucent = Stopwatch.GetTimestamp();
+        TranslucentTicks += afterTranslucent - phase;
         raster.EndTile(target);
+        ResolveTicks += Stopwatch.GetTimestamp() - afterTranslucent;
     }
 
     private void DrawOne(
@@ -192,6 +256,20 @@ internal sealed class TileWorker
 
                 break;
 
+            case PrimitiveKind.Ball:
+                // The volumetric look accumulates optical depth instead of emitting a fragment; the
+                // splat look draws a sprite into the reduced-resolution buffer.
+                if (Raster.SplatMode)
+                {
+                    Raster.SplatBall(primitive.Ball, primitive.ScalarB, primitive.Color, primitive.BallDensity);
+                }
+                else
+                {
+                    Raster.AccumulateBall(primitive.Ball, primitive.ScalarB, primitive.Color, primitive.BallDensity);
+                }
+
+                break;
+
             case PrimitiveKind.Halo:
                 Raster.BlendHaloSegment(
                     target,
@@ -218,7 +296,7 @@ internal sealed class TileWorker
     /// <param name="paint">Its resolved colour and coverage.</param>
     /// <param name="writeDepth">Whether it may stamp the depth buffer.</param>
     /// <remarks>
-    /// The half-widths are the WHAT stage's (a physical width projected, floored on screen — port
+    /// The half-widths are the WHAT stage's (a physical width projected, floored on screen);
     /// turning them into an outline is pure geometry and belongs here.  Because
     /// <c>1/z</c> is exactly affine in screen space along the projected segment, the outline gets a
     /// real depth plane rather than one depth and cannot z-fight along its own length.  The outline

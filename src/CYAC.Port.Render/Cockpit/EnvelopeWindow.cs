@@ -11,25 +11,21 @@ namespace CYAC.Port.Render.Cockpit;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The drawer is <c>image@0x0EB86</c> — the function the project still calls
-/// <c>cockpit_horizon_compass_draw</c>, a misnomer W0 disproved (the dispatch at
-/// <c>image@0x0EA9D</c> is <c>test byte [0xF1CB],1 / call → 0x0EB86</c>, and the bit→window mapping
-/// was measured one bit at a time).  It is handed the slot cursor
+/// The drawer is <c>image@0x0EB86</c> (the dispatch at <c>image@0x0EA9D</c> is
+/// <c>test byte [0xF1CB],1 / call → 0x0EB86</c>).  It is handed the slot cursor
 /// <c>g_cockpit_draw_row [0xBCF4]</c> as its argument (<c>image@0x0EAA4</c>), which is why the
 /// window moves between design columns 4 and 128.
 /// </para>
 /// <para>
-/// <b>The axes are AIRSPEED (x) and ALTITUDE (y), and the G-load selects the CURVE.</b> The brief
-/// warned against assuming the plot is "G against altitude just because those are the two numbers
-/// printed under it", and the bytes agree that it is not:
+/// <b>The axes are AIRSPEED (x) and ALTITUDE (y), and the G-load selects the CURVE.</b>  The plot
+/// is not G against altitude, even though those are the two numbers printed under it:
 /// </para>
 /// <list type="bullet">
 /// <item>the record is <c>fme_record_lookup_by_key(&amp;g_aircraft_master_struct, [0xF06F])</c>
 /// (<c>image@0x0EC17..0x0EC1E</c>) — keyed on <c>g_player_gload_int</c>, the INTEGER load factor, so
 /// the drawn curve is the V-n envelope's slice for the G the aeroplane is pulling right now;</item>
-/// <item>each point's screen x comes from <c>rec.points[i].x</c>, which
-/// KNOWN_FIELDS["FlightModelEnvelopeRecord"]</c> gives as <b>airspeed in feet per
-/// second</b>, scaled by <c>0x38 / [0xF0BE]</c> (<c>image@0x0EC4C..0x0EC5E</c>);</item>
+/// <item>each point's screen x comes from <c>rec.points[i].x</c> — <b>airspeed in feet per
+/// second</b> — scaled by <c>0x38 / [0xF0BE]</c> (<c>image@0x0EC4C..0x0EC5E</c>);</item>
 /// <item>each point's screen y comes from <c>rec.points[i].y</c> — <b>altitude in units of 8 ft</b> —
 /// scaled by <c>0x23 / [0xF0C0]</c> and measured UP from the content's bottom row
 /// (<c>image@0x0EC67..0x0EC7C</c>);</item>
@@ -45,11 +41,9 @@ namespace CYAC.Port.Render.Cockpit;
 /// at and the altitude is only the marker's y.  The x axis — airspeed — is never printed.
 /// </para>
 /// <para>
-/// <b>Verified against the original, seven frames, three aircraft, both slots</b> — states this law
-/// in Python, reads the aircraft's envelope out of the data tree and diffs the prediction against the
-/// captured pixels: a captured frame of the original (MiG-21 at
-/// column 4), the five <c>a captured frame</c> (F-4E at column 128) and
-/// <c>a captured frame</c> (P-51D at column 4) all PASS, marker included.
+/// <b>Checked against captured frames of the original</b> — seven frames, three aircraft (MiG-21
+/// and P-51D at column 4, F-4E at column 128), both slots: the law, fed the aircraft's envelope from
+/// the data tree, predicts every pixel, marker included.
 /// </para>
 /// </remarks>
 public static class EnvelopeWindow
@@ -66,7 +60,7 @@ public static class EnvelopeWindow
     /// </summary>
     /// <remarks>
     /// 35 of 48, not 48: the curve never reaches the top of the face.  That is the drawer's own
-    /// constant, and the atlas agrees — the MiG-21's <c>+1 G</c> peak lands on design row 45, which
+    /// constant, and captured frames agree — the MiG-21's <c>+1 G</c> peak lands on design row 45, which
     /// is 32 rows above the baseline, not 48.
     /// </remarks>
     public const int PlotHeight = 0x23;
@@ -155,17 +149,11 @@ public static class EnvelopeWindow
     /// <returns>The palette index the 2 × 2 block is painted in this frame.</returns>
     /// <remarks>
     /// <para>
-    /// **REFUTED, W4,
-    /// measured.**  <c>[0xC332]</c> is not a mode byte at all: it is <c>+2</c> of
-    /// <c>g_scene_render_context [0xC330]</c>, and at runtime it is a MONOTONIC PER-FRAME COUNTER.
-    /// Twelve consecutive instants 0.25 M instructions apart — run A,
-    /// dumps <c>a captured frame</c> — read <c>0x00AB, 0x00AC, 0x00AD … 0x00B5</c>, one per
-    /// frame, while the 2 × 2 marker in the paired screenshots alternates palette 15, 7, 15, 7, 15,
-    /// … So <c>and ax,1</c> at <c>image@0x0ED92</c> is a FRAME PARITY test and the marker flashes.
-    /// The same aeroplane in the same frame gives both colours across the atlas —
-    /// <c>21_mig21_cfg01_target.png</c> and four of the five <c>b_f4_*</c> frames show white,
-    /// <c>a_mig21_110.png</c> and two <c>b_f4_*</c> frames show grey — which is exactly what a blink
-    /// looks like when it is sampled.
+    /// <c>[0xC332]</c> is not a mode byte: it is <c>+2</c> of <c>g_scene_render_context [0xC330]</c>,
+    /// and at runtime it is a MONOTONIC PER-FRAME COUNTER — consecutive frames of the running original
+    /// read <c>0x00AB, 0x00AC, 0x00AD … 0x00B5</c> while the 2 × 2 marker alternates palette 15, 7,
+    /// 15, 7, …  So <c>and ax,1</c> at <c>image@0x0ED92</c> is a FRAME PARITY test and the marker
+    /// flashes.
     /// </para>
     /// <para>
     /// The dim phase's colour word is <c>0xFE07</c>, not <c>0xFF07</c>: <c>AH != 0xFF</c> is the
@@ -248,7 +236,7 @@ public static class EnvelopeWindow
     /// <remarks>
     /// <c>gfx_filled_scanline_rect(x = windowX + 4, y = [0xBCFE], w = pivotX − windowX − 4, h =
     /// 0x30, colour = 0xFF0C)</c> — <c>image@0x0ECB1..0x0ECC2</c>, PASCAL arg order.
-    /// Measured on the atlas: columns 8..34 for the MiG-21's <c>+1 G</c> curve, whose peak plots
+    /// In captured frames: columns 8..34 for the MiG-21's <c>+1 G</c> curve, whose peak plots
     /// at column 35.
     /// </remarks>
     public static PanelRect LeftRegion(int pivotColumn, int windowX) => new(
@@ -344,17 +332,14 @@ public static class EnvelopeWindow
     /// and <c>image@0x0EBE4</c> picks between them on <c>(i16)(altitude &gt;&gt; 16) &lt; 0x100</c> —
     /// i.e. below 65,536 ft the number is printed as an UNSIGNED WORD and above it as a signed long.
     /// The difference only shows below sea level, where the original prints the 16-bit wrap; reproduced
-    /// here because it is what the instrument does.  the port fills <c>[0x3BE2]</c> for both forms and
+    /// here because it is what the instrument does.  The port fills <c>[0x3BE2]</c> for both forms and
     /// passes the 16-bit value for the word form (<see cref="InFlightStrings.EnvelopeFooterFormat"/>
     /// says why).
     /// </para>
     /// <para>
-    /// Measured, to the character: <c>" 1 G    2647 FT"</c> on
-    /// a captured frame of the original and
-    /// <c>" 1 G   24988 FT"</c> on <c>a captured frame</c>, both OCR'd with the game's own
-    /// The brief read the leading blank as a
-    /// two-column field and asked for it to be confirmed "from the formatter's own bytes": it IS
-    /// <c>%2d</c>, and the three blanks after the <c>G</c> are literal.
+    /// Captured frames of the original read, to the character, <c>" 1 G    2647 FT"</c> and
+    /// <c>" 1 G   24988 FT"</c>: the leading blank is the <c>%2d</c> field, and the three blanks after
+    /// the <c>G</c> are literal.
     /// </para>
     /// </remarks>
     public static string Footer(InFlightStrings strings, int loadFactorG, int altitudeQ8)

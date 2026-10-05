@@ -134,7 +134,7 @@ public sealed partial class FlightRasterizer
     /// What the last frame's BACKGROUND FUNCTION would paint over the whole target.
     /// </summary>
     /// <remarks>
-    /// With <see cref="SceneFrameStats.BackgroundIfPainted"/>: since R3b the background is the
+    /// With <see cref="SceneFrameStats.BackgroundIfPainted"/>: the background is the
     /// fragment resolve's TERMINAL FUNCTION and no pass paints it, so these are not counts of
     /// painted pixels — they describe the horizon's geometry.  Most of the "sky" pixels a frame
     /// reports here are covered by scenery.
@@ -236,6 +236,12 @@ public sealed partial class FlightRasterizer
     /// <returns>Whether a presented pose exists.</returns>
     public bool TryGetPresentedPose(ushort objectRef, out PoseSmoother.Pose pose)
     {
+        // The frame cache (the ramped pose) first.
+        if (_framePoses.TryGetValue(objectRef, out pose))
+        {
+            return true;
+        }
+
         if (_smoothObjects && _smoother.TryGetPresented(objectRef, out pose))
         {
             return true;
@@ -245,12 +251,182 @@ public sealed partial class FlightRasterizer
         return false;
     }
 
-    /// <summary><see cref="PresentedFeet"/> with the angles, for the map's chevrons.</summary>
+    /// <summary>
+    /// Starts the frame's presented poses: the smoother's frame, the per-frame pose cache and the
+    /// entity sampler, with the steps-ahead read from the presenter right after this frame's steps ran.
+    /// </summary>
+    /// <remarks>
+    /// Steps ahead = <c>PendingTicks / StepTicks</c> × the time-compression step multiplier (a 4×
+    /// frame runs four steps per step-time, so its motion per step-time is four steps).  Zero when
+    /// extrapolation is off.  While the ESC menu pauses the session nothing steps and the remainder
+    /// is frozen, so the paused frame is drawn at exactly the pose the last flying frame had.
+    /// </remarks>
+    private void BeginPresentationFrame()
+    {
+        _smoother.BeginFrame();
+        _framePoses.Clear();
+        double ahead = _motionExtrapolation
+            ? _session.PendingStepFraction * _session.Clock.StepsPerPresentedFrame
+            : 0.0;
+        _sampler.BeginFrame(ahead);
+    }
+
+    /// <summary>
+    /// The player's DRAWN pose this frame: the float kernel's sample in <c>classic.float</c> /
+    /// <c>free-float</c>, the snapshot's raw integer pose in <c>classic</c>.
+    /// </summary>
+    /// <param name="view">The frame's flight snapshot.</param>
+    /// <remarks>
+    /// <c>classic</c> is the original's look, the raw 51.2 Hz integer pose repeated between steps; the two float
+    /// modes present the float kernel's sample.  The float sample follows the <c>motion-ramp</c> setting:
+    /// <c>rate-ramp</c> (opt-in; frozen is the default) ramps its slope too.
+    /// </remarks>
+    private PoseSmoother.Pose PresentPlayer(in FlightSnapshot view)
+    {
+        // CLASSIC.FLOAT / FREE-FLOAT physics: the pose is the float kernel's own state sampled at the
+        // presenter's remainder on a copy — `classic.float` ramps the integer law's own step increment
+        // linearly (FloatFlightKernel.SampleSameDynamics), `free-float` advances the continuous laws
+        // (FloatFlightKernel.Sample).
+        if (!PresentPlayerRaw && _session.FloatView(_motionExtrapolation, _sampler.RateRamp) is { } floating)
+        {
+            return new PoseSmoother.Pose(
+                floating.XFeet,
+                floating.YFeet,
+                floating.ZFeet,
+                floating.HeadingDegrees,
+                floating.PitchDegrees,
+                floating.RollDegrees);
+        }
+
+        // CLASSIC: the raw integer pose, whatever --motion-smoothing says.
+        return new PoseSmoother.Pose(
+            view.X / 256.0,
+            view.Y / 256.0,
+            view.Z / 256.0,
+            view.HeadingDegrees,
+            view.PitchDegrees,
+            view.RollDegrees);
+    }
+
+    /// <summary>
+    /// Whether this frame's PLAYER is drawn ahead of the newest step: motion smoothing on AND a float
+    /// engine active (<c>classic</c> draws the raw integer pose).  The circling view's clock follows
+    /// it, so the orbit and the aeroplane it orbits agree.
+    /// </summary>
+    private bool PlayerDrawnAhead =>
+        !PresentPlayerRaw
+        && _motionExtrapolation && _session.Kernel.Active != Core.Sim.Flight.Float.ActiveKernel.Classic;
+
+    /// <summary>
+    /// <c>--present-player raw</c> (movie only): draw the player's aeroplane, and the camera that follows
+    /// it, from the RAW integer pose at the step boundary whatever engine runs — the <c>classic</c> look
+    /// (the original's 51.22 Hz stepping) for a comparison shot of a <c>classic.float</c> log.
+    /// Presentation only: <c>classic</c> and <c>classic.float</c> run the same simulation byte for byte, so only
+    /// the drawing differs.
+    /// </summary>
+    public bool PresentPlayerRaw { get; set; }
+
+    /// <summary>
+    /// The movie's camera track, asked for this frame's camera before the normal view rig; null (or a null
+    /// answer) keeps the rig.  Presentation only, like <c>--camera</c>.
+    /// </summary>
+    public Func<CameraSourceFrame, CameraPose?>? CameraSource { get; set; }
+
+    /// <summary>
+    /// The PRESENTED pose of a pool object (extrapolated when motion smoothing is on), for a camera track
+    /// locked on an object; null when the reference is not a live object.
+    /// </summary>
+    /// <param name="objectRef">The pool object reference.</param>
+    public CameraSubject? ObjectSubject(ushort objectRef) =>
+        _session.Mission is { } mission ? PoolSubject(mission, objectRef) : null;
+
+    /// <summary>
+    /// A camera subject from a drawn player pose.  With the raw pose this is exactly
+    /// <see cref="CameraSubject.FromSnapshot"/> (the same divisions and the same degree→radian
+    /// products), so <c>--motion-smoothing off</c> builds the raw-pose camera exactly.
+    /// </summary>
+    /// <param name="pose">The drawn pose.</param>
+    private static CameraSubject PlayerSubject(in PoseSmoother.Pose pose) => new(
+        pose.X,
+        pose.Y,
+        pose.Z,
+        pose.HeadingDegrees,
+        pose.PitchDegrees * Math.PI / 180.0,
+        pose.RollDegrees * Math.PI / 180.0);
+
+    /// <summary>
+    /// One pool object's DRAWN pose this frame: the entity sampler's forward ramp for an every-step mover or
+    /// a projectile (<see cref="EntitySampler.TrySamplePool"/>, from the session's
+    /// <see cref="FlightSession.PoolMotion"/> ledger), else the pose smoother (a coarse mover,
+    /// <c>--smooth-objects</c>), else the raw sim pose.  Cached per frame, so a camera anchored to the object, its
+    /// mesh, its label, its map glyph and its scope blip agree.
+    /// </summary>
+    /// <param name="objectRef">The pool object.</param>
+    /// <param name="classRef">Its class record — the smoother's identity tag.</param>
+    /// <param name="raw">The sim's pose.</param>
+    /// <param name="now">Simulated seconds (the smoother's clock).</param>
+    /// <remarks>
+    /// The smoother is fed every object every frame (it keeps its own per-object history for the coarse updates), and
+    /// its output is used only when the sampler does not ramp the object — the two are complementary: an
+    /// every-step mover is exactly what the smoother draws raw.
+    /// </remarks>
+    private PoseSmoother.Pose PresentPool(ushort objectRef, ushort classRef, in PoseSmoother.Pose raw, double now)
+    {
+        if (_framePoses.TryGetValue(objectRef, out PoseSmoother.Pose cached))
+        {
+            return cached;
+        }
+
+        PoseSmoother.Pose pose = raw;
+        if (_smoothObjects)
+        {
+            pose = _smoother.Present(objectRef, classRef, in raw, now);
+        }
+
+        if (_motionExtrapolation
+            && _sampler.TrySamplePool(_session.PoolMotion, objectRef, in raw, out PoseSmoother.Pose ramped, out _))
+        {
+            pose = ramped;
+        }
+
+        _framePoses[objectRef] = pose;
+        return pose;
+    }
+
+    /// <summary>
+    /// The pose an object was drawn at this frame (the frame cache <see cref="PresentPool"/> fills), for the
+    /// in-world designator labels and the map's chevrons; the smoother's or the raw pose for an object the frame has
+    /// not presented.
+    /// </summary>
+    /// <param name="live">The object.</param>
+    private PoseSmoother.Pose DrawnPose(in CombatSceneObject live) => PresentedPose(in live);
+
+    /// <summary>
+    /// The pose an object was DRAWN at in the last presented frame (the per-frame cache every consumer
+    /// reads), for the entity-evenness metrics; false when the object was not presented.
+    /// </summary>
+    /// <param name="objectRef">The pool object.</param>
+    /// <param name="pose">The drawn pose.</param>
+    public bool TryGetDrawnPose(ushort objectRef, out PoseSmoother.Pose pose) =>
+        _framePoses.TryGetValue(objectRef, out pose);
+
+    /// <summary>
+    /// Every grey round drawn in the last presented frame: its key (<c>burst id &lt;&lt; 16 | index</c>) and
+    /// its drawn position in world units, for the rounds evenness metric.
+    /// </summary>
+    public IReadOnlyList<(long Key, double X, double Y, double Z)> DrawnRounds => _drawnRounds;
+
+    /// <summary>
+    /// <see cref="PresentedFeet"/> with the angles, for the map's chevrons: the frame cache first (the ramped pose
+    /// the mesh was drawn at), then the smoother, then the raw pose.
+    /// </summary>
     private PoseSmoother.Pose PresentedPose(in CombatSceneObject live) =>
-        _smoothObjects && _smoother.TryGetPresented(live.ObjectRef, out PoseSmoother.Pose pose)
-            ? pose
-            : new PoseSmoother.Pose(
-                live.X, live.Y, live.Z, live.HeadingDegrees, live.PitchDegrees, live.RollDegrees);
+        _framePoses.TryGetValue(live.ObjectRef, out PoseSmoother.Pose drawn)
+            ? drawn
+            : _smoothObjects && _smoother.TryGetPresented(live.ObjectRef, out PoseSmoother.Pose pose)
+                ? pose
+                : new PoseSmoother.Pose(
+                    live.X, live.Y, live.Z, live.HeadingDegrees, live.PitchDegrees, live.RollDegrees);
 
     /// <summary>
     /// THE LIVE GUNNERY TRAIL the three round rows of the settings dialog write, created on demand so that a
@@ -289,6 +465,9 @@ public sealed partial class FlightRasterizer
     /// after a fate trigger, where an interior choice becomes the circling death camera.
     /// </summary>
     public ViewMode EffectiveView { get; private set; }
+
+    /// <summary>The last frame's dynamic scene instances (the drawn scale of every object).</summary>
+    internal IReadOnlyList<SceneInstance> LastDynamicInstances => _snapshot?.Dynamic ?? [];
 
     /// <summary>How many COMBAT pool objects the last frame drew.</summary>
     public int CombatInstances => _combatInstances;
@@ -517,10 +696,37 @@ public sealed partial class FlightRasterizer
         // after the flight kernel stopped — is a state the original never presents.
         bool playerAtRest = _session.Fate is { Enabled: true, Passive: false, Phase: PlayerFatePhase.Wreck or PlayerFatePhase.Ended };
         _orphanShadows.Clear();
+        _scaledShadows.Clear();
         ushort playerShadow = 0;
+
+        // model-scale: the aircraft classes (and the shadows of aircraft) drawn at mesh scale × the factor.
+        double modelScale = mission.ModelScaleFactor;
+        Core.Model.World.ModelScaleClasses? scaledClasses = modelScale != 1.0 ? mission.ModelScaleClasses : null;
         {
             CombatRegisters r = mission.Combat.Registers;
             ushort player = r.PlayerObjectRef;
+            if (scaledClasses is not null)
+            {
+                // The player's own shadow (cold-start object [0x00C4]) follows the player's class; a table shadow its
+                // owner's.  A shadow is posed at its owner's X/Z and heading (ShadowTable), so scaling it about its own
+                // origin keeps it under the drawn aeroplane.
+                PoolArena arena = mission.Combat.Arena;
+                ushort ownShadow = r.Word(CombatColdStart.SecondObjectFarPointer);
+                if (ownShadow != 0 && player != 0 && scaledClasses.Contains(arena.Word(player)))
+                {
+                    _scaledShadows.Add(ownShadow);
+                }
+
+                for (int slot = ShadowTable.FirstSlot; slot <= ShadowTable.LastSlot; slot += ShadowTable.SlotBytes)
+                {
+                    ushort owner = r.Word(slot + ShadowTable.OwnerObject);
+                    ushort shadow = r.Word(slot + ShadowTable.ShadowObject);
+                    if (owner != 0 && shadow != 0 && scaledClasses.Contains(arena.Word(owner)))
+                    {
+                        _scaledShadows.Add(shadow);
+                    }
+                }
+            }
 
             // The player's OWN shadow is not a table slot: the cold start spawns a SECOND object
             // beside the player (image@0x09421..0x09456, class = the type→resource lookup on the
@@ -545,13 +751,19 @@ public sealed partial class FlightRasterizer
             }
         }
 
-        _smoother.BeginFrame();
+        // Moved to BeginPresentationFrame, which runs before the camera is built: a camera
+        // anchored to an object presents it first.
         foreach (CombatSceneObject live in CombatSceneObjects.Live(
             mission.Combat.Registers, mission.Combat.Arena, ownAircraftView: ownAircraftView))
         {
             if (live.IsPlayer || live.ObjectRef == _suppressObjectRef
                 || (playerShadow != 0 && live.ObjectRef == playerShadow)
                 || _orphanShadows.Contains(live.ObjectRef)
+                || (_session.Leash is { } leashed && leashed.PresentedElsewhere.Contains(live.ClassRecordRef))
+                // Precise gunnery: the kernel's `bullet` is only a token in precise mode; the module draws
+                // the real bullets (AddPreciseGunnery), its tracers included.
+                || (mission.PreciseGunnery is not null
+                    && live.ClassRecordRef == Core.Sim.Gunnery.GunneryModule.BulletClassRecord)
                 || !_classMeshes.TryGetValue(live.ClassRecordRef, out MeshModel? mesh))
             {
                 continue;
@@ -574,17 +786,36 @@ public sealed partial class FlightRasterizer
                 continue;
             }
 
-            // The deadline-scheduled objects (far bandits) are integrated in coarse steps by the
-            // original's engagement queue; the smoother interpolates their DRAWN pose between the
-            // sim's updates.  Every-step objects pass through untouched (PoseSmoother).
+            // The deadline-scheduled objects (far bandits) are integrated in coarse steps by the original's
+            // engagement queue; the smoother interpolates their DRAWN pose between the sim's updates.
+            // Every-step objects pass through untouched (PoseSmoother); the entity sampler ramps an
+            // every-step mover or a projectile through the step instead (PresentPool).  With --motion-smoothing
+            // off it is the smoother alone.
             PoseSmoother.Pose pose = new PoseSmoother.Pose(
                 live.X, live.Y, live.Z, live.HeadingDegrees, live.PitchDegrees, live.RollDegrees);
-            if (_smoothObjects)
+            pose = PresentPool(live.ObjectRef, live.ClassRecordRef, in pose, now);
+
+            // model-scale: an aircraft class or an aircraft's shadow at mesh scale × the factor, about the class's
+            // own ground-contact point (0, −[class+0x2C], 0), not its origin, so a scaled aircraft's lowest point
+            // stays where the unscaled one's was (nothing floats).  A shadow's own class clearance is what it
+            // pivots about (its object sits on the ground, ShadowTable keeps Y = 0).
+            bool scaledInstance = scaledClasses is not null
+                && (scaledClasses.Contains(live.ClassRecordRef) || _scaledShadows.Contains(live.ObjectRef));
+            // Under the ground-fade law it is placed about its own origin (a body pivot swings it like a pendulum
+            // when rolled), lowered along the WORLD's Y by ModelScale.GroundShift of the SIM's pool Y (live.Y, not
+            // the presented pose's) — the value the precise module poses the hit model with this step.  A log
+            // recorded without a modelScaleLaw is drawn under the body pivot, as it was hit.
+            if (scaledInstance)
             {
-                pose = _smoother.Present(live.ObjectRef, live.ClassRecordRef, in pose, now);
+                (double px, double py, double pz) = ScaledModelPosition(
+                    mission.ModelScaleLaw, pose.X, pose.Y, pose.Z, pose.HeadingDegrees, pose.PitchDegrees, pose.RollDegrees,
+                    modelScale, mission.Combat.StaticData.Word(live.ClassRecordRef + ModelScale.GroundClearanceOffset),
+                    PoolYQ8(live.Y));
+                _groundShifts.Add((_snapshot.Dynamic.Count, live.ObjectRef, pose.Y - py));
+                pose = new PoseSmoother.Pose(px, py, pz, pose.HeadingDegrees, pose.PitchDegrees, pose.RollDegrees);
             }
 
-            // H5b item 3: the gear a NON-PLAYER aircraft shows is the original's own per-object
+            // The gear a NON-PLAYER aircraft shows is the original's own per-object
             // two-state decision, not the player's animated angle — CombatSceneObject.GearDown
             // (EnemyGearState, mesh_lod_prepare_gear_and_flame_state @image@0x2D9A6).  A mesh
             // with no gear articulation ignores the angle, so it costs nothing to pass it.
@@ -600,7 +831,9 @@ public sealed partial class FlightRasterizer
                     ? Core.Sim.Flight.GearDeployAngle.Extended
                     : Core.Sim.Flight.GearDeployAngle.Retracted,
                 Opacity: 1.0,
-                WorldScaleOverride: 0.0,
+                // model-scale: an aircraft class or an aircraft's shadow at mesh scale × the factor; 0 (the class's
+                // own) for everything else and for every object at the default 1.0.
+                WorldScaleOverride: scaledInstance ? mesh.WorldScale * modelScale : 0.0,
                 // The deferred-effect record's clock, fork byte and sequence, so the
                 // opcode-4 anchor can grow, fade and throw the debris the callback throws.
                 EffectAgeFrameTime: live.EffectAgeFrameTime,
@@ -631,6 +864,107 @@ public sealed partial class FlightRasterizer
 
         _smoother.EndFrame();
         _smoothedObjects = _smoother.SmoothedLastFrame;
+    }
+
+    /// <summary>
+    /// An instance position moved so a model drawn at <paramref name="factor"/> × its scale pivots about its class's
+    /// ground-contact point <c>(0, −clearance, 0)</c>: down the body's up axis by <see cref="ModelScale.PivotDrop"/>
+    /// — the same shift <c>GunneryModule.PivotPose</c> gives the hit model.  The position itself at
+    /// <paramref name="factor"/> = 1.
+    /// </summary>
+    internal static (double X, double Y, double Z) PivotShifted(
+        double x, double y, double z, double headingDegrees, double pitchDegrees, double rollDegrees, double factor,
+        int groundClearanceQ8)
+    {
+        if (factor == 1.0)
+        {
+            return (x, y, z);
+        }
+
+        double drop = ModelScale.PivotDrop(factor, groundClearanceQ8);
+        Core.Sim.Gunnery.Vec3D up = Core.Sim.Gunnery.BodyFrame.FromEuler(
+            headingDegrees * Math.PI / 180.0, pitchDegrees * Math.PI / 180.0, rollDegrees * Math.PI / 180.0).Up;
+        return (x - (up.X * drop), y - (up.Y * drop), z - (up.Z * drop));
+    }
+
+    /// <summary>
+    /// Where a model drawn at <paramref name="factor"/> × its scale is placed under <paramref name="law"/>:
+    /// <see cref="ModelScaleLaw.GroundFade"/> — at its own origin, lowered along the WORLD's Y by
+    /// <see cref="ModelScale.GroundShift"/> of the object's SIMULATION pool Y (so it rolls about its own axis, and on
+    /// the ground its wheels stay where the unscaled ones were); <see cref="ModelScaleLaw.BodyPivot"/> —
+    /// <see cref="PivotShifted"/>.  The position itself at <paramref name="factor"/> = 1.
+    /// </summary>
+    /// <param name="law">The session's law.</param>
+    /// <param name="x">The presented X.</param>
+    /// <param name="y">The presented Y.</param>
+    /// <param name="z">The presented Z.</param>
+    /// <param name="headingDegrees">Heading.</param>
+    /// <param name="pitchDegrees">Pitch.</param>
+    /// <param name="rollDegrees">Roll.</param>
+    /// <param name="factor">The model-scale factor.</param>
+    /// <param name="groundClearanceQ8">The class record's <c>+0x2C</c> word.</param>
+    /// <param name="poolYQ8">The object's simulation pool Y, Q8 (what the ground shift reads).</param>
+    internal static (double X, double Y, double Z) ScaledModelPosition(
+        ModelScaleLaw law, double x, double y, double z, double headingDegrees, double pitchDegrees, double rollDegrees,
+        double factor, int groundClearanceQ8, long poolYQ8)
+    {
+        if (factor == 1.0)
+        {
+            return (x, y, z);
+        }
+
+        return law == ModelScaleLaw.BodyPivot
+            ? PivotShifted(x, y, z, headingDegrees, pitchDegrees, rollDegrees, factor, groundClearanceQ8)
+            : (x, y - ModelScale.GroundShift(factor, groundClearanceQ8, poolYQ8), z);
+    }
+
+    /// <summary>A scene object's pool Y back in Q8 (<see cref="CombatSceneObject.Y"/> is it / 256,
+    /// exactly).</summary>
+    private static long PoolYQ8(double y) => (long)Math.Round(y * 256.0);
+
+    /// <summary>
+    /// The player's own aeroplane's position in the external views: pivoted about its class's ground-contact point
+    /// when <see cref="PlayerModelScaleOverride"/> scales it, else the pose unchanged.  Placed under the session's law
+    /// (<see cref="ScaledModelPosition"/>); the ground shift reads the player's POOL Y — the same object and value the
+    /// precise module poses the player's hit model with — not the flight kernel's ground state, so the two never
+    /// disagree.
+    /// </summary>
+    private (double X, double Y, double Z) PlayerPivoted(
+        MeshModel mesh, double x, double y, double z, double headingDegrees, double pitchDegrees, double rollDegrees)
+    {
+        if (PlayerModelScaleOverride(mesh) <= 0.0 || _session.Mission is not { } mission)
+        {
+            return (x, y, z);
+        }
+
+        ushort player = mission.Combat.Registers.PlayerObjectRef;
+        int clearance = player != 0
+            ? mission.Combat.StaticData.Word(mission.Combat.Arena.Word(player) + ModelScale.GroundClearanceOffset)
+            : 0;   // no pool object: nothing to read the class from (the scale path's basename fallback)
+        long poolY = player != 0 ? new CombatObjectView(mission.Combat.Arena, player).Position.Y : 0;
+        return ScaledModelPosition(
+            mission.ModelScaleLaw, x, y, z, headingDegrees, pitchDegrees, rollDegrees, mission.ModelScaleFactor, clearance, poolY);
+    }
+
+    /// <summary>
+    /// The world scale the PLAYER's own aeroplane is drawn at in the external views: its mesh's scale × the session's
+    /// <c>model-scale</c> factor when the player's class is a scaled (prototype) class, else 0 (the class's own).
+    /// </summary>
+    /// <param name="mesh">The player's mesh.</param>
+    private double PlayerModelScaleOverride(MeshModel mesh)
+    {
+        if (_session.Mission is not { } mission
+            || mission.ModelScaleFactor == 1.0
+            || mission.ModelScaleClasses is not { } classes)
+        {
+            return 0.0;
+        }
+
+        ushort player = mission.Combat.Registers.PlayerObjectRef;
+        bool scaled = player != 0
+            ? classes.Contains(mission.Combat.Arena.Word(player))
+            : classes.ContainsBasename(mesh.Basename);
+        return scaled ? mesh.WorldScale * mission.ModelScaleFactor : 0.0;
     }
 
     /// <summary>
@@ -669,16 +1003,35 @@ public sealed partial class FlightRasterizer
     {
         _roundInstances = 0;
         _flashInstances = 0;
+        _drawnRounds.Clear();
+        if (_snapshot is not null && _session.Mission is { PreciseGunnery: { } precise } preciseMission)
+        {
+            AddPreciseGunnery(preciseMission, precise);
+            return;
+        }
+
         if (_snapshot is null || _session.Mission is not { } mission
             || _session.Gunnery is not { } gunnery || _roundMesh is null)
         {
             return;
         }
 
+        int dt = unchecked((short)mission.Combat.Registers.Word(Core.Sim.Session.MissionSession.SceneFrameDt));
         foreach (GunneryRounds.Round round in gunnery.Rounds)
         {
+            double x = round.X;
+            double y = round.Y;
+            double z = round.Z;
+            if (_motionExtrapolation)
+            {
+                // A round flies a straight line at its tracer's speed, so its step increment IS its law: sampled
+                // along it from birth (which held a newborn round still for a step).
+                (x, y, z) = _sampler.SampleRound(in round, dt);
+            }
+
+            _drawnRounds.Add((((long)round.BurstId << 16) | (uint)(round.BurstIndex & 0xFFFF), x, y, z));
             _snapshot.Add(new SceneInstance(
-                _roundMesh, round.X, round.Y, round.Z, round.HeadingDegrees, round.PitchDegrees));
+                _roundMesh, x, y, z, round.HeadingDegrees, round.PitchDegrees));
             _roundInstances++;
         }
 
@@ -705,12 +1058,67 @@ public sealed partial class FlightRasterizer
     }
 
     /// <summary>
+    /// Precise gunnery: the module's bullets and sparks: an ordinary round is the grey streak
+    /// (<see cref="GunneryRounds.RoundMesh"/>, the classic trail's own look), a TRACER round is the shipped
+    /// <c>bullet</c> class mesh, so the renderer gives it the tracer halo it gives the kernel's tracer; both point
+    /// along the bullet's velocity.  A scoring bullet lights the <c>explosio</c> fork-0 flash at its hit point at
+    /// half size, a tracer's full size; a ground strike as in classic gunnery.
+    /// </summary>
+    /// <param name="mission">The mission.</param>
+    /// <param name="module">Its precise module.</param>
+    private void AddPreciseGunnery(Core.Sim.Session.MissionSession mission, Core.Sim.Gunnery.GunneryModule module)
+    {
+        int dt = unchecked((short)mission.Combat.Registers.Word(Core.Sim.Session.MissionSession.SceneFrameDt));
+        _classMeshes.TryGetValue(Core.Sim.Gunnery.GunneryModule.BulletClassRecord, out MeshModel? tracerMesh);
+        foreach (Core.Sim.Gunnery.Bullet bullet in module.Bullets)
+        {
+            MeshModel? mesh = bullet.IsTracer ? tracerMesh ?? _roundMesh : _roundMesh;
+            if (mesh is null)
+            {
+                continue;
+            }
+
+            (double x, double y, double z) = _motionExtrapolation
+                ? _sampler.SampleBullet(bullet, dt)
+                : (bullet.Position.X, bullet.Position.Y, bullet.Position.Z);
+            Core.Sim.Gunnery.Vec3D v = bullet.Velocity;
+            double speed = v.Length;
+            double heading = Math.Atan2(-v.X, v.Z) * 180.0 / Math.PI;
+            double pitch = speed > 0.0 ? Math.Asin(Math.Clamp(v.Y / speed, -1.0, 1.0)) * 180.0 / Math.PI : 0.0;
+            _drawnRounds.Add(((long)bullet.Id << 16, x, y, z));
+            _snapshot!.Add(new SceneInstance(mesh, x, y, z, heading < 0 ? heading + 360.0 : heading, pitch < 0 ? pitch + 360.0 : pitch));
+            _roundInstances++;
+        }
+
+        if (_flashMesh is null)
+        {
+            return;
+        }
+
+        long now = GunneryRounds.FrameTime(mission.Combat.Registers);
+        foreach (Core.Sim.Gunnery.Spark spark in module.Sparks)
+        {
+            _snapshot!.Add(new SceneInstance(
+                _flashMesh,
+                spark.X,
+                spark.Y,
+                spark.Z,
+                HeadingDegrees: 0.0,
+                WorldScaleOverride: spark.Scale,
+                EffectAgeFrameTime: spark.AgeAt(now),
+                EffectFork: 0,
+                EffectSequence: spark.Sequence));
+            _flashInstances++;
+        }
+    }
+
+    /// <summary>
     /// The PRESENTATION SMOKE LAYER's puffs, drawn in place of the sim's own.
     /// </summary>
     /// <remarks>
     /// Each layer puff is one instance of the <c>smoke</c> class's mesh at the puff's own position,
     /// under the tumble the original's physics step gives it, carrying its
-    /// <see cref="Core.Sim.Combat.Effects.SmokePuffState"/> so the renderer runs H23's size-and-colour
+    /// <see cref="Core.Sim.Combat.Effects.SmokePuffState"/> so the renderer runs the original's size-and-colour
     /// law (<c>SmokeLook</c>) — over the STRETCHED span, so the ramp is slower and ends at the same
     /// 200 / 280 / 240 world units.  The fade (<c>--smoke-fade</c>) is the instance's
     /// <see cref="SceneInstance.Opacity"/>, which multiplies every face's coverage.
@@ -757,7 +1165,7 @@ public sealed partial class FlightRasterizer
     /// live, otherwise the wreck's own (null when the fate machine has not fired).
     /// </returns>
     /// <remarks>
-    /// The pilot is the destruction slot's <c>ext_ptr_a</c> — H7 §0.2's <c>eject1</c> object, which
+    /// The pilot is the destruction slot's <c>ext_ptr_a</c> — the <c>eject1</c> object, which
     /// walks <c>eject1 → eject4</c> as the chute opens.  The slot the Shift-E arm allocated is the
     /// one whose <c>+0x01</c> player-owned flag is set (<c>image@0x2C537</c>), and the original
     /// itself points its own view subject at that sequence
@@ -778,7 +1186,9 @@ public sealed partial class FlightRasterizer
             return pose;
         }
 
-        return CameraSubject.FromSnapshot(_session.Snapshot());
+        // The wreck's own pose is the player's, extrapolated like every other frame's.
+        FlightSnapshot wreck = _session.Snapshot();
+        return PlayerSubject(PresentPlayer(in wreck));
     }
 
     /// <summary>The ejecting pilot's pool object, or null when no player-owned slot is live.</summary>
@@ -865,9 +1275,55 @@ public sealed partial class FlightRasterizer
     public static bool IsCockpitInterior(ViewMode view) => (int)view <= (int)ViewMode.CockpitDown;
 
     /// <summary>One pool object's pose, or null when the reference is empty or out of the arena.</summary>
-    private static CameraSubject? PoolSubject(
+    /// <remarks>
+    /// With motion extrapolation on, the pose is the object's DRAWN one (<see cref="PresentPool"/>:
+    /// smoother, then entity sampler), the same pose its mesh is drawn at this frame; off, it is the raw
+    /// arena pose.
+    /// </remarks>
+    private CameraSubject? PoolSubject(
         Core.Sim.Session.MissionSession mission, ushort objectRef)
     {
+        PoolArena arena = mission.Combat.Arena;
+        if (objectRef == 0 || !arena.Covers(objectRef, 0x18))
+        {
+            return null;
+        }
+
+        CombatObjectView pool = new Core.Sim.Combat.CombatObjectView(arena, objectRef);
+        CombatPosition position = pool.Position;
+        const double degrees = Core.Sim.Session.CombatSceneObjects.DegreesPerUnit;
+        if (_motionExtrapolation)
+        {
+            PoseSmoother.Pose raw = new PoseSmoother.Pose(
+                position.X / 256.0,
+                position.Y / 256.0,
+                position.Z / 256.0,
+                unchecked((ushort)pool.Heading) * degrees,
+                unchecked((ushort)pool.Elevation) * degrees,
+                arena.Word((ushort)(objectRef + 0x16)) * degrees);
+            PoseSmoother.Pose drawn = PresentPool(objectRef, pool.ClassRef, in raw, _session.SimulatedSeconds);
+            return new CameraSubject(
+                drawn.X,
+                drawn.Y,
+                drawn.Z,
+                drawn.HeadingDegrees,
+                drawn.PitchDegrees * Math.PI / 180.0,
+                drawn.RollDegrees * Math.PI / 180.0);
+        }
+
+        return RawPoolSubject(mission, objectRef);
+    }
+
+    /// <summary>
+    /// A pool object's RAW pose (the step boundary's, never extrapolated) as a camera subject, or null when
+    /// the reference is not a live object.  Shared with the movie's step-cadence audio listener, which has
+    /// no presented frame to extrapolate into.
+    /// </summary>
+    /// <param name="mission">The mission whose arena holds the object.</param>
+    /// <param name="objectRef">The pool object reference.</param>
+    internal static CameraSubject? RawPoolSubject(Core.Sim.Session.MissionSession mission, ushort objectRef)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
         PoolArena arena = mission.Combat.Arena;
         if (objectRef == 0 || !arena.Covers(objectRef, 0x18))
         {
@@ -884,5 +1340,13 @@ public sealed partial class FlightRasterizer
             unchecked((ushort)pool.Heading) * degrees,
             unchecked((ushort)pool.Elevation) * degrees * Math.PI / 180.0,
             arena.Word((ushort)(objectRef + 0x16)) * degrees * Math.PI / 180.0);
+    }
+
+    /// <summary>The lock-on target register <c>g_lockon_target [0x00BC]</c>'s object, raw.</summary>
+    /// <param name="mission">The mission.</param>
+    internal static CameraSubject? RawLockedTarget(Core.Sim.Session.MissionSession mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        return RawPoolSubject(mission, mission.Combat.Registers.Word(LockOnTargetWord));
     }
 }

@@ -11,10 +11,10 @@ namespace CYAC.Port.Audio;
 /// fed by CONTINUOUS parameters: the F-Number and the attenuation are linearly interpolated across
 /// each 256 Hz driver tick instead of stepping, and the attenuation keeps its full 12-bit resolution
 /// instead of being rounded into the chip's 6-bit TL field.  That, plus real key-off release tails,
-/// is what "refined" means (item 2).
+/// is what "refined" means.
 /// </para>
 /// <para>
-/// The per-voice half of the REFINED-SFX model — see <see cref="AdlToneEngine"/>'s banner for the
+/// The per-voice half of the refined model — see <see cref="AdlToneEngine"/>'s banner for the
 /// provenance.  The
 /// envelope-rate curve is a smooth monotonic approximation, NOT the chip's nonlinear rate table
 /// (hypothesis, tuned so rate 1 is ~1/3 s and rate 15 ~1 ms).
@@ -66,7 +66,7 @@ internal sealed class FmVoice
     /// <summary>The FM phase-modulation index (tuned for character, not chip-calibrated).</summary>
     private const double ModulationIndex = 4.0;
 
-    /// <summary>The per-voice output trim the emulator's mixer model applies.</summary>
+    /// <summary>The per-voice output trim.</summary>
     private const double VoiceTrim = 0.18;
 
     /// <summary>Aims the voice's ramps at a new (F-Number, attenuation) pair.</summary>

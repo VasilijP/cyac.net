@@ -17,7 +17,7 @@ public readonly record struct SmokeSpriteElement(byte ColorIndex, byte Stipple, 
 
 /// <summary>
 /// THE SMOKE PUFF'S SIZE AND COLOUR LAW — the port of the <c>smoke</c> class's per-object PREPARE
-/// callback <c>smoke_sprite_render_params_setup @image@0x0B2FF</c> (319 B, verified; Presentation, like
+/// callback <c>smoke_sprite_render_params_setup @image@0x0B2FF</c> (319 B).  Presentation, like
 /// <see cref="EffectLook"/>: the sim hands in the puff's kind, age and span
 /// (<see cref="SmokePuffState"/>) and this type turns them into three records.
 /// </summary>
@@ -53,13 +53,13 @@ public readonly record struct SmokeSpriteElement(byte ColorIndex, byte Stipple, 
 /// white) set bit 3 on records 1 and 2 and HALVE record 0's radius (<c>sar</c> @<c>image@0x0B3D6</c>);
 /// <b>3</b> writes <c>0x2807/0x1408/0x4107</c> (grey) and is gated on the graphics-detail setting
 /// <c>[0xF108]</c> — <c>cmp [0xF108],1 / ja</c> @<c>image@0x0B3FB</c>: the HIGH arm only clears
-/// record 2's bits 3+4, the LOW/MEDIUM arm sets bit 3 on records 0 and 2 and grows record 1 by 3/2
-/// (the two arms are easy to read the wrong way round); <b>4</b> writes <c>0x280F</c> and
+/// record 2's bits 3+4, the LOW/MEDIUM arm sets bit 3 on records 0 and 2 and grows record 1 by 3/2;
+/// <b>4</b> writes <c>0x280F</c> and
 /// sets bit 3 on records 1 and 2; <b>≥ 5</b> leaves the ids and flags alone (the ramped radii
 /// still stand).  The port is a high-detail machine and takes the HIGH arm unless asked otherwise.
 /// </para>
 /// <para>
-/// <b>Labelled deviation.</b>  The three records are GLOBAL DGROUP state shared by every puff, and
+/// <b>Deviation.</b>  The three records are GLOBAL DGROUP state shared by every puff, and
 /// kinds 1, 2 and 4 never write records 1 and 2's ids — in the original those two discs keep the
 /// colour the LAST kind-0 or kind-3 puff drawn left behind (dark red + dark grey after a fire
 /// puff, dark grey + grey after a column puff), an order-of-draw accident.  The port gives them
@@ -76,7 +76,7 @@ public static class SmokeLook
     public const int ElementCount = 3;
 
     /// <summary>
-    /// <b>A LABELLED PORT ADDITION: the WRECK-TRAIL kind, which the original never had.</b>
+    /// <b>A PORT ADDITION: the WRECK-TRAIL kind, which the original never had.</b>
     /// </summary>
     /// <remarks>
     /// <para>

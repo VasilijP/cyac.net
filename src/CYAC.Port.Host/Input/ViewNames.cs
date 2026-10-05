@@ -19,7 +19,7 @@ public static class ViewNames
     /// <param name="Option">The <c>--view</c> spelling.</param>
     public readonly record struct ViewEntry(ViewMode Mode, string Key, string Label, string Option);
 
-    /// <summary>Every view the PoC builds a camera for, in view-id order.</summary>
+    /// <summary>Every view the port builds a camera for, in view-id order.</summary>
     public static IReadOnlyList<ViewEntry> All { get; } =
     [
         new(ViewMode.CockpitForward, "F1", "Forward", "cockpit"),
@@ -71,7 +71,7 @@ public static class ViewNames
             return ViewMode.CockpitForward;
         }
 
-        // The two spellings H1..H7 shipped stay valid.
+        // Two older spellings stay valid.
         if (string.Equals(word, "external", StringComparison.OrdinalIgnoreCase))
         {
             return ViewMode.ExternalForward;

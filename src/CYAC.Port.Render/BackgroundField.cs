@@ -60,12 +60,11 @@ internal readonly record struct BackgroundColumn(
 
 /// <summary>
 /// THE BACKGROUND, as the fragment resolve's TERMINAL FUNCTION: the colour of an absolute pixel when
-/// no fragment covers it ("Background without a clear").
+/// no fragment covers it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What it is.</b>  Exactly the colour <see cref="HorizonRenderer"/> painted before the display
-/// list existed — the per-column linear horizon <c>y_h(x)</c>, sky above, ground below, and the
+/// <b>What it is.</b>  Exactly the colour <see cref="HorizonRenderer"/> paints — the per-column linear horizon <c>y_h(x)</c>, sky above, ground below, and the
 /// 31-anchor band ramp across it in <see cref="HorizonStyle.Refined"/> and
 /// <see cref="HorizonStyle.Classic"/> — but expressed as a PURE FUNCTION of <c>(x, y)</c> and the
 /// frame's constants instead of as a span painter.  Nothing is cleared or preset anywhere in the
@@ -179,10 +178,8 @@ internal sealed class BackgroundField
     /// <param name="order">How the target packs colour channels.</param>
     /// <param name="edges">
     /// <see cref="EdgeMode.Hard"/> makes the split a centre test, so the full retro look is
-    /// hard-edged everywhere including the horizon.  and it is now the <b>only</b> control: deleted
-    /// in R8 — R3b §7 flagged the two as redundant the day the background moved into the resolve:
-    /// "both map to the centre test".  Two switches for one decision could disagree, and the settings
-    /// table's "Polygon edges" row is the one control.
+    /// hard-edged everywhere including the horizon.  It is the <b>only</b> control (the settings
+    /// table's "Polygon edges" row): two switches for one decision could disagree.
     /// </param>
     public void Configure(
         double pitchRadians,
@@ -280,7 +277,7 @@ internal sealed class BackgroundField
             }
 
             // F/N = c − (y + ½ − centreY)·U_y/N, so the two band edges are the rows where that
-            // equals +skyHalf and −groundHalf (H8's perpendicular-distance form, which has no
+            // equals +skyHalf and −groundHalf (the perpendicular-distance form, which has no
             // singularity as the horizon approaches vertical).
             double edgeA = _centreY + ((c - _skyHalf) / _perRow);
             double edgeB = _centreY + ((c + _groundHalf) / _perRow);
@@ -379,9 +376,8 @@ internal sealed class BackgroundField
     /// The census of the WHOLE target, as the background function would paint it.
     /// </summary>
     /// <remarks>
-    /// Computed from the per-column row ranges, not by counting painted pixels: the background is no
-    /// longer painted as a pass, so "how many sky pixels did the fill write" has no referent any
-    /// more.  What the readout wants — where the horizon is and how much of the frame is on each
+    /// Computed from the per-column row ranges, not by counting painted pixels: the background is not
+    /// painted as a pass, so there are no written pixels to count.  What the readout wants — where the horizon is and how much of the frame is on each
     /// side of it — is exactly this, and it is <c>O(width)</c> instead of <c>O(width·height)</c>.
     /// </remarks>
     public HorizonFrameStats Census()

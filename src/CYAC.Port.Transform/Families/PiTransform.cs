@@ -22,8 +22,7 @@ namespace CYAC.Port.Transform.Families;
 /// <b>Editing note.</b>  Text lives in a per-record string pool at fixed body offsets and the header
 /// fields point at those offsets; this transform does not re-lay-out the file, so changing a
 /// string's LENGTH needs the offsets fixed up by hand.  Changing a number (speed, weight, ceiling)
-/// or replacing text of the same length is safe.  Re-layout would be a genuine feature — it is
-/// simply not what proves the format understood, which is what T4 owed.
+/// or replacing text of the same length is safe.  Re-layout is not implemented.
 /// </para>
 /// </remarks>
 public sealed class PiTransform : IFamilyTransform

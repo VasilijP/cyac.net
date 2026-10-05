@@ -28,8 +28,8 @@ public readonly record struct DashboardView(
 /// </summary>
 /// <remarks>
 /// <para>
-/// It is an <see cref="IRasterizer"/> of its own so that the boot screen, the headless PNG and the
-/// tests all drive exactly the same painter.  Everything is laid out in DESIGN pixels — a 9 × 16
+/// It is an <see cref="IRasterizer"/> of its own so that the boot screen and the headless PNG
+/// drive exactly the same painter.  Everything is laid out in DESIGN pixels — a 9 × 16
 /// character cell, a 68-column panel — and multiplied by a whole <see cref="Scale"/>, so the panel
 /// fits a 640 × 400 window at 1× and reads deliberately at 1920 × 1080 at 2×.
 /// </para>

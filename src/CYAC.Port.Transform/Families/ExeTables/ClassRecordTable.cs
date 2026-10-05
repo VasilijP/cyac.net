@@ -11,15 +11,15 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The DGROUP addresses below are KNOWLEDGE: they are the <c>g_class_record_*</c> globals already
-/// names, enumerated by the class census and extended with <c>crater [0x52A2]</c>, which the
-/// census predicate (<c>byte[+0] == 0x80</c>) filtered out.  The records' CONTENTS are read from the
+/// The DGROUP addresses below are KNOWLEDGE: they are the <c>g_class_record_*</c> globals, every
+/// record whose first byte is <c>0x80</c>, plus <c>crater [0x52A2]</c>, which that predicate
+/// misses.  The records' CONTENTS are read from the
 /// image at transform time and never appear in this source.
 /// </para>
 /// <para>
 /// Each record's round-trip range runs from the record to the end of its render descriptor: the
 /// descriptor's position is read from <c>+0x14</c>, which is <c>+0x50</c> for 21 records and
-/// <c>+0x60</c> for <c>mount2</c> and <c>mountain</c> — the B3 defect, carried as a fact rather than
+/// <c>+0x60</c> for <c>mount2</c> and <c>mountain</c> — carried as a fact rather than
 /// hard-coded.
 /// </para>
 /// </remarks>
@@ -44,7 +44,7 @@ internal sealed class ClassRecordTable : IExeTable
 
     /// <summary>
     /// The DGROUP offsets of the records this table carries — the set the mesh family asks about so
-    /// its own documents can say which registry slots <c>exe/classes.json</c> also models (T6).
+    /// its own documents can say which registry slots <c>exe/classes.json</c> also models.
     /// </summary>
     public static IReadOnlySet<int> DgroupOffsets { get; } = Records.Select(r => r.Dgroup).ToHashSet();
 
@@ -143,7 +143,7 @@ internal sealed class ClassRecordTable : IExeTable
         return new ExeTableResult(
             JsonSerializer.SerializeToUtf8Bytes(dto, PortDataJsonContext.Readable.ClassRegistryDocumentDto),
             unknown,
-            $"classes: {classes.Count} records ({classes.Count(c => c.CensusMember)} in the class census)");
+            $"classes: {classes.Count} records ({classes.Count(c => c.CensusMember)} in the census)");
     }
 
     /// <inheritdoc/>

@@ -54,8 +54,8 @@ internal struct SurfaceShaderEntry
 
 /// <summary>
 /// The per-pixel colour rule a polygon fill runs — a struct-generic seam so the rasteriser's ONE
-/// fill loop serves both the flat colour every primitive had until now and the shaded skin, with
-/// the flat case inlined to what it always was.
+/// fill loop serves both the flat colour of an unshaded primitive and the shaded skin, with the
+/// flat case inlined.
 /// </summary>
 internal interface IPixelShade
 {
@@ -149,9 +149,9 @@ internal readonly struct MarkedShade(
 }
 
 /// <summary>
-/// S1's DEBUG picture: a unit checkerboard in picture space, anti-aliased from its own signed
-/// distance, with the footprint shown as a tint — the proof that the planes, the divide and the
-/// derivative are right before any real picture exists (S1).
+/// A DEBUG picture: a unit checkerboard in picture space, anti-aliased from its own signed
+/// distance, with the footprint shown as a tint — it shows whether the planes, the divide and the
+/// derivative are right independently of any real picture.
 /// </summary>
 /// <param name="cell">The checker cell size in picture units.</param>
 /// <param name="a">One square's colour.</param>

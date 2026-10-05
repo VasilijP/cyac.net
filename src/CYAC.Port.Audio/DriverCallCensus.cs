@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace CYAC.Port.Audio;
 
-/// <summary>One driver call the port made, in the shape the emulator's semantic tap records.</summary>
+/// <summary>One driver call the port made.</summary>
 /// <param name="Sample">The 48 kHz output sample the call landed at.</param>
 /// <param name="Command">The driver command word.</param>
 /// <param name="Arg0">The tone id, for the SFX commands.</param>
@@ -18,14 +18,12 @@ public readonly record struct PortDriverCall(
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the PLAUSIBILITY instrument the H11 brief asks for: run a headless sortie, dump this, and
-/// compare the tone histogram with a recorded session's (&lt;session&gt;.drvcalls.csv</c>, produced by
-/// the emulator's <c>--refined</c> replay).  The same situations should fire the same tone ids.  It
-/// is NOT a byte oracle — the two runs are different sorties — and the generator proof does not rest
-/// on it.
+/// A plausibility instrument: run a headless sortie, dump this, and compare the tone histogram with
+/// a driver-call log of the original game.  The same situations should fire the same tone ids.  It
+/// is NOT a byte oracle — the two runs are different sorties.
 /// </para>
 /// <para>
-/// The emulator's schema is <c>tick,kind,site,cmd,a0,a1,a2,ret,caller_cs,caller_ip,ax_in</c>.  The
+/// The column schema is <c>tick,kind,site,cmd,a0,a1,a2,ret,caller_cs,caller_ip,ax_in</c>.  The
 /// port has no instruction count, no return value and no guest code addresses, so those columns
 /// carry the port's own equivalents (<c>sample</c> for <c>tick</c>, the trampoline NAME for
 /// <c>caller_ip</c>) and the header says so.

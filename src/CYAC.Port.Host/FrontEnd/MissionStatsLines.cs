@@ -4,13 +4,13 @@ using System.Text;
 namespace CYAC.Port.Host.FrontEnd;
 
 /// <summary>
-/// THE NINE LINES of <c>mission_stats_screen @image@0x25E00</c>, composed exactly as the decoded C composes
+/// THE NINE LINES of <c>mission_stats_screen @image@0x25E00</c>, composed exactly as the original composes
 /// them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Text only: the geometry lives in <see cref="DebriefingScreen"/>, and every rule below is one the
-/// decoded function states, so the class is assertable without a data tree or a surface.  The eight
+/// Text only: the geometry lives in <see cref="DebriefingScreen"/>, and every rule below is the
+/// original function's, so the class needs no data tree or surface.  The eight
 /// stat lines each begin with their catalogue label (<c>strings.json</c> 70..77), which carries the
 /// <c>\t</c> the values line up on.
 /// </para>
@@ -27,8 +27,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <item><b>condition</b> — <c>damage_state_blurb_renderer @image@0x10060</c>'s four arms.</item>
 /// </list>
 /// <para>
-/// Verified pixel-exact against a captured frame of the original by and
-/// <c>FrontEndPixelTests</c>.
+/// The lines match a captured frame of the original pixel for pixel.
 /// </para>
 /// </remarks>
 public static class MissionStatsLines

@@ -13,14 +13,14 @@ namespace CYAC.Port.Host.FrontEnd;
 /// (<c>MissionEntry.PlayerAircraftName</c>, small font), the mission title (bold, UPPER-cased, centred, with
 /// a rule) and the date (small, right).  The body is the module's briefing text
 /// (<c>module.briefing.text</c>, regular font, word-wrapped preserving its internal spacing).  The bottom
-/// row is <c>Diff: %s</c> (a button that cycles Easy→Normal→Hard→Expert in place), <c>Tactics</c> (greyed
-/// until F5), <c>Exit</c> (back to the list) and <c>Ok</c> (start the sortie).
+/// row is <c>Diff: %s</c> (a button that cycles Easy→Normal→Hard→Expert in place), <c>Tactics</c> (the
+/// aircraft comparison), <c>Exit</c> (back to the list) and <c>Ok</c> (start the sortie).
 /// </para>
 /// <para>
 /// <b>Diff is the player's AI difficulty</b> (<c>--difficulty</c> 0..3, <c>g_difficulty_level [0xF10E]</c>),
 /// distinct from the row's rating dots on MISSION SELECTION.  It cycles in place and never moves the
 /// focus.  <b>Ok</b> hands the shell a <see cref="LastSortie"/> for this mission's slot at the chosen
-/// difficulty; the shell flies it through the plumbing F1 built.
+/// difficulty, and the shell flies it.
 /// </para>
 /// </remarks>
 public sealed class MissionDescriptionScreen : FrontEndScreen
@@ -40,7 +40,7 @@ public sealed class MissionDescriptionScreen : FrontEndScreen
     private const int DateRight = 245;
     private const int DateY = 42;
 
-    /// <summary>The body text's pen column — shared with F3's DEBRIEFING (<c>10</c> == <c>05</c>).</summary>
+    /// <summary>The body text's pen column — shared with DEBRIEFING.</summary>
     public const int BodyX = 16;
 
     /// <summary>Its first pen row.</summary>
@@ -103,12 +103,12 @@ public sealed class MissionDescriptionScreen : FrontEndScreen
         _diffFormat = strings.AtDgroup(FrontEndStrings.DiffFormatDgroup);
         _briefing = ResolveBriefing(tree, entry);
 
-        // The ring: Diff, Tactics (greyed), Exit, Ok.  Diff carries no command — its Select cycles.
+        // The ring: Diff, Tactics, Exit, Ok.  Diff carries no command — its Select cycles.
         Add(new FrontEndButton(
             FrontEndCommand.None, DiffBox.X, DiffBox.Y, DiffBox.Width, DiffBox.Height,
             DiffLabel(), FrontEndButtonStyle.Command) { Letter = 'D' });
-        // Tactics is LIVE: it opens the comparison screen (ui_plane_comparison_screen
-        // @image@0x26D05, the briefing screen's widget id 1). Landed
+        // Tactics opens the comparison screen (ui_plane_comparison_screen @image@0x26D05, the
+        // briefing screen's widget id 1).
         Add(new FrontEndButton(
             FrontEndCommand.OpenTactics, TacticsBox.X, TacticsBox.Y, TacticsBox.Width,
             TacticsBox.Height, strings.AtDgroup(FrontEndStrings.TacticsDgroup),
@@ -189,7 +189,7 @@ public sealed class MissionDescriptionScreen : FrontEndScreen
     /// <remarks>
     /// Shared with <see cref="DebriefingScreen"/> because it is literally the same bar:
     /// the original's own screen is pixel-identical between the two views for every row above the body
-    /// (measured — the first differing row of the two frames is 57, the body's own first pen row).
+    /// (the first differing row of the two frames is 57, the body's own first pen row).
     /// </remarks>
     /// <param name="surface">The surface.</param>
     /// <param name="fonts">The three front-end fonts.</param>

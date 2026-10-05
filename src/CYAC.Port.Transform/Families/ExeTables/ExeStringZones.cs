@@ -9,10 +9,10 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The zone list is KNOWLEDGE: it is the <c>data/strings</c> region table, transcribed as
-/// addresses, lengths, names and confidence levels.  The literals themselves are read from the
-/// image at transform time.  This is the project's second-largest data fog after the meshes, and
-/// the point of the document is to make it visible: each zone reports how many of its bytes are
+/// The zone list is KNOWLEDGE: the string regions, transcribed as addresses, lengths, names and
+/// confidence levels.  The literals themselves are read from the image at transform time.  After
+/// the meshes this is the largest body of unexplained bytes in the image, so the document makes it
+/// visible: each zone reports how many of its bytes are
 /// inside a recovered literal and carries the rest as counted <c>unknown_spans</c>.
 /// </para>
 /// <para>
@@ -20,7 +20,7 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// <c>data_after_atan_lut</c> (<c>0x34385</c>, 5 B) and the head of <c>str_zone_a_tail</c> are in
 /// fact the 1,442-byte quarter-period SINE TABLE, which <c>exe/tables/sine_quarter.json</c> already
 /// owns.  What remains of <c>str_zone_a_tail</c> after the table is nine bytes, carried here as
-/// <c>str_zone_a_tail_post_sine</c>.  Reported for the scanner owner, not fixed here.
+/// <c>str_zone_a_tail_post_sine</c>.
 /// </para>
 /// </remarks>
 internal sealed class ExeStringCatalog : IExeTable
@@ -29,8 +29,7 @@ internal sealed class ExeStringCatalog : IExeTable
     public const int MinimumLiteralLength = 2;
 
     /// <summary>
-    /// The <c>data/strings</c> regions: image offset, length, region name and the confidence
-    /// records for it.
+    /// The string regions: image offset, length, region name and its confidence level.
     /// </summary>
     private static readonly (int Image, int Bytes, string Zone, string Confidence)[] Zones =
     [
@@ -64,8 +63,15 @@ internal sealed class ExeStringCatalog : IExeTable
         (0x3DBAA, 0x0744, "str_zone_j_tail", "hypothesis"),
         (0x3E2EE, 0x0021, "str_factions", "verified"),
         (0x3E30F, 0x0015, "str_zone_k_uncatalogued", "hypothesis"),
-        (0x3E324, 0x0417, "str_radio_chatter_corpus", "verified"),
-        (0x3E73B, 0x004C, "str_zone_l_uncatalogued", "hypothesis"),
+        // The radio-chatter zone is split around the five phrase pointer tables (DGROUP 0x2892 x 10,
+        // 0x28C2 x 19, 0x2922 x 4, 0x29B6 x 4, 0x29D2 x 4 words), which exe/tables/cockpit_radio.json
+        // owns; read straight through, the pointer bytes would glue onto the neighbouring literals.
+        (0x3E324, 0x02CE, "str_radio_chatter_corpus", "verified"),          // DGROUP 0x25C4..0x2891
+        (0x3E606, 0x001C, "str_radio_chatter_bombers_fighters", "verified"),   // 0x28A6..0x28C1
+        (0x3E648, 0x003A, "str_radio_chatter_hit_lines", "verified"),         // 0x28E8..0x2921
+        (0x3E68A, 0x008C, "str_radio_chatter_last_words", "verified"),        // 0x292A..0x29B5
+        (0x3E71E, 0x0014, "str_radio_chatter_going_down", "verified"),        // 0x29BE..0x29D1
+        (0x3E73A, 0x004D, "str_zone_l_uncatalogued", "hypothesis"),           // from DGROUP 0x29DA
         (0x3E787, 0x01AF, "str_disk_prompts", "verified"),
         (0x3E936, 0x00A8, "g_lib_filename_table", "verified"),
         (0x3E9DF, 0x0211, "str_cinematic_and_fonts_b", "verified"),
@@ -93,7 +99,7 @@ internal sealed class ExeStringCatalog : IExeTable
         (0x405DB, 0x0017, "str_zone_x_uncatalogued", "hypothesis"),
         (0x405F2, 0x009F, "str_film_errors", "verified"),
         (0x408F0, 0x0060, "str_film_replay_ui", "verified"),
-        (0x409F4, 0x0012, "str_create_mission_fragments", "verified"),   // The seven Create Mission sentence fragments (round22c §4.1), carved from mesh_residue_0x40950
+        (0x409F4, 0x0012, "str_create_mission_fragments", "verified"),   // The seven Create Mission sentence fragments, carved from mesh_residue_0x40950
         (0x46DAB, 0x00AD, "str_msc_nmsg_block_a", "verified"),
         (0x46E58, 0x065B, "str_zone_z_uncatalogued", "hypothesis"),
         (0x474B3, 0x00AD, "str_msc_nmsg_block_b", "verified"),
@@ -139,7 +145,7 @@ internal sealed class ExeStringCatalog : IExeTable
                     }
 
                     // The usual case is a NUL-terminated literal, and swallowing the NUL keeps the
-                    // burn-down honest (a terminator is not an unexplained byte).  But plenty of the
+                    // unknown-byte count honest (a terminator is not an unexplained byte).  But plenty of the
                     // original's literals end on a control byte instead — the settings menu uses
                     // 0x01/0x15 as column separators — and the MS C run-time copyright fills its
                     // zone with no terminator at all, so the terminator is optional and recorded.
@@ -201,7 +207,7 @@ internal sealed class ExeStringCatalog : IExeTable
                 "and counted, which is what makes the remaining fog measurable rather than assumed - " +
                 "and it shows immediately that the `verified` zones really are text while several " +
                 "`hypothesis` ones are almost entirely something else. " +
-                "EXCLUSION:'s data_after_atan_lut (image@0x34385) and the head of " +
+                "EXCLUSION: data_after_atan_lut (image@0x34385) and the head of " +
                 "str_zone_a_tail are not strings at all - they are the quarter-period sine table, " +
                 "which exe/tables/sine_quarter.json owns; only the nine bytes after it are kept here.",
             DgroupImageBase = PortHex.Format(ExeAddresses.DgroupImageBase, 5),

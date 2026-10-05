@@ -17,9 +17,9 @@ namespace CYAC.Port.Host.Stats;
 /// <list type="bullet">
 /// <item><b>the debrief</b> — <c>MissionOutcome.Debrief</c> appears: accomplished or failed,
 /// and a landing if that is what ended it;</item>
-/// <item><b>a death with no debrief</b> — a Test Flight, or <c>--debrief off</c>: the H9 fate
+/// <item><b>a death with no debrief</b> — a Test Flight, or <c>--debrief off</c>: the fate
 /// machine reached <see cref="PlayerFatePhase.Ended"/> and nothing wrote a verdict;</item>
-/// <item><b>a restart</b> — M0's one <c>Reopen</c> path (the menu's Restart Mission, or the
+/// <item><b>a restart</b> — the one <c>Reopen</c> path (the menu's Restart Mission, or the
 /// bare <c>r</c> after the sortie is over): ABANDONED, unless an outcome already stands;</item>
 /// <item><b>the run ending mid-sortie</b> — the menu's Exit, the window closing, or a headless run
 /// reaching its frame count: also abandoned.</item>
@@ -36,6 +36,12 @@ namespace CYAC.Port.Host.Stats;
 /// the integer kernels already publish (<c>MissionSession.Hits</c>) or one the host already
 /// derived (the fate cause, the debrief).  The store it writes to may be
 /// <see cref="PortStatsStore.Disabled"/>, in which case the whole path runs and touches no file.
+/// </para>
+/// <para>
+/// <b>A replay is never a sortie.</b>  A session driven by a recording or a leash
+/// (<see cref="FlightSession.Playback"/> set) is refused by every entry that takes a session —
+/// <see cref="Begin(FlightSession)"/>, <see cref="Observe"/> and <see cref="Abandon"/> do nothing and say
+/// so once in the log — so a run that ends during a replay cannot count the replay's kills as the player's.
 /// </para>
 /// </remarks>
 public sealed class SortieRecorder
@@ -104,7 +110,43 @@ public sealed class SortieRecorder
 
     /// <summary>Starts a sortie from the session that is about to fly it.</summary>
     /// <param name="session">The fresh session.</param>
-    public void Begin(FlightSession session) => Begin(Identity(session));
+    /// <remarks>A replay session is refused: nothing begins.</remarks>
+    public void Begin(FlightSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (RefusesReplay(session, "begin"))
+        {
+            return;
+        }
+
+        Begin(Identity(session));
+    }
+
+    /// <summary>
+    /// How many times a replay session was handed to the recorder and refused.
+    /// </summary>
+    public int ReplaysRefused { get; private set; }
+
+    /// <summary>
+    /// Refuses a session a recording or a leash drives: a replay is never the player's sortie.
+    /// </summary>
+    /// <param name="session">The session offered.</param>
+    /// <param name="what">Which entry refused it, for the log.</param>
+    /// <returns>True when the session is a replay and the caller must do nothing.</returns>
+    private bool RefusesReplay(FlightSession session, string what)
+    {
+        if (session.Playback is null)
+        {
+            return false;
+        }
+
+        if (ReplaysRefused++ == 0)
+        {
+            Note($"a replay is not a sortie: {what} refused (and every later call)");
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Counts the open sortie with a result the caller worked out — the seam
@@ -131,7 +173,7 @@ public sealed class SortieRecorder
     public bool Observe(FlightSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (!_open)
+        if (!_open || RefusesReplay(session, "observe"))
         {
             return false;
         }
@@ -156,7 +198,7 @@ public sealed class SortieRecorder
     public bool Abandon(FlightSession session, string why)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (!_open)
+        if (!_open || RefusesReplay(session, "abandon"))
         {
             return false;
         }
@@ -222,10 +264,14 @@ public sealed class SortieRecorder
                 hits?.RoundsFired ?? 0,
                 hits?.RoundsOnTarget ?? 0,
                 session.Outcome.EndedByLanding,
-                killed ? Cause(fate) : PlayerFateCause.None);
+                killed ? Cause(fate) : PlayerFateCause.None,
+                Ace: !killed && AceChallenge.Earned(session));      // the Ace's Challenge, image@0x25C97..0x25D0F
         }
 
-        if (fate is { Enabled: true, Passive: false, Phase: PlayerFatePhase.Ended })
+        // An ejected pilot under a debrief watcher is still flying until the watcher ends the sortie:
+        // the wreck rests long before the parachute lands (image@0x2C9E5).
+        if (fate is { Enabled: true, Passive: false, Phase: PlayerFatePhase.Ended }
+            && MissionOutcome.FateSortieOver(session))
         {
             return new SortieResult(
                 mission,
@@ -255,7 +301,7 @@ public sealed class SortieRecorder
             return MissionIdentity.OfCustom(picks.ToValueArray(), session.CustomTitle);
         }
 
-        // A Test Flight now carries a MissionSession of its own (it flies FREE.S so that its guns
+        // A Test Flight carries a MissionSession of its own (it flies FREE.S so that its guns
         // work), so it is asked FIRST: the catalogue has no record for FREE.S and the sortie would
         // otherwise be filed under the bare asset name, not "Test Flight".
         if (session.IsTestFlight || session.Mission is not { } mission)
@@ -278,6 +324,24 @@ public sealed class SortieRecorder
         string when = MissionStatsRecord.Now();
         MissionStatsRecord record = _store.Record(sortie.Mission);
         record.Add(sortie, when);
+
+        // The original's campaign byte (image@0x25C85..0x25C94): +1, clamped at 2, after the debrief
+        // of every SURVIVED sortie, whatever the verdict; nothing on a death (the module is not even
+        // asked, image@0x25BC2) and nothing for an abandoned one (it never reached the debrief).
+        if (sortie.Ending != SortieEnding.Abandoned
+            && sortie.Death == PlayerFateCause.None
+            && RecordIndexOf(sortie.Mission) is { } recordIndex)
+        {
+            _store.Progression.RecordMissionEnd(recordIndex);
+
+            // The Ace's Challenge (image@0x25C97..0x25D0F, after the +1 as in the original): the byte
+            // becomes 3, the picker's check mark.  The rule is AceChallenge's.
+            if (sortie.Ace)
+            {
+                _store.Progression.RecordAce(recordIndex);
+            }
+        }
+
         _store.Save();
         Note(string.Create(
             CultureInfo.InvariantCulture,
@@ -286,7 +350,28 @@ public sealed class SortieRecorder
                 + $"{sortie.Kills} kill(s), {sortie.RoundsFired:N0} round(s), "
                 + $"{(sortie.Death == PlayerFateCause.None ? "survived" : sortie.Death.ToString())}"
                 + $"{(sortie.Landed ? ", landed" : string.Empty)}"
+                + $"{(sortie.Ace ? ", ACE" : string.Empty)}"
                 + $"{(why is null ? string.Empty : $" ({why})")}"));
+    }
+
+    /// <summary>
+    /// The scenario record index a mission's campaign byte is kept under — the record's own
+    /// <c>+0x00</c>, the original's <c>[0xEF50+record]</c> key — or null for a sortie that has none
+    /// (a Test Flight, a custom mission).
+    /// </summary>
+    /// <remarks>
+    /// With a catalogue the record answers; without one the picker slot does, which the shipped
+    /// catalogue mirrors (<c>MissionEntry.IndexMirrorsSlot</c>).
+    /// </remarks>
+    private int? RecordIndexOf(MissionIdentity mission)
+    {
+        if (mission.Slot < 0)
+        {
+            return null;
+        }
+
+        int index = _catalog?.ByModuleAsset(mission.Key)?.RecordIndex ?? mission.Slot;
+        return MissionProgression.ValidateRecordIndex(index) is null ? index : null;
     }
 
     private static PlayerFateCause Cause(PlayerFate? fate) =>

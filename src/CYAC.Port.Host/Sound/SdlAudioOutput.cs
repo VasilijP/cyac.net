@@ -13,14 +13,12 @@ namespace CYAC.Port.Host.Sound;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Why SDL2 and not OpenAL.</b> proposed OpenAL Soft through <c>Silk.NET.OpenAL</c>.  The Q3
-/// spike ran both on this machine and the OpenAL route lost on two measured facts:
-/// <c>Silk.NET.OpenAL.Soft.Native</c> 1.21.1.1 ships <c>linux-x64 / osx-x64 / win-x64 / win-x86</c>
-/// only — there is <b>no osx-arm64 native</b>, so the port's own development machine could never
-/// exercise the shipped library — and the package is <b>LGPL-2.0-or-later</b>, where the binding
-/// alone is MIT.  SDL2 (<c>Ultz.Native.SDL</c>, the native <c>Silk.NET.SDL</c> depends on) is
-/// <b>zlib</b>-licensed, its macOS dylib is a universal x86_64 + arm64 binary, and it adds
-/// <c>linux-arm64</c> and <c>win-arm64</c> as well.  Both spikes played a clean 440 Hz tone;
+/// <b>Why SDL2 and not OpenAL.</b>  <c>Silk.NET.OpenAL.Soft.Native</c> 1.21.1.1 ships
+/// <c>linux-x64 / osx-x64 / win-x64 / win-x86</c> only — there is <b>no osx-arm64 native</b> — and
+/// the package is <b>LGPL-2.0-or-later</b>, where the binding alone is MIT.  SDL2
+/// (<c>Ultz.Native.SDL</c>, the native <c>Silk.NET.SDL</c> depends on) is <b>zlib</b>-licensed, its
+/// macOS dylib is a universal x86_64 + arm64 binary, and it adds <c>linux-arm64</c> and
+/// <c>win-arm64</c> as well.
 /// </para>
 /// <para>
 /// <b>The shape is the Mac output's.</b>  SDL2 pulls through a device callback on its own thread,
@@ -31,9 +29,8 @@ namespace CYAC.Port.Host.Sound;
 /// </para>
 /// <para>
 /// <b>Latency.</b>  1,024 frames is 21.3 ms at 48 kHz and SDL keeps two blocks in flight, so the
-/// device latency is the ≈ 42.7 ms the macOS path already had (4 × 512).  The block is twice the
-/// Mac's because the two platforms this code exists FOR could not be measured here: a 10.7 ms
-/// callback is at the edge of a WASAPI shared-mode period and of a default PulseAudio quantum, and
+/// device latency is the ≈ 42.7 ms of the macOS path (4 × 512).  The block is twice the Mac's
+/// because a 10.7 ms callback is at the edge of a WASAPI shared-mode period and of a default PulseAudio quantum, and
 /// a late callback is an audible hole.  <see cref="Report"/> prints the geometry SDL actually
 /// granted, so a Windows or Linux run says what it got rather than what was asked for.
 /// </para>

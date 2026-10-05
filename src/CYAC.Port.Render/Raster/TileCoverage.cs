@@ -7,20 +7,19 @@ namespace CYAC.Port.Render.Raster;
 /// <remarks>
 /// <para>
 /// <b>Why a pure function and not a prefix sum.</b>  The classic font-rasteriser method
-/// (H15's <c>ExactCoverageRaster</c>, retired in R3b) deposits each edge's signed kernel into a
+/// deposits each edge's signed kernel into a
 /// column and recovers coverage with a prefix sum DOWN that column.  It is exact and fast, and it is the wrong
 /// instrument inside a tile: the running sum at a pixel is a sum of a DIFFERENT set of floating-point
 /// values depending on where the sweep started, so the same pixel would come out one ulp apart at
-/// two tile sizes and <c>TileInvarianceTests.TheFrameIsBitIdenticalAtEveryTileSize</c> would fail.
+/// two tile sizes and the frame would not be bit-identical at every tile size.
 /// Sweeping from the polygon's own top instead restores bit-identity but makes every tile below the
 /// first re-walk the rows above it — measured at up to 9× the frame for a screen-spanning primitive.
 /// </para>
 /// <para>
 /// So the coverage of pixel <c>(x, y)</c> is computed from the polygon and that pixel alone: <c>area(P ∩ [x,
 /// x+1] × [y, y+1])</c>, by Sutherland–Hodgman clipping and the shoelace formula. Nothing it computes depends
-/// on which tile the pixel fell into, on the order the pixels are visited, or on any accumulated state — which
-/// is exactly the absolute-coordinate contract R2 §6 stated (R4 deleted that seam with its one implementation,
-/// so the cref pointed at nothing; the contract it named is <see cref="FragmentRaster"/>'s now).
+/// on which tile the pixel fell into, on the order the pixels are visited, or on any accumulated state — the
+/// absolute-coordinate contract <see cref="FragmentRaster"/> relies on.
 /// </para>
 /// <para>
 /// <b>And it is not slow, because the interior is free.</b>  Per COLUMN the polygon is clipped once
@@ -31,8 +30,8 @@ namespace CYAC.Port.Render.Raster;
 /// clipped vertices and two exact areas per column, and its interior is a straight fill.
 /// </para>
 /// <para>
-/// <b>Winding rule.</b>  Coverage is <c>min(|signed area|, 1)</c> — NON-ZERO winding, the same rule
-/// H15's own layer used, and identical to even-odd for the simple polygons
+/// <b>Winding rule.</b>  Coverage is <c>min(|signed area|, 1)</c> — NON-ZERO winding, identical to
+/// even-odd for the simple polygons
 /// the display list carries.  <see cref="Inside"/> agrees with it by construction (a non-zero
 /// winding number).
 /// </para>
@@ -234,9 +233,8 @@ internal sealed class TileCoverage
     /// <returns>The fraction of the pixel the polygon covers, in <c>[0, 1]</c>.</returns>
     /// <remarks>
     /// It re-bases the boundary-row marker on the single row asked for, so it must not be
-    /// interleaved with a column sweep.  It exists because the coverage is the thing the invariance
-    /// tests measure and it is exactly what <c>FragmentRaster.FillPolygon</c> computes for that
-    /// pixel — the same three calls in the same order.
+    /// interleaved with a column sweep.  It is exactly what <c>FragmentRaster.FillPolygon</c> computes
+    /// for that pixel — the same three calls in the same order.
     /// </remarks>
     public double CoverageOf(ReadOnlySpan<ScreenVertex> polygon, int x, int y)
     {
@@ -253,7 +251,7 @@ internal sealed class TileCoverage
     }
 
     /// <summary>
-    /// Whether an axis-aligned BOX lies wholly inside the polygon —'s TRIVIAL ACCEPT.
+    /// Whether an axis-aligned BOX lies wholly inside the polygon — the fragment raster's TRIVIAL ACCEPT.
     /// </summary>
     /// <param name="polygon">The projected vertices, in order.</param>
     /// <param name="x0">The box's left edge.</param>

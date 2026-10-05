@@ -1,7 +1,7 @@
 namespace CYAC.Port.Render;
 
 /// <summary>
-/// The pinhole camera the scaffold renders through — an aspect-independent horizontal field of
+/// The pinhole camera the renderer draws through — an aspect-independent horizontal field of
 /// view, resolved to a focal length in pixels per target.
 /// </summary>
 /// <param name="HorizontalFovDegrees">
@@ -18,8 +18,7 @@ public readonly record struct CameraLens(double HorizontalFovDegrees)
     /// <para>
     /// Derived from the projector rather than chosen.  CYAC's perspective divide is the routine
     /// <c>gfx_trig_cache_setup @image@0x19524</c> EMITS into
-    /// <c>runtime_projection_code_buf image@0x19366</c>; reassembled (and verified 15,090/15,090
-    /// against the genuine machine, see
+    /// <c>runtime_projection_code_buf image@0x19366</c>; reassembled (the port's integer counterpart is
     /// <c>CYAC.Port.Core.Sim.Combat.Player.ObjectScreenProjection</c>) it is
     /// </para>
     /// <code>
@@ -30,9 +29,8 @@ public readonly record struct CameraLens(double HorizontalFovDegrees)
     /// X, Y and Z are the same camera-space units, so the FOCAL LENGTH is exactly <c>2^S</c> pixels
     /// and the field of view is a property of the viewport width, not of the projector.
     /// <c>g_map_zoom_level [0xD8A0]</c> ships as 7 (<c>yeager.cfg@0x20</c> → <c>data/config.json
-    /// "mapZoomLevel": 7</c>) and <c>[0xD8A2]</c> is 0 for the plain forward view — which is what
-    /// the projection histogram shows: <c>S = 7</c> on 11,982 of 15,090 recorded projections, the rest
-    /// zoomed/external.  <c>gfx_viewport_clip_rect_setup @image@0x11876</c> puts the centre at
+    /// "mapZoomLevel": 7</c>) and <c>[0xD8A2]</c> is 0 for the plain forward view, so <c>S = 7</c>
+    /// there.  <c>gfx_viewport_clip_rect_setup @image@0x11876</c> puts the centre at
     /// <c>(x_min + x_max) &gt;&gt; 1</c> = 160 for the full-screen window (the shipped
     /// <c>cockpitHiddenFlag</c> is 1), so
     /// </para>
@@ -109,33 +107,32 @@ public readonly record struct HorizonFrameStats(
 /// <summary>How the sky/ground transition is painted.</summary>
 public enum HorizonStyle
 {
-    /// <summary>A hard split with a one-pixel coverage blend — H1's scaffold, and the original with
-    /// the "Dithered Horizon" option OFF.</summary>
+    /// <summary>A hard split with a one-pixel coverage blend — the original with the "Dithered
+    /// Horizon" option OFF.</summary>
     Flat = 0,
 
     /// <summary>
     /// The default: the original's own 31-entry palette ramp
     /// (<see cref="SceneColors.RampFirstPaletteIndex"/>), interpolated smoothly across the band in
-    /// true colour — represent, don't reproduce.
+    /// true colour.
     /// </summary>
     Refined = 1,
 
     /// <summary>
-    /// The same band, but stepped into the original's 31 discrete palette entries — the A/B that
-    /// shows what the 1991 screen actually held.
+    /// The same band, but stepped into the original's 31 discrete palette entries — what the 1991
+    /// screen actually held.
     /// </summary>
     Classic = 2,
 }
 
 /// <summary>
-/// The scaffold scene: sky above, ground below, split by the true horizon for the player's attitude.
+/// The background scene: sky above, ground below, split by the true horizon for the player's attitude.
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the SHAPE the original draws — "the original fills exactly two spans + a slanted split" —
-/// but NOT its code: per renderer law D2 the geometry is written from scratch in <c>double</c>, at
-/// any resolution, and nothing of the 1991 projector, bit-serial CSD transform or mesh JIT is ported
-/// (anti-shimmer law).
+/// This is the SHAPE the original draws — two filled spans and a slanted split — but NOT its code:
+/// the geometry is written from scratch in <c>double</c>, at any resolution, and nothing of the 1991
+/// projector, bit-serial CSD transform or mesh JIT is ported.
 /// </para>
 /// <para>
 /// <b>The geometry.</b>  Take a camera frame with X right, Y up, Z forward.  The world's up vector,
@@ -161,9 +158,9 @@ public enum HorizonStyle
 /// which is where the ground is when the right wing is pointing at it.
 /// </para>
 /// <para>
-/// The scaffold deliberately ignores altitude: the true horizon of a flat earth is at eye level from
-/// any height, and CYAC's world IS a flat plane (project memory "terrain RESOLVED: flat plane +
-/// named meshes, NO heightmap"), so there is no dip-angle term to get wrong.
+/// The split deliberately ignores altitude: the true horizon of a flat earth is at eye level from
+/// any height, and CYAC's world IS a flat plane with named meshes and no heightmap, so there is no
+/// dip-angle term to get wrong.
 /// </para>
 /// </remarks>
 public static class HorizonRenderer
@@ -174,13 +171,13 @@ public static class HorizonRenderer
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A screen fraction ties the haze to the WINDOW, so the band changed with the resolution, the
-    /// aspect ratio and <c>--fov</c>.  It is a property of the LENS: the original draws it at one
+    /// A screen fraction would tie the haze to the WINDOW, so the band would change with the
+    /// resolution, the aspect ratio and <c>--fov</c>.  It is a property of the LENS: the original draws it at one
     /// fixed field of view and it is an angular height.
     /// </para>
     /// <para>
-    /// The number is H3b's own measurement, converted through the original's own focal length.
-    /// a captured frame of the original (532 ft, 41° of bank, "Dithered Horizon" on) shows the
+    /// The number is measured on a captured frame of the original and converted through the original's
+    /// own focal length.  The frame (532 ft, 41° of bank, "Dithered Horizon" on) shows the
     /// run of ramp indices 225..253 covering 27 rows vertically at 320×200 where the horizon's slope
     /// is −0.876, i.e. <c>27·cos(atan 0.876)</c> ≈ <b>20 scanlines perpendicular</b>; the original's
     /// projector has a focal length of exactly <c>2^7</c> = 128 pixels
@@ -216,12 +213,12 @@ public static class HorizonRenderer
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The H5b brief asked whether the band should "fade with altitude if the ramp's 31 entries imply
-    /// it".  The ramp does not imply it — <b>the bytes do</b>, and they say something sharper: the
-    /// band is ASYMMETRIC about the horizon and only its GROUND half grows.
+    /// The ramp's 31 entries do not make the band change with altitude — <b>the bytes do</b>, and
+    /// they say something sharper: the band is ASYMMETRIC about the horizon and only its GROUND half
+    /// grows.
     /// </para>
     /// <para>
-    /// <c>mesh_billboard_bbox_fill</c> §3b builds the call at <c>image@0x18C3E..0x18CA1</c>.  It
+    /// <c>mesh_billboard_bbox_fill</c> builds the call at <c>image@0x18C3E..0x18CA1</c>.  It
     /// takes the camera's world Y — <c>g_per_mesh_state_cam_world_y_lo/hi [0xE826]:[0xE828]</c>, an
     /// <c>i32</c> in <c>world &lt;&lt; 8</c> position units — arithmetic-shifts it right by 13
     /// (<c>mov al,ah / mov ah,dl / mov dl,dh / shl dh,1 / sbb dh,dh</c> then five
@@ -273,8 +270,7 @@ public static class HorizonRenderer
     /// <param name="edges">
     /// <see cref="EdgeMode.Analytic"/> grades the pixels the split crosses by their coverage, which
     /// removes the stair-stepping a slanted split otherwise shows at any resolution;
-    /// <see cref="EdgeMode.Hard"/> is the centre test.  Folded into <see cref="EdgeMode"/> in R8 —
-    /// R3b §7: the two "both map to the centre test".
+    /// <see cref="EdgeMode.Hard"/> is the centre test.
     /// </param>
     /// <returns>What was drawn.</returns>
     public static HorizonFrameStats Render(
@@ -328,13 +324,9 @@ public static class HorizonRenderer
     /// </param>
     /// <param name="edges">
     /// <see cref="EdgeMode.Hard"/> makes the split a centre test, the same switch the fragment resolve
-    /// applies to every other edge in the frame.  and the ONLY one: folded in — R3b §7.
+    /// applies to every other edge in the frame, and the only one.
     /// </param>
     /// <returns>What was drawn.</returns>
-    /// <remarks>
-    /// Deleted: a target pixel IS a host pixel since R4, so the parameter had exactly one legal value;
-    /// R4 §8 named it dead weight for whoever came next.
-    /// </remarks>
     public static HorizonFrameStats Render(
         in PixelTarget target,
         double pitchRadians,

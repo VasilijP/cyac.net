@@ -22,18 +22,16 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <para>
 /// <b>The widget flag bit 5 is DISABLED, not "visible".</b> <c>stats_screen_widget_reinit</c>
 /// clears bit 5 on both widgets and sets it on widget 0 when <c>[0xBC30] == 0</c> and on widget 1
-/// when <c>[0xBC30]!= 0</c> (<c>image@0x260CB</c> / <c>image@0x260DE</c>) — and
+/// when <c>[0xBC30] != 0</c> (<c>image@0x260CB</c> / <c>image@0x260DE</c>) — and
 /// the original's debrief view shows <b>Debrief</b> greyed while
 /// its stats view shows <b>Stats</b> greyed.  The button that would take you where you already
-/// are is the greyed one; the decoded file's "enable/show widget" reading of the bit is therefore
-/// inverted (reported).
+/// are is the greyed one.
 /// </para>
 /// <para>
 /// The DEBRIEF view reuses MISSION DESCRIPTION's header bar and body measure byte for byte —
 /// the original's screen shows them pixel-identical above row 57 — so the two screens
-/// share one set of measured constants.  Both views are verified pixel-exact against
-/// a captured frame of the original and
-/// <c>11_mission_stats.png</c> by and <c>FrontEndPixelTests</c>.
+/// share one set of measured constants.  Both views match captured frames of the original pixel
+/// for pixel.
 /// </para>
 /// </remarks>
 public sealed class DebriefingScreen : FrontEndScreen
@@ -57,7 +55,7 @@ public sealed class DebriefingScreen : FrontEndScreen
     private const int GrooveDarkIndex = 29;
     private const int GrooveLightIndex = 21;
 
-    // --- MISSION STATS, measured off the original's screen against the decoded constants ---
+    // --- MISSION STATS, measured off the original's screen against the code's constants ---
     private const int StatsTitleCentre = 130;        // image@0x25E76: mov ax, 0x82
     private const int StatsTitleY = 41;              // image@0x25E79: mov dx, 0x29
     private const int StatsLineX = 18;               // image@0x25EA9: mov ax, 0x12
@@ -71,9 +69,8 @@ public sealed class DebriefingScreen : FrontEndScreen
     /// <remarks>
     /// These are the three calls to <c>image@0x25615</c> at <c>image@0x25E17</c> / <c>0x25E1F</c> /
     /// <c>0x25E27</c>, whose <c>AX</c> is <c>0x35</c>, <c>0x51</c>, <c>0x85</c> = 53, 81, 133 — the
-    /// rows themselves.  The decoded C reads that <c>AX</c> as a <c>strings.bin</c> INDEX ("prints
-    /// one header line"); the original's own screen shows three horizontal grooves at exactly those rows
-    /// and no third text line, so the argument is a Y coordinate (reported).
+    /// rows themselves.  The argument is a Y coordinate, not a <c>strings.bin</c> index: the original's
+    /// own screen shows three horizontal grooves at exactly those rows and no third text line.
     /// </remarks>
     private static readonly int[] StatsBandY = [53, 81, 133];
 
@@ -158,10 +155,10 @@ public sealed class DebriefingScreen : FrontEndScreen
     /// <summary>The catalogue record the header bar is drawn from, or null for an unknown mission.</summary>
     public MissionEntry? Entry => _entry;
 
-    /// <summary>The MISSION STATS title line, for the tests.</summary>
+    /// <summary>The MISSION STATS title line.</summary>
     public string StatsTitle => _statsTitle;
 
-    /// <summary>Its eight stat lines, for the tests.</summary>
+    /// <summary>Its eight stat lines.</summary>
     public IReadOnlyList<string> StatsLines => _statsLines;
 
     /// <summary>The verdict text, cleaned of the module's own control bytes.</summary>
@@ -172,15 +169,25 @@ public sealed class DebriefingScreen : FrontEndScreen
     /// </summary>
     /// <remarks>
     /// The two share a first letter, and the widget toolkit's shortcut field is a single byte per
-    /// widget scanned in list order (<c>widget-ui-synthesis.md</c> §2, <c>s_ui_widget +0x10</c>), so
+    /// widget scanned in list order (<c>s_ui_widget +0x10</c>), so
     /// the FIRST match wins — which would be <c>Debrief</c>, the button that is greyed in the very
-    /// view it is offered from.  Rather than bind a letter to a refusal, F3 gives <c>D</c> to
+    /// view it is offered from.  Rather than bind a letter to a refusal, the port gives <c>D</c> to
     /// <c>Done</c> (the focused, always-live button that the original's screen marks) and leaves
-    /// <c>Debrief</c> letterless, the way F1 left <c>Credits</c> letterless for exactly the same
+    /// <c>Debrief</c> letterless, the way CHOOSE ACTIVITY leaves <c>Credits</c> letterless for exactly the same
     /// clash.  Esc is <c>Done</c> as well.  <c>(open)</c> — the original's own answer has not been
     /// observed.
     /// </remarks>
     protected override FrontEndCommand Back() => FrontEndCommand.DoneDebriefing;
+
+    /// <summary>
+    /// <c>W</c> watches the sortie just flown (<see cref="SortieOutcome.RecordingPath"/>): a port addition with no
+    /// widget, so the screen stays the original's; every other letter is the ring's.
+    /// </summary>
+    /// <param name="letter">The typed character.</param>
+    public override FrontEndCommand Type(char letter) =>
+        char.ToUpperInvariant(letter) == 'W' && _outcome.RecordingPath is not null
+            ? FrontEndCommand.WatchLastSortie
+            : base.Type(letter);
 
     /// <summary>Widget 0: back to the verdict (<c>mov [0xBC30],0</c> @<c>image@0x261AA</c>).</summary>
     public void ShowVerdict()
@@ -235,8 +242,8 @@ public sealed class DebriefingScreen : FrontEndScreen
     /// <param name="text">The raw module string.</param>
     /// <remarks>
     /// A module string carries <c>0x01</c> as a paragraph break and <c>0x0C</c> as a double quote,
-    /// and terminates with a NUL — the rule <c>FlightRasterizer.Wrap</c> already states for the H25
-    /// overlay, and the one that makes <c>data/missions/abb.json</c>'s <c>d1</c> reproduce
+    /// and terminates with a NUL — the rule <c>FlightRasterizer.Wrap</c> already states for the in-flight
+    /// debrief overlay, and the one that makes <c>data/missions/abb.json</c>'s <c>d1</c> reproduce
     /// the original's own screen's two paragraphs exactly.
     /// </remarks>
     public static string CleanModuleText(string? text) =>
@@ -250,7 +257,7 @@ public sealed class DebriefingScreen : FrontEndScreen
         string advice = CleanModuleText(outcome.Advice);
 
         // The death arm is a line plus (usually) a piece of advice; the survivor arm is the module's
-        // own verdict alone — image@0x25BDB..0x25C1B vs image@0x25C71 (H25's MissionDebrief).
+        // own verdict alone — image@0x25BDB..0x25C1B vs image@0x25C71 (MissionDebrief).
         return advice.Length == 0 ? text : $"{text}\n\n{advice}";
     }
 
@@ -277,8 +284,7 @@ public sealed class DebriefingScreen : FrontEndScreen
         // stats_screen_widget_reinit @image@0x260AE greys a view button when
         //   `[0xEE04] != 0 || <that view is the one showing>`: the two JNEs at image@0x260C2 and
         //   image@0x260D5 jump straight TO the `or …,0x20`, so a CUSTOM sortie has BOTH stippled
-        //   and only Done live — which is what
-        //   a captured frame of the original shows.
+        //   and only Done live — which is what a captured frame of the original shows.
         if (_custom)
         {
             const string why =

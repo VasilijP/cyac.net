@@ -7,13 +7,11 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </summary>
 /// <remarks>
 /// <para>
-/// F1's screens used a single font (<c>propbold</c>).  F2's historic-chain screens use three, proven
-/// by the atlas (verified 0-mismatch on all seven reference screens): the BOLD screen/row titles and
+/// The front-end screens use three fonts: the BOLD screen/row titles and
 /// widget captions are <c>propbold</c>; the briefing body and the mission-list descriptions are the
 /// regular proportional <c>prop3</c>; the small monospace <c>4x6</c> draws the <c>PAGE %d OF %d</c>
-/// counter, the mission dates and the aircraft short name. Which element uses which was DETERMINED,
-/// not guessed — each was brute-forced against its reference pixels until exactly one font gave a
-/// zero-mismatch fit.
+/// counter, the mission dates and the aircraft short name.  For each element exactly one font
+/// reproduces a captured frame of the original pixel for pixel.
 /// </para>
 /// </remarks>
 /// <param name="Bold">The bold proportional font — titles and widget captions.</param>

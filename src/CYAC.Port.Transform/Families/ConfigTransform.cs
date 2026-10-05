@@ -12,9 +12,7 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The layout is <c>CYAC.Port.Core.Model.Mission.GameConfig</c>'s — itself
-/// KNOWN_FIELDS["YeagerCfg"]</c> as exported into <c>Schema/state_schema.json</c>, with the
-/// semantics.  This transform adds no layout knowledge of its own: it names the fields for JSON and
+/// The layout is <c>CYAC.Port.Core.Model.Mission.GameConfig</c>'s.  This transform adds no layout knowledge of its own: it names the fields for JSON and
 /// hands every byte back through <see cref="GameConfig"/>'s own property setters, so an offset
 /// lives in exactly one place in the port.
 /// </para>

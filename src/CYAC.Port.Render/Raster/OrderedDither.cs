@@ -33,8 +33,7 @@ namespace CYAC.Port.Render.Raster;
 /// </para>
 /// <para>
 /// <b>Absolute coordinates</b> (<c>x &amp; 7</c>, <c>y &amp; 7</c> of the TARGET pixel, never of a
-/// tile-relative one), so the pattern cannot move with the tile size or the thread count — the
-/// invariance tests of hold under it.
+/// tile-relative one), so the pattern cannot move with the tile size or the thread count.
 /// </para>
 /// </remarks>
 internal static class OrderedDither
@@ -46,8 +45,7 @@ internal static class OrderedDither
     /// The recursive construction
     /// <c>B(2n) = [[4·B(n), 4·B(n)+2], [4·B(n)+3, 4·B(n)+1]]</c> interleaved so that each level
     /// bisects the previous one's gaps, from <c>B(2) = [[0, 2], [3, 1]]</c>.  It is a permutation of
-    /// 0…63 (<c>RetroDitherTests.TheBayerMatrixIsTheStandardConstruction</c> rebuilds it from the
-    /// recursion and compares).
+    /// 0…63.
     /// </remarks>
     private static readonly byte[] Threshold =
     [

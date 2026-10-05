@@ -11,10 +11,8 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Round 7c identified the asset and predicted "1 fail message + 102 (q,a) pairs = 205 strings"
-/// from its (then-undecodable) index region; with the LZSS codec in hand the decompressed body is an
-/// ordinary <see cref="StringsBinCodec"/> table of exactly 205 plain-text strings, and the
-/// prediction is confirmed.  Indexing is <c>copy_protection_prompt</c>'s
+/// The decompressed body is an ordinary <see cref="StringsBinCodec"/> table of exactly 205
+/// plain-text strings: one failure message and 102 (question, answer) pairs.  Indexing is <c>copy_protection_prompt</c>'s
 /// (<c>image@0x2529C</c>): question <c>r</c> = string <c>2r+1</c>, answer = <c>2r+2</c>.
 /// </para>
 /// <para>

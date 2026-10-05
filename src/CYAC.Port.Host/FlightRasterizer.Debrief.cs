@@ -63,8 +63,8 @@ public sealed partial class FlightRasterizer
     /// <remarks>
     /// The original has no such banner in flight — it cuts to the DEBRIEF within four frames and
     /// puts the wording there (<c>damage_state_blurb_renderer @image@0x10060</c>: "Augured in" when
-    /// <c>[0xC32F] != 0</c> or <c>[0xC316] &gt; 0</c>).  The PoC has no debrief screen, so this is
-    /// the deviation's own readout, and it says only what the fate machine latched.
+    /// <c>[0xC32F] != 0</c> or <c>[0xC316] &gt; 0</c>).  Direct mode has no debrief screen, so this
+    /// is the deviation's own readout, and it says only what the fate machine latched.
     /// </remarks>
     private void DrawFateBanner(Canvas canvas, int width, int height)
     {
@@ -101,11 +101,10 @@ public sealed partial class FlightRasterizer
     /// <c>ui_post_mission_stats_screen</c> keys its Yeager voice line from.
     /// </para>
     /// <para>
-    /// <b>DIRECT MODE ONLY.</b> the placeholder is retired: in menu mode there is no overlay at all
-    /// and the shell cuts to <see cref="FrontEnd.DebriefingScreen"/>, which is what the original
-    /// does.  This body now runs only when <see cref="MenuMode"/> is false, i.e. under <c>fly
-    /// --mission N</c> / <c>--test-flight X</c> / <c>--seed-trace</c>, where it is exactly what H25
-    /// left.
+    /// <b>DIRECT MODE ONLY.</b>  In menu mode there is no overlay at all and the shell cuts to
+    /// <see cref="FrontEnd.DebriefingScreen"/>, which is what the original does.  This body runs
+    /// only when <see cref="MenuMode"/> is false, i.e. under <c>fly --mission N</c> /
+    /// <c>--test-flight X</c> / <c>--seed-trace</c>.
     /// </para>
     /// <para>
     /// <b>What the original's screen has that this does not.</b> It is a full-screen art page, not an
@@ -155,7 +154,8 @@ public sealed partial class FlightRasterizer
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"kills {hits.Kills}   rounds fired {hits.RoundsFired:N0}   on target "
-                        + $"{hits.RoundsOnTarget:N0}   hull {hits.PlayerHullA}/{hits.PlayerHullB}"),
+                        + $"{hits.RoundsOnTarget:N0}   damage {hits.DamagePercent}%"
+                        + $" ({hits.DamageAccum}/{hits.DamageCeiling})   hyd {hits.HydraulicPct}%  oil {hits.OilPct}%"),
                 body));
             string landed = _session.Outcome!.EndedByLanding ? "   landed" : string.Empty;
             lines.Add((
@@ -187,16 +187,15 @@ public sealed partial class FlightRasterizer
 
         lines.Add((string.Empty, body));
 
-        // The overlay is direct-mode only now, so the line is exactly the one H25/M0 wrote and
-        // nothing branches on MenuMode. R is the radar switch now; the ESC menu's Restart Mission
-        // is the one restart, and it is reachable from here too.
-        lines.Add(("ESC - menu", Func.EncodePixelColor(220, 220, 220)));
+        // The overlay is direct-mode only, so nothing branches on MenuMode.  R is the radar switch;
+        // the ESC menu's Restart Mission is the one restart, and it is reachable from here too.
+        lines.Add((_session.Recording is not null ? "ESC - menu   W - watch this sortie" : "ESC - menu", Func.EncodePixelColor(220, 220, 220)));
 
         int y = Math.Max(24, (height / 2) - (lines.Count * 20 / 2));
 
         // A PANEL behind the text.  The original replaces the whole screen with an art page, so a
-        // debrief that is legible over whatever the last frame happened to be is the port's own
-        // (D5); an opaque plate is the cheapest thing that always reads.
+        // debrief that is legible over whatever the last frame happened to be is the port's own;
+        // an opaque plate is the cheapest thing that always reads.
         int longest = 0;
         foreach ((string text, _) in lines)
         {

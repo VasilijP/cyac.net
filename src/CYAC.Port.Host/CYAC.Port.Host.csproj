@@ -1,23 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    CYAC.Port.Host — the native port's EXECUTABLE HOST (port batch 7 step 1,
-    doc/port-batch7-poc-plan.md §2).  This is the only project in CYAC.Port.* that is allowed to
-    know about a window: it owns Main, builds mode-13hx's WindowOptions/EngineWindow exactly as
-    external/mode-13hx/src/Program.cs RunWithOptions does, and supplies the IRasterizer.
+    CYAC.Port.Host — the port's EXECUTABLE HOST.  This is the only project in CYAC.Port.* that is
+    allowed to know about a window: it owns Main, builds mode-13hx's WindowOptions/EngineWindow exactly
+    as external/mode-13hx/src/Program.cs RunWithOptions does, and supplies the IRasterizer.
 
-    Dependencies (batch-7 protocol rule 4 + plan §2 step 1):
-      mode13hx        the window, OpenGL or Vulkan presentation, keyboard/mouse, Canvas/font
-      CYAC.Port.Core  the certified integer flight kernel and the data tree
+    Dependencies:
+      mode13hx         the window, OpenGL or Vulkan presentation, keyboard/mouse/gamepad, Canvas/font
+      CYAC.Port.Core   the integer flight kernel, the combat kernel and the data tree
       CYAC.Port.Render the pure renderer
-      CYAC.Port.Audio  the pure sound path (H11)
-      CYAC.Formats    PngWriter, for the headless frame dump ONLY (transform-time codec library;
-                      the game itself never reads an original asset — transform-plan law L2)
-    NEVER CYAC.Emulator*.
+      CYAC.Port.Audio  the pure sound path
+      CYAC.Formats     PngWriter, for the headless frame dump ONLY (a transform-time codec library;
+                       the game itself never reads an original asset)
 
     Referencing mode13hx (an Exe) is legal in the .NET SDK; its resources/ shaders (GLSL and SPIR-V) and
     resources/texture/*.tga fonts are CopyToOutputDirectory items and flow into this project's
-    output through the ProjectReference (verified: see temp/port_b7/H1_report.md §3).
+    output through the ProjectReference.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -39,12 +37,12 @@
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
-  <!-- ★ Q3 (2026-09-17) — the cross-platform live audio device (doc/port-public-repo-plan.md §5.2).
-       Silk.NET.SDL is MIT and the same 2.22.0 line as mode-13hx's Silk.NET packages; the native it
-       depends on, Ultz.Native.SDL 2.30.8, is SDL2 under the zlib licence and carries
-       linux-arm/arm64/x64, osx (universal x86_64 + arm64), win-arm64/x64/x86 through the standard
-       runtimes/<rid>/native mechanism.  ONLY the audio subsystem is initialised: the window,
-       the input and the presentation stay mode-13hx's GLFW + OpenGL/Vulkan. -->
+  <!-- The cross-platform live audio device.  Silk.NET.SDL is MIT and the same 2.22.0 line as
+       mode-13hx's Silk.NET packages; the native it depends on, Ultz.Native.SDL 2.30.8, is SDL2 under
+       the zlib licence and carries linux-arm/arm64/x64, osx (universal x86_64 + arm64),
+       win-arm64/x64/x86 through the standard runtimes/<rid>/native mechanism.  ONLY the audio
+       subsystem is initialised: the window, the input and the presentation stay mode-13hx's
+       GLFW + OpenGL/Vulkan. -->
   <ItemGroup>
     <PackageReference Include="Silk.NET.SDL" Version="2.22.0" />
   </ItemGroup>
@@ -59,9 +57,9 @@
     <ProjectReference Include="..\CYAC.Port.Preflight\CYAC.Port.Preflight.csproj" />
   </ItemGroup>
 
-  <!-- ★ F1 — the test project asserts on the host's INTERNAL seams (Program.MenuMode, the sortie
-       factory's own builders).  Same arrangement M1 made for CYAC.Port.Transform: the tests read the
-       production code's own definitions rather than a second copy of them. -->
+  <!-- The test project asserts on the host's INTERNAL seams (Program.MenuMode, the sortie factory's
+       own builders): the tests read the production code's own definitions rather than a second copy
+       of them. -->
   <ItemGroup>
     <InternalsVisibleTo Include="CYAC.Port.Host.Tests" />
   </ItemGroup>

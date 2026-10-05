@@ -84,7 +84,7 @@ public static class AtomicJson
         try
         {
             // A path inside the home folder prints as <home>/… — the readout is drawn into every
-            // saved frame, and the folder somebody keeps their game in is nobody else's business.
+            // saved frame, and where a player keeps the game is private.
             if (HomeDirectory is { Length: > 0 } home)
             {
                 string fromHome = Path.GetRelativePath(home, path);

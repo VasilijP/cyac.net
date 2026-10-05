@@ -6,12 +6,12 @@ namespace CYAC.Port.Audio;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Provenance.</b> This is the REFINED-SFX model of the original's own sound driver — the same
+/// <b>Provenance.</b> This is a refined model of the original's own sound driver — the same
 /// generator engine, decoded from the driver module's bytes and transcribed into the port.  Every
 /// address literal below is an offset into that module, so it can be checked against it.
 /// </para>
 /// <para>
-/// <b>"REPRESENT, don't reproduce", applied to audio.</b>  The SAME 1991 sound design — the same
+/// <b>Same sound design, refined rendering.</b>  The SAME 1991 sound design — the same
 /// tone programs, envelope and frequency ramps, the same noise-table per-shot variation — rendered
 /// at 48 kHz with per-sample interpolation between the driver's 256 Hz ticks, with no 6-bit TL
 /// quantization and no 10-bit F-Number quantization.
@@ -19,12 +19,12 @@ namespace CYAC.Port.Audio;
 /// <para>
 /// <b>State lives where the driver keeps it.</b>  The model operates directly on a mutable copy of
 /// the module's own image (<see cref="AdlDriverImage"/>), so an index into that array IS the
-/// driver's own DS offset and every address literal is lifted verbatim from the disassembly.  A
+/// driver's own DS offset and every address literal is taken verbatim from the disassembly.  A
 /// pleasant consequence: the bespoke <c>cmd 0x04</c> update stubs, which poke ABSOLUTE state-block
 /// addresses, are one-line <see cref="Write"/> calls.
 /// </para>
 /// <para>
-/// <b>Field-map source of truth:</b> (header <c>+0x00..+0x1C</c> plus <c>+0x36</c>; The routines
+/// <b>Routines mirrored.</b> State-block header fields <c>+0x00..+0x1C</c> plus <c>+0x36</c>.  The routines
 /// mirrored here are, in driver space: <c>cmd00 @0x00AB</c>, <c>cmd02 @0x014B</c>, <c>cmd06
 /// @0x02D5</c>, <c>cmd08 @0x01F7</c>, <c>cmd0A @0x022B</c>, per-tone walk <c>sub_0369</c>, seed
 /// <c>sub_063D</c>, per-tick <c>sub_06C8</c>, key <c>sub_0578</c>, TL <c>sub_0535</c>, patch program
@@ -40,7 +40,7 @@ namespace CYAC.Port.Audio;
 /// </para>
 /// <para>
 /// <b>Deterministic:</b> no RNG, no clock, no host state.  A render is a pure function of
-/// (driver image, call stream, sample cadence) — <c>AdlToneEngineDeterminismTests</c> asserts it.
+/// (driver image, call stream, sample cadence).
 /// </para>
 /// </remarks>
 public sealed class AdlToneEngine

@@ -24,16 +24,13 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <c>g_cfg_sub_mode [0x15E] == 4</c> (<c>image@0x2E8EC</c>).
 /// </para>
 /// <para>
-/// <b>The hotspot is the arrow's TIP, at (0,0) of the sprite.</b> Two independent proofs. (1)
-/// The original's own screen after seven Tabs onto Credits has its pointer
-/// stand at design (143, 181); the Credits button is drawn at (87, 171, 61, 15), so its
+/// <b>The hotspot is the arrow's TIP, at (0,0) of the sprite.</b>  After seven Tabs onto Credits the
+/// original's pointer stands at design (143, 181); the Credits button is drawn at (87, 171, 61, 15), so its
 /// <c>s_ui_widget</c> rectangle is (89, 173, 57, 11) and <c>widget_mouse_cursor_position_set
 /// @image@0x2E4DD</c>'s right-edge arm (<c>rect_x + rect_w − 3</c>, <c>rect_y + rect_h − 3</c>,
 /// <c>image@0x2E4F9..0x2E50C</c>) puts the cursor at exactly (143, 181) — both coordinates, to the
-/// pixel.  (2) Compositing this sprite at that position over the port's own CHOOSE ACTIVITY /
-/// Credits frames reproduces the original's screen with ZERO mismatching
-/// pixels over the whole 320 × 200 frame, and at (290, 180) it reproduces the original's screen the
-/// same way.
+/// pixel.  Drawn with this hotspot, at that position and at (290, 180), the sprite matches captured
+/// frames of the original pixel for pixel over the whole 320 × 200 frame.
 /// </para>
 /// <para>
 /// <b>No hourglass.</b> The second shape is a 'loading' clock, which the port has no use for: it
@@ -88,11 +85,8 @@ public sealed class FrontEndPointer
     /// Where the pointer stands before anything moves it: design (290, 180).
     /// </summary>
     /// <remarks>
-    /// Measured, not chosen: thirteen of the atlas's front-end frames were captured with no mouse
-    /// input at all and every one of them draws the arrow with its tip at (290, 180) —
-    /// <c>02</c>, <c>03</c>, <c>04</c>, <c>04c</c>, <c>05</c>, <c>05d</c>, <c>06</c>, <c>06b</c>,
-    /// <c>07</c>, <c>07d</c>, <c>07e</c>, <c>10</c>, <c>11</c>, <c>12</c>
-    /// (a captured frame of the original).  It is the DOS driver's own start position,
+    /// Captured frames of the original's front-end screens taken with no mouse input all draw the
+    /// arrow with its tip at (290, 180).  It is the DOS driver's own start position,
     /// which the port has no driver to inherit, so it is reproduced as a constant.
     /// </remarks>
     public static readonly (int X, int Y) StartPosition = (290, 180);

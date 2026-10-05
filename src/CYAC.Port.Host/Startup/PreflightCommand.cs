@@ -18,7 +18,7 @@ internal static class PreflightCommand
 
     /// <summary>
     /// The checks the host registers for the files the home folder holds beside the data tree:
-    /// the port's own configuration (P5), the player's settings and the player's flying record.
+    /// the port's own configuration, the player's settings and the player's flying record.
     /// </summary>
     public static IReadOnlyList<IUserStateCheck> UserStateChecks() =>
         [new PortConfigFileCheck(), new SettingsFileCheck(), new StatsFileCheck()];

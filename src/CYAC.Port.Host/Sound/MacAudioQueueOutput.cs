@@ -9,10 +9,9 @@ namespace CYAC.Port.Host.Sound;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What it does NOT need.</b>  The emulator's pump carries a whole elastic tracking policy
-/// (<c>LiveAudioPacer</c>: a target lag, a ±12.5 % resample band, skip and stretch plans) because it
-/// is chasing an INSTRUCTION COUNT — its audio time is the guest's, and the guest runs faster or
-/// slower than real time.  The port has no such clock: the generator is driven by the render itself
+/// <b>What it does NOT need.</b>  An emulator's audio pump needs an elastic tracking policy (a
+/// target lag, a resample band, skip and stretch plans) because it is chasing an INSTRUCTION COUNT —
+/// its audio time is the guest's, and the guest runs faster or slower than real time.  The port has no such clock: the generator is driven by the render itself
 /// (<see cref="AudioRuntime.Render"/> issues the 256 Hz driver tick as the cursor passes it), so the
 /// audio time IS the device's time and there is nothing to track.
 /// </para>

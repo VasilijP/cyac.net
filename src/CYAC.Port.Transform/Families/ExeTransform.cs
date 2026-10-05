@@ -14,8 +14,8 @@ namespace CYAC.Port.Transform.Families;
 /// <remarks>
 /// <para>
 /// The shipping executable is triple-packed — SLR LZH (layer 3) over an OPTLINK <c>/EXEPACK</c>
-/// layer 2 over the Microsoft C 6.0 program (layer 1); Every <c>image@</c> citation in this
-/// project addresses the layer-1 image at load segment <c>0x1000</c>, which is what this family
+/// layer 2 over the Microsoft C 6.0 program (layer 1).  Every <c>image@</c> citation in the
+/// port addresses the layer-1 image at load segment <c>0x1000</c>, which is what this family
 /// writes.
 /// </para>
 /// <para>
@@ -81,7 +81,7 @@ public sealed class ExeTransform : IFamilyTransform
         byte[] executable = unpacked.ToReconstructedExe();
 
         // A recognised distribution comes with the digests of what the unpack MUST produce; anything
-        // else is honest work with no oracle behind it, and says so.
+        // else is unpacked with no reference digest behind it, and says so.
         KnownDistribution? expected = context.Distribution;
         OutputFidelity fidelity = OutputFidelity.Unverified;
         string? note =
@@ -128,8 +128,8 @@ public sealed class ExeTransform : IFamilyTransform
     public byte[] Inverse(IReadOnlyList<LoadedOutput> outputs, TransformContext context) =>
         throw new NotSupportedException(
             "the exe family has no inverse: re-packing the image with the SLR LZH and OPTLINK " +
-            "/EXEPACK compressors is not a goal of the transform (" +
-            "§2, covers the data families). Verification re-derives the image from " +
+            "/EXEPACK compressors is not a goal of the transform, which " +
+            "covers the data families. Verification re-derives the image from " +
             "yeager.exe and diffs it instead.");
 
     /// <summary>Renders the unpack knowledge document.</summary>

@@ -20,15 +20,15 @@ namespace CYAC.Port.Host.Sim;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The step loop is the port's law (step 1): wall time enters exactly once, at
+/// The step loop is the port's law: wall time enters exactly once, at
 /// <see cref="StepPresenter"/>, which turns elapsed host seconds into whole 5-tick simulation
 /// steps; every step then runs <c>FlightKernel.Step(state, inputs, clock, streams, world)</c> —
 /// the <see cref="TickClock"/> overload, so <c>dt</c> is the clock's and time compression
 /// multiplies STEPS, never <c>dt</c>.
 /// </para>
 /// <para>
-/// The initial state now comes from <see cref="FromColdStart"/> — <see cref="FlightColdStart"/>
-/// builds it from the data tree alone (step 2).  <see cref="FromTrace"/> survives as the
+/// The initial state comes from <see cref="FromColdStart"/> — <see cref="FlightColdStart"/>
+/// builds it from the data tree alone.  <see cref="FromTrace"/> survives as the
 /// VERIFICATION tool: it is what <c>--replay</c> seeds from, and what a
 /// developer uses to start mid-sortie.
 /// </para>
@@ -39,7 +39,7 @@ public sealed class FlightSession
     /// How many simulation steps one host frame may run before the surplus is discarded.
     /// </summary>
     /// <remarks>
-    /// <see cref="TickClock.MaxStepsPerHostFrame"/> (128) is the port's absolute ceiling; a PoC that
+    /// <see cref="TickClock.MaxStepsPerHostFrame"/> (128) is the port's absolute ceiling; a host that
     /// stalls for two seconds should drop the time, not spend a quarter of a second catching up.
     /// The surplus is dropped, never banked — the same rule the original used when it clamped its
     /// measured dt and then reset the tick baseline to now (<c>image@0x0C179</c>).
@@ -51,6 +51,14 @@ public sealed class FlightSession
     private readonly StepPresenter _presenter;
     private readonly RandomStreams _streams;
     private readonly KeyboardStick _stick;
+
+    /// <summary>The engine switch of a session with no mission (trace-seeded runs).</summary>
+    private readonly Core.Sim.Flight.Float.FlightKernelDriver _ownDriver = new();
+
+    /// <summary>How many of the driver's applied engine switches the recorder has been told.</summary>
+    private int _switchesSeen;
+
+    private SessionRecording? _recording;
 
     private FlightSession(
         FlightKernelState state,
@@ -68,7 +76,7 @@ public sealed class FlightSession
     }
 
     /// <summary>
-    /// The master seed the PoC runs on.  Fixed so two runs of the same script are identical; the
+    /// The master seed the session runs on.  Fixed so two runs of the same script are identical; the
     /// kernel's single <c>prng_rand8</c> draw never fires on shipped data anyway.
     /// </summary>
     public const ulong SessionSeed = 0x0000_C1AC_0000_0001UL;
@@ -89,9 +97,8 @@ public sealed class FlightSession
     public HostWorld World => _world;
 
     /// <summary>
-    /// The <c>Fx.Indicators</c> random stream, the one the project's own RNG census assigns to
-    /// the advisory message gate at <c>image@0x0F03F</c> ("FLIGHT-ADVISOR message gate … Text
-    /// only").
+    /// The <c>Fx.Indicators</c> random stream, the one assigned to the advisory message gate at
+    /// <c>image@0x0F03F</c> ("FLIGHT-ADVISOR message gate … Text only").
     /// </summary>
     /// <remarks>
     /// An <c>Fx.*</c> draw can never reach a decision, so reading it from the presentation layer
@@ -125,8 +132,7 @@ public sealed class FlightSession
     /// Seeded from the aircraft's own gear bit, not from <c>GearDeployAngle.Reset</c>: a HISTORIC
     /// mission starts AIRBORNE with the gear UP (<c>aircraft_pose_set</c> clears <c>master[+0x124]
     /// &amp; 4</c>), and starting the animation at <see cref="GearDeployAngle"/>'s EXTENDED end drew
-    /// the first ~1.6 s of every mission with the wheels down — measured on the port's own first
-    /// frame.
+    /// the first ~1.6 s of every mission with the wheels down.
     /// </remarks>
     public int GearAngleBam { get; private set; } = GearDeployAngle.Reset();
 
@@ -199,13 +205,207 @@ public sealed class FlightSession
     /// <remarks>
     /// A cold start knows it outright.  A trace seed carries no theater, so the era is recovered the
     /// way the Hangar's Fly button sets it: <c>[0x2A0E] = aircraft_idx &gt;&gt; 1</c>
-    /// (<c>image@0x26CD5..0x26CDA</c>, H2 §A1).
+    /// (<c>image@0x26CD5..0x26CDA</c>).
     /// </remarks>
     public string TheaterAssetName { get; private init; } = MissionVocabulary.TheaterAssetForEra[0];
 
     /// <summary>Seconds of simulated time (steps × the step's own duration).</summary>
     public double SimulatedSeconds =>
         StepsRun * TickClock.StepTicks / TickClock.TicksPerSecond;
+
+    /// <summary>
+    /// The presenter's remainder in PIT ticks (<see cref="StepPresenter.PendingTicks"/>): a
+    /// fractional double in <c>[0, StepTicks)</c> after an advance, frozen while paused, zeroed when the
+    /// catch-up cap hits.  Host frame time reaches the float view ONLY through this.
+    /// </summary>
+    public double PendingTicks => _presenter.PendingTicks;
+
+    /// <summary>
+    /// The player's flight-kernel driver: the mission's own (every live sortie steps the kernel
+    /// inside <c>MissionSession.FlightAndInput</c>), or this session's for a trace-seeded run.
+    /// </summary>
+    public Core.Sim.Flight.Float.FlightKernelDriver Kernel => Mission?.FlightKernelDriver ?? _ownDriver;
+
+    /// <summary>
+    /// Asks for a physics engine.  Latched: it takes effect at the next simulation step boundary,
+    /// never mid-frame.
+    /// </summary>
+    /// <param name="kernel">Classic or ClassicFloat.</param>
+    /// <remarks>
+    /// Ignored while a <see cref="Replay"/> or <see cref="Leash"/> drives the session: the log decides
+    /// the engine (<see cref="SessionReplayer"/> requests its switches directly), so neither the host's
+    /// "open in the chosen engine" request, the J key nor the settings row can change what is replayed.
+    /// </remarks>
+    public void RequestKernel(Core.Sim.Flight.Float.ActiveKernel kernel)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Kernel.Request(kernel);
+        }
+    }
+
+    /// <summary>The checkpoint interval of the session flight recorder and of a replay, in steps (5.0 s).</summary>
+    public const int CheckpointInterval = 256;
+
+    /// <summary>
+    /// The session flight recorder attached to this sortie, or null.  Setting it wires its
+    /// recorder into the mission's input tap; it only observes (<see cref="SessionRecording"/>).
+    /// </summary>
+    public SessionRecording? Recording
+    {
+        get => _recording;
+        set
+        {
+            _recording = value;
+            if (Mission is { } mission)
+            {
+                mission.InputTap = value?.Recorder;
+            }
+
+            if (value is not null)
+            {
+                value.Recorder.Step = (uint)StepsRun;
+                _switchesSeen = Kernel.Switches.Count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The replay driving this sortie from a recorded log, or null.  While set, the host's inputs
+    /// are ignored (<see cref="Advance"/>) and every step's inputs come from the log, applied at the top
+    /// of <see cref="Step"/> through the same doors the live host uses — one stepping implementation.
+    /// </summary>
+    public SessionReplayer? Replay { get; set; }
+
+    /// <summary>
+    /// The leashed replay pinning this sortie to an emulator recording, or null.  While set, <see cref="Step"/>
+    /// runs <see cref="LeashStep"/> instead of the live step, and the host's inputs are ignored exactly as for
+    /// <see cref="Replay"/>.  Set once, by <see cref="AttachLeash"/>.
+    /// </summary>
+    public LeashedReplay? Leash { get; private set; }
+
+    /// <summary>Whichever playback drives this session (<see cref="Replay"/> or <see cref="Leash"/>), or null for a live one.</summary>
+    public ISessionPlayback? Playback => Replay is not null ? Replay : Leash;
+
+    /// <summary>
+    /// Attaches a leashed replay and pins the session's starting state to its first frame (port step 0 =
+    /// <see cref="TraceLeash.FirstStep"/>).
+    /// </summary>
+    /// <param name="leash">The leash.</param>
+    /// <exception cref="InvalidOperationException">The session is not mission-backed, or already plays something back.</exception>
+    public void AttachLeash(LeashedReplay leash)
+    {
+        ArgumentNullException.ThrowIfNull(leash);
+        if (Mission is not { } mission || Replay is not null || Leash is not null || StepsRun != 0)
+        {
+            throw new InvalidOperationException("a leash attaches to a fresh, mission-backed session that plays nothing back.");
+        }
+
+        Leash = leash;
+        mission.InputTap = null;
+        PinLeashed(leash, mission, 0);
+        leash.SoundCues?.Observe(mission);
+        PoolMotion.Observe(mission);
+    }
+
+    /// <summary>
+    /// One leashed step: the recording, not the port, decides the state after it.
+    /// </summary>
+    /// <param name="leash">The leash.</param>
+    /// <remarks>
+    /// With a pool-carrying combat trace nothing of the port's simulation runs — the flight half is pinned
+    /// to the step's <c>S7</c> and the register file and arena to its <c>CS10</c>.  Without one the mission
+    /// steps once on the frame's recorded stick words and random word (the pool re-simulates) and the flight
+    /// half is pinned after it.  A step in which the original ran no flight frame holds.  The presentation
+    /// layers observe it after, as after a live step.
+    /// </remarks>
+    /// <exception cref="LeashPinningException">A pin could not be made exact (recorded on the leash, then rethrown).</exception>
+    private void LeashStep(LeashedReplay leash)
+    {
+        MissionSession mission = Mission!;
+        long next = StepsRun + 1;
+        if (!leash.PoolPinned)
+        {
+            uint step = leash.Engine.EmulatorStepOf(next);
+            if (leash.Engine.Flight.TryGet(step, out Core.Sim.Recording.LeashFlightFrame frame))
+            {
+                (short x, short y) = FlightTraceSeed.ReadAxes(frame.Pre);
+                mission.Combat.Registers.RandomState = frame.Pre.GlobalWord("g_prng_state");
+                mission.StickX = x;
+                mission.StickY = y;
+                mission.Trigger = false;
+                mission.Step();
+                leash.NotePortStep(step, State.Aircraft, frame.Post);
+            }
+        }
+
+        PinLeashed(leash, mission, next);
+        leash.SoundCues?.Observe(mission);
+        Gunnery?.Step(mission);
+        Smoke?.Step(mission);
+        PoolMotion.Observe(mission);
+        GearAngleBam = GearDeployAngle.Step(
+            GearAngleBam,
+            _clock.Dt,
+            State.Aircraft.StatusFlags.HasFlag(AircraftStatusFlags.LandingGear),
+            previewMode: false);
+        _clock.AdvanceStep();
+        StepsRun++;
+        if (StepsRun >= leash.StepCount)
+        {
+            leash.Finished = true;
+        }
+    }
+
+    private void PinLeashed(LeashedReplay leash, MissionSession mission, long portStep)
+    {
+        try
+        {
+            Core.Sim.Recording.LeashPin pin = leash.Engine.Pin(portStep, State, leash.PoolPinned ? mission.Combat : null);
+            if (!leash.PoolPinned && pin.FlightPinned
+                && leash.Engine.Flight.TryGet(pin.EmulatorStep, out Core.Sim.Recording.LeashFlightFrame frame))
+            {
+                Core.Sim.Recording.TraceLeash.PinPlayerObject(frame.Post, mission.Combat);
+            }
+        }
+        catch (Core.Sim.Recording.LeashPinningException failure)
+        {
+            leash.PinningFailure = failure;
+            throw;
+        }
+    }
+
+    /// <summary>The random kernel's state, for a checkpoint.</summary>
+    internal Core.Sim.RandomStreamsState StreamsSnapshot() => _streams.Snapshot();
+
+    /// <summary>
+    /// The float view of the player at this host frame, or null in Classic.
+    /// </summary>
+    /// <param name="sampleAhead">
+    /// Whether to sample the remainder ahead; false presents the raw float state
+    /// (<c>--motion-smoothing off</c>).
+    /// </param>
+    /// <param name="rateRamp">The <c>motion-ramp</c> row: true ramps the slope too
+    /// (<see cref="Core.Sim.Flight.Float.FlightKernelDriver.View"/>), false ramps a frozen increment.</param>
+    /// <remarks>
+    /// The sample point is the presenter's remainder × the time-compression step multiplier, in PIT ticks,
+    /// clamped by the driver to four steps and ignored after a boundary that ran no kernel step.
+    /// </remarks>
+    public Core.Sim.Flight.Float.FloatFlightView? FloatView(bool sampleAhead, bool rateRamp = false) =>
+        Kernel.View(sampleAhead ? PendingTicks * _clock.StepsPerPresentedFrame : 0.0, rateRamp);
+
+    /// <summary>
+    /// How far the presenter's carried remainder reaches into the NEXT step, as a fraction
+    /// of one step: <c>PendingTicks / StepTicks</c>, in <c>[0, 1)</c> after <see cref="Advance"/>.
+    /// </summary>
+    /// <remarks>
+    /// Read-only and presentation-only: the entity sampler (<see cref="EntitySampler"/>) ramps every
+    /// pool object and round this far into the step.  It is derived from the presenter's own arithmetic,
+    /// so a headless run with a fixed <c>--frame-seconds</c> sees the same sequence every time; nothing
+    /// in a step reads it.
+    /// </remarks>
+    public double PendingStepFraction =>
+        Math.Clamp(_presenter.PendingTicks / TickClock.StepTicks, 0.0, 0.999_999);
 
     /// <summary>
     /// Opens a TEST FLIGHT from the data tree alone — no trace anywhere in the chain.
@@ -228,8 +428,8 @@ public sealed class FlightSession
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        // A Test Flight is a MISSION-BACKED session.  Without one the trigger reaches nothing and
-        // the guns are dead in a Test Flight started from the menu.  The original flies FREE.S through the same scenario load as the other fifty
+        // A Test Flight is a MISSION-BACKED session; without the combat half the trigger would reach
+        // nothing.  The original flies FREE.S through the same scenario load as the other fifty
         // containers and arms the same weapon chain; see MissionColdStart.TestFlight.
         TickClock clock = new TickClock();
         MissionSession mission = MissionColdStart.TestFlight(
@@ -306,7 +506,7 @@ public sealed class FlightSession
     }
 
     /// <summary>
-    /// Opens a CUSTOM MISSION: the sentence the CREATE MISSION pickers built, flown through C1's
+    /// Opens a CUSTOM MISSION: the sentence the CREATE MISSION pickers built, flown through
     /// <c>MissionColdStart.Custom</c> (<c>custom_mission_build_from_picks @image@0x27E76</c>).
     /// </summary>
     /// <param name="tree">The transformed data tree.</param>
@@ -363,13 +563,13 @@ public sealed class FlightSession
     /// <param name="holdSeconds">How long the wreck is held before the sortie is over.</param>
     /// <returns>The machine.</returns>
     /// <remarks>
-    /// The resting altitude is the aeroplane's own <c>master[+0x116]</c> class ground clearance
-    ///, so a wreck rests exactly where the original leaves a parked aeroplane.
+    /// The resting altitude is the aeroplane's own <c>master[+0x116]</c> class ground clearance,
+    /// so a wreck rests exactly where the original leaves a parked aeroplane.
     /// </remarks>
     /// <param name="passive">
     /// <c>--fate off</c>: MEASURE only.  The kernel keeps stepping, the wreck keeps sliding and
     /// nothing is drawn differently — but <see cref="PlayerFate.RestDriftX"/> still says how far it
-    /// slid, which is the BEFORE number.
+    /// slid.
     /// </param>
     public PlayerFate EnableFate(double holdSeconds, bool passive = false)
     {
@@ -427,9 +627,8 @@ public sealed class FlightSession
     /// <param name="latchingStick">Reproduce the original's latching keyboard stick.</param>
     /// <param name="fromStep">
     /// Seed from the first record at or after this simulation step.  The trace's FIRST record is
-    /// often a parked aircraft — <c>session_20260902_133956_det</c> opens at step 246 with the P-51
-    /// on the apron, throttle 0 — so a demonstration usually wants a step in the middle of the
-    /// flight.  0 means "the first record there is".
+    /// often a parked aircraft (on the apron, throttle 0), so a demonstration usually wants a step
+    /// in the middle of the flight.  0 means "the first record there is".
     /// </param>
     /// <exception cref="InvalidDataException">The trace holds no complete frame.</exception>
     public static FlightSession FromTrace(
@@ -475,6 +674,18 @@ public sealed class FlightSession
     /// <param name="trigger">Whether the FIRE control is held (<c>[0x32ED]</c>).</param>
     /// <param name="combatKeys">Cooked combat ladder keys whose press edge landed this frame.</param>
     /// <param name="weaponStep">−1 / +1 to step the weapon slot, 0 for neither.</param>
+    /// <param name="analogStick">
+    /// The analog stick pair this frame (<see cref="Input.FlightInputFrame.StickX"/> /
+    /// <c>StickY</c>), or null: set, it overrides the digital directions
+    /// (<see cref="KeyboardStick.SetAnalog"/>); null, the stick falls back to <paramref name="held"/>
+    /// (and <c>--stick-latch</c> keeps its meaning there).
+    /// </param>
+    /// <param name="throttlePercent">
+    /// An absolute throttle setting (0..100) from the throttle axis, or null.  Applied the way a
+    /// throttle PRESET is (<c>image@0x2A449..0x2A455</c>): the afterburner bit is cleared and
+    /// <c>CockpitKeys.SetThrottleTarget</c> (<c>image@0x2A21E</c>) stores it, fuel and damage gates
+    /// included — never through the ±5 % step keys.
+    /// </param>
     /// <returns>How many simulation steps ran.</returns>
     public int Advance(
         double elapsedSeconds,
@@ -482,9 +693,38 @@ public sealed class FlightSession
         IReadOnlyList<int> cockpitKeys,
         bool trigger = false,
         IReadOnlyList<int>? combatKeys = null,
-        int weaponStep = 0)
+        int weaponStep = 0,
+        (float X, float Y)? analogStick = null,
+        int? throttlePercent = null)
     {
         ArgumentNullException.ThrowIfNull(cockpitKeys);
+
+        // A replay (logged or leashed) ignores the host's inputs entirely and stops at the log's last
+        // step; the wall-clock pacing (and the catch-up cap) is the only thing it shares with a live frame.
+        if (Playback is { } replay)
+        {
+            // An externally clocked replay (the movie loop) is positioned by SeekReplay only: the
+            // presented frame runs no step and banks no host time, so the remainder the loop set stays.
+            if (replay.ExternalClock)
+            {
+                return 0;
+            }
+
+            int due = _presenter.Advance(elapsedSeconds);
+            if (due > MaxCatchUpSteps)
+            {
+                DroppedSteps += due - MaxCatchUpSteps;
+                due = MaxCatchUpSteps;
+            }
+
+            due = (int)Math.Clamp(replay.StepCount - StepsRun, 0, due);
+            for (int i = 0; i < due; i++)
+            {
+                Step();
+            }
+
+            return due;
+        }
 
         if (Mission is { } combat)
         {
@@ -511,7 +751,20 @@ public sealed class FlightSession
             ApplyCockpitKey(key);
         }
 
-        _stick.Update(held.Left, held.Right, held.Forward, held.Back, held.Centre);
+        if (throttlePercent is { } percent)
+        {
+            ApplyThrottlePercent(percent);
+        }
+
+        if (analogStick is (float x, float y))
+        {
+            _stick.SetAnalog(x, y);
+        }
+        else
+        {
+            _stick.ClearAnalog();
+            _stick.Update(held.Left, held.Right, held.Forward, held.Back, held.Centre);
+        }
 
         int steps = _presenter.Advance(elapsedSeconds);
         if (steps > MaxCatchUpSteps)
@@ -529,6 +782,42 @@ public sealed class FlightSession
     }
 
     /// <summary>
+    /// Positions a replay for an external output clock: runs <see cref="Step"/> (uncapped — no
+    /// <see cref="MaxCatchUpSteps"/>, no presenter cap) until <paramref name="step"/> steps have run or the
+    /// log ends, then sets the presenter's remainder to <paramref name="pendingTicks"/>.
+    /// </summary>
+    /// <param name="step">The step count to reach; a value already passed runs nothing.</param>
+    /// <param name="pendingTicks">
+    /// The presentation remainder in PIT ticks, <c>[0, StepTicks)</c>, AS THE PRESENTER CARRIES IT: the
+    /// float view and the pool extrapolator multiply it by <see cref="TickClock.StepsPerPresentedFrame"/>,
+    /// so a caller holding a SIM-time remainder divides by that first.
+    /// </param>
+    /// <param name="afterEachStep">Called after every step this call runs (the movie's step-cadence audio).</param>
+    /// <returns>How many steps ran.</returns>
+    /// <exception cref="InvalidOperationException">No replay drives this session.</exception>
+    /// <remarks>
+    /// One stepping implementation still: the steps are <see cref="Step"/>'s, and the replayer applies each
+    /// one's recorded inputs at its top exactly as for <c>--replay-log</c> and <c>--watch</c>.  Once the log's
+    /// last step has run, the remainder is set to 0 — there is no next step to present a fraction of.
+    /// </remarks>
+    public int SeekReplay(long step, double pendingTicks, Action? afterEachStep = null)
+    {
+        ISessionPlayback replay = Playback
+            ?? throw new InvalidOperationException("SeekReplay positions a replay; this session is not replaying.");
+        long target = Math.Min(step, (long)replay.StepCount);
+        int ran = 0;
+        while (StepsRun < target)
+        {
+            Step();
+            ran++;
+            afterEachStep?.Invoke();
+        }
+
+        _presenter.SetPending(StepsRun >= replay.StepCount ? 0.0 : pendingTicks);
+        return ran;
+    }
+
+    /// <summary>
     /// The headless test pilot, when <c>--pursue</c> is on: it overrides the stick and the trigger.
     /// </summary>
     public PursuitAutopilot? Pursuit { get; set; }
@@ -538,7 +827,7 @@ public sealed class FlightSession
     /// sequence.  Null when <c>--fate off</c>.
     /// </summary>
     /// <remarks>
-    /// An AUTHORISED DEVIATION — see <see cref="PlayerFate"/> for what the original does instead (it
+    /// A deliberate deviation — see <see cref="PlayerFate"/> for what the original does instead (it
     /// cuts to the debrief within four frames and draws no crash at all). It is never built on a
     /// verifying path: <c>--replay</c> runs <see cref="TraceReplay"/>, which does not use
     /// <see cref="FlightSession"/> at all.
@@ -553,12 +842,126 @@ public sealed class FlightSession
     public GunneryRounds? Gunnery { get; set; }
 
     /// <summary>
+    /// The precise-gunnery world: the run's gun table, prototype names and hit meshes, or null (no precise
+    /// module can be built: a leashed or verifying session).  Set by the session opener; a live switch to
+    /// precise builds from it.
+    /// </summary>
+    public Core.Sim.Gunnery.GunneryWorld? GunneryWorld { get; set; }
+
+    /// <summary>
+    /// The <c>gunnery</c> switch (the Port Settings row): installs or removes the precise module between
+    /// steps.  Ignored while a replay or a leash drives the session (the log decides the law; the replayer
+    /// calls <see cref="ApplyGunneryMode"/>), and on a session that has no <see cref="GunneryWorld"/>.
+    /// </summary>
+    /// <param name="mode">The law.</param>
+    public void SetGunneryMode(Core.Sim.Gunnery.GunneryMode mode)
+    {
+        if (Replay is null && Leash is null)
+        {
+            ApplyGunneryMode(mode);
+        }
+    }
+
+    /// <summary>The switch itself, for the session opener and the replayer.</summary>
+    /// <param name="mode">The law.</param>
+    internal void ApplyGunneryMode(Core.Sim.Gunnery.GunneryMode mode)
+    {
+        if (Mission is not { } mission || mission.GunneryMode == mode)
+        {
+            return;
+        }
+
+        if (mode == Core.Sim.Gunnery.GunneryMode.Precise)
+        {
+            if (GunneryWorld is not { } world)
+            {
+                return;
+            }
+
+            Gunnery?.Reset();
+            mission.SetPreciseGunnery(mission.CreatePreciseGunnery(world, AircraftBasename, SessionSeed));
+        }
+        else
+        {
+            mission.SetPreciseGunnery(null);
+        }
+    }
+
+    /// <summary>The three precise-gunnery knob rows (ignored while a replay or leash drives the session).</summary>
+    /// <param name="knobs">The quantized knobs.</param>
+    public void SetGunneryKnobs(Core.Sim.Gunnery.GunneryKnobs knobs)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Mission?.SetGunneryKnobs(knobs);
+        }
+    }
+
+    /// <summary>The live <c>ai-ammo-factor</c> row: recorded, ignored while replaying or leashed (the log decides).</summary>
+    /// <param name="factor">The factor (≥ 0).</param>
+    public void SetAiAmmoFactor(double factor)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Mission?.SetAiAmmoFactor((int)Math.Round(Math.Max(0.0, factor) * 1000.0));
+        }
+    }
+
+    /// <summary>The live <c>prop-toughness</c> row: recorded, ignored while replaying or leashed (the log decides).</summary>
+    /// <param name="factor">The factor (≥ 0).</param>
+    public void SetPropToughness(double factor)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Mission?.SetPropToughness((int)Math.Round(Math.Max(0.0, factor) * 1000.0));
+        }
+    }
+
+    /// <summary>The live <c>collision-ai-ai</c> row: recorded, ignored while replaying or leashed (the log decides).</summary>
+    /// <param name="enabled">On or off.</param>
+    public void SetAiAiCollisions(bool enabled)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Mission?.SetAiAiCollisions(enabled);
+        }
+    }
+
+    /// <summary>The live <c>collision-scenery</c> row: recorded, ignored while replaying or leashed (the log decides).</summary>
+    /// <param name="enabled">On or off.</param>
+    public void SetSceneryCollisions(bool enabled)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Mission?.SetSceneryCollisions(enabled);
+        }
+    }
+
+    /// <summary>The live <c>model-scale</c> row: recorded, ignored while replaying or leashed (the log decides).</summary>
+    /// <param name="timesReal">The size in multiples of the real aeroplane, as the row reads (4.0 = the game's
+    /// own; clamped to 0.8 … 8.0); recorded as the relative ‰ (value / 4 × 1000).</param>
+    public void SetModelScale(double timesReal)
+    {
+        if (Replay is null && Leash is null)
+        {
+            Mission?.SetModelScale(Core.Model.World.ModelScale.FromTimesReal(timesReal));
+        }
+    }
+
+    /// <summary>
     /// The long-lived SMOKE LAYER (bigger, much longer puffs), or null when <c>--smoke-trail
-    /// off</c>.  Presentation only, on H22's pattern: it reads the mission's combat state after
-    /// every step and writes none of it (<see cref="SmokeTrail"/>); never built on a verifying
+    /// off</c>.  Presentation only, like <see cref="Gunnery"/>: it reads the mission's combat state
+    /// after every step and writes none of it (<see cref="SmokeTrail"/>); never built on a verifying
     /// path.
     /// </summary>
     public SmokeTrail? Smoke { get; set; }
+
+    /// <summary>
+    /// The pool motion ledger (<see cref="Core.Sim.Session.PoolMotionLedger"/>): every live pool object's
+    /// boundary pose and per-step increments, recorded after every mission step.  Presentation only: it reads
+    /// the combat state and writes none of it; the host's <see cref="EntitySampler"/> ramps the drawn poses from it.
+    /// </summary>
+    public Core.Sim.Session.PoolMotionLedger PoolMotion { get; } = new();
 
     /// <summary>
     /// The sortie's END and its DEBRIEF, or null when the host does not want one
@@ -567,7 +970,7 @@ public sealed class FlightSession
     public MissionOutcome? Outcome { get; set; }
 
     /// <summary>
-    /// H25 CHEAT (labelled, <c>--debrief-at</c>) — end the sortie as a SURVIVOR at this simulated
+    /// CHEAT (labelled, <c>--debrief-at</c>) — end the sortie as a SURVIVOR at this simulated
     /// second so the debrief can be PHOTOGRAPHED without flying home.  Negative is off.
     /// </summary>
     /// <remarks>
@@ -578,7 +981,7 @@ public sealed class FlightSession
     public double CheatDebriefAtSeconds { get; set; } = -1.0;
 
     /// <summary>
-    /// H25 CHEAT (labelled, <c>--mission-kills N</c>) — tell the mission module that actor slots 1..N
+    /// CHEAT (labelled, <c>--mission-kills N</c>) — tell the mission module that actor slots 1..N
     /// were destroyed, so the objective can be PHOTOGRAPHED.  0 is off.
     /// </summary>
     /// <remarks>
@@ -590,9 +993,9 @@ public sealed class FlightSession
     /// slot lookup, the module's guard on the victim index and its <c>inc</c> are all the real ones.
     /// </para>
     /// <para>
-    /// It exists because the headless test pilot cannot win a dogfight: measured over a 160,000-frame
-    /// ABB sortie with <c>--pursue --foe-hp 1</c> it scored ONE kill and then flew into the ground.
-    /// A win has to be photographed, not asserted (the same reasoning as <c>--foe-hp</c>, H5a §6 B1).
+    /// It exists because the headless test pilot cannot win a dogfight (over a 160,000-frame ABB
+    /// sortie with <c>--pursue --foe-hp 1</c> it scores about one kill), so a win can be reached and
+    /// photographed on demand (the same reasoning as <c>--foe-hp</c>).
     /// </para>
     /// </remarks>
     public int CheatMissionKills { get; set; }
@@ -613,15 +1016,15 @@ public sealed class FlightSession
     public long ProximityKillQueries { get; private set; }
 
     /// <summary>
-    /// H9 CHEAT (labelled) — arm the player's own DEATH DEADLINE (<c>[0xBD06]</c>,
+    /// CHEAT (labelled) — arm the player's own DEATH DEADLINE (<c>[0xBD06]</c>,
     /// <see cref="PlayerCombatOffsets.DeathDeadlineFrame"/>) at this simulated second, so a
     /// headless sortie can be shot down.  Negative is off.
     /// </summary>
     /// <remarks>
     /// It is an INITIAL-STATE edit into the integer kernel's own input and nothing else: the
     /// sustain tick then runs the whole real death path itself (<c>engagement_per_frame_tick
-    /// @image@0x0FE3C</c> → <c>[0xEE58]:= 1</c>, <c>scene_setup_or_camera_reset(2)</c>,
-    /// <c>[0xC390]:= frame + 4</c>).  The alternative — a bandit actually shooting the player
+    /// @image@0x0FE3C</c> → <c>[0xEE58] := 1</c>, <c>scene_setup_or_camera_reset(2)</c>,
+    /// <c>[0xC390] := frame + 4</c>).  The alternative — a bandit actually shooting the player
     /// down — takes tens of thousands of headless frames and cannot be scheduled.
     /// </remarks>
     public double CheatDeathAtSeconds { get; set; } = -1.0;
@@ -632,7 +1035,25 @@ public sealed class FlightSession
     /// <summary>Runs exactly one simulation step with the stick as it currently stands.</summary>
     public void Step()
     {
+        // A leashed replay never enters the live step below (LeashStep).
+        if (Leash is { } leash)
+        {
+            LeashStep(leash);
+            return;
+        }
+
+        if (Mission is { } top)
+        {
+            StepTop(top);
+        }
+
         (short x, short y) = _stick.Axes(State.Window.Calibration);
+        if (Replay is { } replayed)
+        {
+            // The recorded words, exactly as the recorded session applied them.
+            (x, y) = replayed.Stick;
+        }
+
         if (Mission is { } mission)
         {
             // The headless test pilot (--pursue): an INPUT source, never sim state.
@@ -659,27 +1080,37 @@ public sealed class FlightSession
             // mission_state_machine, image@0x0E27).
             bool ejected = ApplyEject(mission);
 
-            // H9 CHEAT — --player-death-at: arm the kernel's own death deadline and let the
-            // verified sustain tick do the rest.
+            // CHEAT — --player-death-at: arm the kernel's own death deadline and let the
+            // sustain tick do the rest.
             ApplyDeathCheat(mission);
 
-            // H25 CHEAT — --mission-kills: report N slot-destroyed events through the VERIFIED
+            // CHEAT — --mission-kills: report N slot-destroyed events through the real
             // dispatch, once, after the first frame has populated the slot table.
             ApplyMissionKillCheat(mission);
 
             mission.StickX = x;
             mission.StickY = y;
             mission.Step();
+            NoteKernelSwitches(mission);
             RunFate(mission, ejected);
 
             // The grey rounds, AFTER the frame: the ported bullet has been spawned (CS3 → CS4)
-            // and every live shot has been stepped (CS0 → CS1), and the trail only reads.
-            Gunnery?.Step(mission);
+            // and every live shot has been stepped (CS0 → CS1), and the trail only reads.  Classic
+            // gunnery only: in precise gunnery the module (stepped inside mission.Step) owns every round.
+            if (mission.PreciseGunnery is null)
+            {
+                Gunnery?.Step(mission);
+            }
 
             // The smoke layer, likewise AFTER the frame: the five effect ticks have run (CS1 → CS2),
             // so every puff this frame lit is in a slot and every live puff has taken its own step;
             // the layer only reads.
             Smoke?.Step(mission);
+
+            // The pool motion ledger, likewise AFTER the frame and read-only: the boundary pose and the
+            // exact per-step increments of every live pool object, once per STEP (never per host frame),
+            // for the presentation's forward ramp (EntitySampler).
+            PoolMotion.Observe(mission);
 
             // The sortie's own end, likewise AFTER the frame and likewise read-only: the fate
             // machine has taken its step and the mission module has had its per-frame hook.
@@ -696,6 +1127,7 @@ public sealed class FlightSession
                 previewMode: false);
             _clock.AdvanceStep();
             StepsRun++;
+            StepBottom(mission);
             return;
         }
 
@@ -715,12 +1147,22 @@ public sealed class FlightSession
                 Observe(null, CrashCheckOutcome.AlreadyInactive, false, false),
                 StepSeconds,
                 StepsRun);
+            _ownDriver.NoteIdleBoundary();
             _clock.AdvanceStep();
             StepsRun++;
             return;
         }
 
-        FlightKernelStepResult result = FlightKernel.Step(State, inputs, _clock, _streams, _world);
+        // Through the engine switch (a trace-seeded session has no mission to own it).  In Classic
+        // this is exactly FlightKernel.Step(State, inputs, _clock, _streams, _world) — the same dt
+        // policy, frame counter and Sim.Other draw, unpacked here.
+        FlightKernelStepResult result = _ownDriver.Step(
+            State,
+            inputs with { MasterFrameCounter = _clock.MasterFrameCounter },
+            FlightKernel.ResolveDt(DtPolicy.TickClock, State, _clock, inputs.RecordedDt),
+            new SimStreamKernelRandom(_streams.SimOther),
+            _world,
+            VelocityDynamics.Instance);
         Fate?.Step(
             State,
             Observe(null, result.CrashCheck.Outcome, result.CrashCheck.KilledBy, false),
@@ -740,6 +1182,64 @@ public sealed class FlightSession
 
         _clock.AdvanceStep();
         StepsRun++;
+    }
+
+    /// <summary>
+    /// The top of a mission step: the replay's inputs for this step, then the checkpoint (every
+    /// <see cref="CheckpointInterval"/> steps, recorded and/or verified).
+    /// </summary>
+    /// <param name="mission">The mission session.</param>
+    /// <remarks>
+    /// Both halves only READ the simulation (the hash) or go through the live host's own doors (the
+    /// replay), so a recorded run and an unrecorded one step identically.
+    /// </remarks>
+    private void StepTop(MissionSession mission)
+    {
+        // The replay applies this step's between-step controls FIRST: the live host applied them in
+        // Advance, before this step's top, so the live checkpoint below already includes them.
+        Replay?.ApplyStepTop(this, mission, (uint)StepsRun);
+        if (StepsRun > 0 && StepsRun % CheckpointInterval == 0
+            && (_recording is not null || Replay is not null))
+        {
+            string hash = Core.Sim.Recording.SessionStateHash.Compute(mission, StepsRun);
+            _recording?.OnCheckpoint(this, (uint)StepsRun, hash);
+            Replay?.Verify((uint)StepsRun, hash);
+        }
+    }
+
+    /// <summary>The bottom of a mission step: the recorder's step stamp and the replay's final check.</summary>
+    /// <param name="mission">The mission session.</param>
+    private void StepBottom(MissionSession mission)
+    {
+        if (_recording is { } recording)
+        {
+            recording.Recorder.Step = (uint)StepsRun;
+        }
+
+        if (Replay is { } replay && StepsRun == replay.StepCount)
+        {
+            // The recorded final hash was taken BETWEEN steps, after whatever the host applied for the
+            // step that never ran; the replay applies the same controls before it hashes.
+            replay.ApplyStepTop(this, mission, (uint)StepsRun);
+            replay.VerifyFinal(Core.Sim.Recording.SessionStateHash.Compute(mission, StepsRun));
+        }
+    }
+
+    /// <summary>Tells the recorder about every engine switch the driver applied during this step.</summary>
+    /// <param name="mission">The mission session.</param>
+    private void NoteKernelSwitches(MissionSession mission)
+    {
+        IReadOnlyList<Core.Sim.Flight.Float.KernelSwitch> switches = mission.FlightKernelDriver.Switches;
+        if (switches.Count < _switchesSeen)
+        {
+            _switchesSeen = 0;
+        }
+
+        while (_switchesSeen < switches.Count)
+        {
+            _recording?.Recorder.OnKernelSwitch(switches[_switchesSeen].To);
+            _switchesSeen++;
+        }
     }
 
     /// <summary>One simulation step's duration in seconds — the fixed <c>STEP_TICKS = 5</c>.</summary>
@@ -763,7 +1263,7 @@ public sealed class FlightSession
             // flight_engine_per_frame_top makes it (image@0x2298F).  It returns 0 above 2,000 ft
             // without touching the grid at all.  A PASSIVE machine (--fate off) does not make it:
             // the query stages its arguments in DGROUP, and a measurement-only mode must leave the
-            // pre-H9 register file exactly as it was.
+            // register file exactly as it was.
             if (Fate is { Passive: false })
             {
                 ProximityKillQueries++;
@@ -776,8 +1276,11 @@ public sealed class FlightSession
             }
         }
 
+        // The precise collision law's death (it wrote [0xEE58] through image@0x1004A): the cause is a COLLISION.
+        Core.Sim.Gunnery.GunneryModule? module = mission?.PreciseGunnery;
         return new PlayerFateObservation(
-            State.Aircraft.ActiveState, outcome, killedByConditions, destroyed, ram, ejected);
+            State.Aircraft.ActiveState, outcome, killedByConditions, destroyed, ram, ejected,
+            module?.PlayerCollided ?? false, module?.PlayerCollisionRef ?? 0, module?.PlayerCollisionScenery);
     }
 
     /// <summary>Runs the fate machine for a MISSION step and answers what it asked for.</summary>
@@ -813,11 +1316,11 @@ public sealed class FlightSession
         // is also the first term of the derived in-flight key gate `[0xC31C]` (image@0x00DE9), so
         // setting it takes the controls away too.  The eject arm sets it itself (image@0x0132B); the
         // port sets it on the OTHER causes as well, which is a labelled DEVIATION — the original
-        // does not need to, because it ends the session four frames later and the PoC holds the
-        // wreck instead.
+        // does not need to, because it ends the session four frames later, while the port holds
+        // the wreck instead.
         mission.Combat.Registers.SetByte(PlayerEject.PlayerNotFlyingFlag, 1);
 
-        // H7's own kill sequence, on the PLAYER's object.  SpawnDamageSmoke attaches the
+        // The bandit kill sequence, on the PLAYER's object.  SpawnDamageSmoke attaches the
         // subsystem4x19 emitter row weapon_fire_combat_loop attaches to a hurt bandit
         // (image@0x0BF6C); ImpactEffects is engagement_slot_impact_and_depart's three-call tail
         // (image@0x08BA9) — the crater, the bitmap explosion and the smoke column over it.
@@ -845,6 +1348,9 @@ public sealed class FlightSession
         }
 
         EjectRequested = false;
+
+        // The edge is recorded where it is CONSUMED, whatever the fate machine then does with it.
+        _recording?.Recorder.OnControl(Core.Sim.ControlKind.Eject, 1);
         if (Fate is not { Enabled: true, Passive: false, Phase: PlayerFatePhase.Flying } fate)
         {
             return false;
@@ -864,7 +1370,7 @@ public sealed class FlightSession
         return true;
     }
 
-    /// <summary>H25 CHEAT — reports <see cref="CheatMissionKills"/> kills to the module.</summary>
+    /// <summary>CHEAT — reports <see cref="CheatMissionKills"/> kills to the module.</summary>
     /// <param name="mission">The mission session.</param>
     private void ApplyMissionKillCheat(MissionSession mission)
     {
@@ -884,7 +1390,7 @@ public sealed class FlightSession
         }
     }
 
-    /// <summary>H9 CHEAT — arms the kernel's own death deadline at <see cref="CheatDeathAtSeconds"/>.</summary>
+    /// <summary>CHEAT — arms the kernel's own death deadline at <see cref="CheatDeathAtSeconds"/>.</summary>
     /// <param name="mission">The mission session.</param>
     private void ApplyDeathCheat(MissionSession mission)
     {
@@ -904,12 +1410,47 @@ public sealed class FlightSession
             registers.Word(MissionSession.MasterFrameCounter));
     }
 
+    /// <summary>
+    /// An ABSOLUTE throttle setting, the way the preset arm of <c>cockpit_key_dispatch</c> applies one:
+    /// <c>and byte [bx+0x124],0xFE</c> clears the afterburner (<c>image@0x2A449</c>) and
+    /// <c>CockpitKeys.SetThrottleTarget</c> stores the percent (<c>image@0x2A455</c> → <c>image@0x2A21E</c>).
+    /// </summary>
+    /// <param name="percent">The setting, clamped to 0..100.</param>
+    /// <remarks>
+    /// It writes the aircraft between steps, exactly where a cockpit key on the test-flight path is
+    /// applied (<see cref="ApplyCockpitKey"/>); the mission path's aircraft is the same object
+    /// (<c>mission.Flight</c>).  The original has no absolute throttle, so there is no key to queue.
+    /// </remarks>
+    public void ApplyThrottlePercent(int percent)
+    {
+        // The same wrapper gate a cockpit key passes on the test-flight path.
+        byte loadAckProxy = State.Aircraft.ActiveState == 0 ? (byte)1 : (byte)0;
+        if (Mission is null && !CockpitKeys.WrapperAccepts(loadAckProxy))
+        {
+            return;
+        }
+
+        Aircraft aircraft = State.Aircraft;
+        int targetBefore = aircraft.ThrottleTarget;
+        AircraftStatusFlags flagsBefore = aircraft.StatusFlags;
+        aircraft.StatusFlags &= ~AircraftStatusFlags.Afterburner;
+        CockpitKeys.SetThrottleTarget(aircraft, Math.Clamp(percent, 0, 100));
+
+        // Recorded only when it CHANGED something: the host re-applies an unmoved throttle axis
+        // every frame, and a ±5 % key between two frames must survive the replay.
+        if (_recording is { } recording
+            && (aircraft.ThrottleTarget != targetBefore || aircraft.StatusFlags != flagsBefore))
+        {
+            recording.Recorder.OnControl(Core.Sim.ControlKind.Throttle, Math.Clamp(percent, 0, 100));
+        }
+    }
+
     /// <summary>Applies one cooked cockpit key, subject to the wrapper gate.</summary>
     /// <param name="key">The cooked key word — see <see cref="CockpitKeys"/>.</param>
     /// <returns>True when the key was dispatched.</returns>
     public bool ApplyCockpitKey(int key)
     {
-        // The port can evaluate the wrapper's gate exactly, because [0xC316]!= 0 and
+        // The port can evaluate the wrapper's gate exactly, because [0xC316] != 0 and
         // master[+0x122] == 0 are written by the same six instructions of
         // scene_setup_or_camera_reset (image@0x22655 / image@0x2265A).
         if (Mission is { } mission)

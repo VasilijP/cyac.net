@@ -144,7 +144,7 @@ internal sealed class ExeMeshSlotDto
     [JsonPropertyName("meshExtent")]
     public int MeshExtent { get; init; }
 
-    /// <summary><c>+0x08</c>: <c>meshExtent &lt;&lt; (8 + scaleShiftExponent)</c>, measured over all 23 censused records.</summary>
+    /// <summary><c>+0x08</c>: <c>meshExtent &lt;&lt; (8 + scaleShiftExponent)</c> on all 23 class records.</summary>
     [JsonPropertyName("rawExtent")]
     public int RawExtent { get; init; }
 
@@ -159,8 +159,6 @@ internal sealed class ExeMeshSlotDto
     /// slot, registry or not (P-47D, Yak-9, Me-262 …), <c>0x32</c> on the bombers, <c>0x0C</c> on the
     /// ejection seats, 0 on the shadow (<c>*sh</c>) slots and the scenery.  A zero byte takes the
     /// extent-derived arm (<c>image@0x0A50F..0x0A553</c>) — see <c>TargetPanel.SilhouetteCameraDistance</c>.
-    /// Named; it was <c>unknown_&lt;image+0x0D&gt;</c> residue before, which is why the port's target window
-    /// stayed black for every aircraft outside <c>exe/classes.json</c>.
     /// </summary>
     [JsonPropertyName("targetPanelCameraDistanceSteps")]
     public int TargetPanelCameraDistanceSteps { get; init; }
@@ -181,7 +179,7 @@ internal sealed class ExeMeshSlotDto
     [JsonPropertyName("geometryPointer")]
     public ExeFarPointerDto? GeometryPointer { get; init; }
 
-    /// <summary><c>+0x2C</c>: measured equal to <c>-bounds.minY</c> on every censused record.</summary>
+    /// <summary><c>+0x2C</c>: equal to <c>-bounds.minY</c> on every class record.</summary>
     [JsonPropertyName("groundClearance")]
     public int GroundClearance { get; init; }
 
@@ -329,10 +327,10 @@ internal sealed class ExeMeshRecordDto
     /// </summary>
     /// <remarks>
     /// <c>mesh_poly_emit_effect_cb @image@0x1B55A</c> projects the record's one vertex and then
-    /// <c>lcall [si+3]</c> (1107, P293).  Both shipped opcode-4 records (<c>explosio</c> LOD0 record
+    /// <c>lcall [si+3]</c>.  Both shipped opcode-4 records (<c>explosio</c> LOD0 record
     /// 0 and <c>airport</c> LOD0 record 11) name <c>deferred_effect_render @image@0x03E18</c> =
     /// <c>0x108E:0x3538</c>; reading those four bytes as <c>color</c> + <c>sentinel</c> paints the
-    /// callback's low word as a palette index and an opacity (/ D1).
+    /// callback's low word as a palette index and an opacity.
     /// </remarks>
     [JsonPropertyName("effectCallback")]
     public ExeFarPointerDto? EffectCallback { get; init; }
@@ -382,8 +380,7 @@ internal sealed class ExeMeshTreeNodeDto
     /// <c>mesh_lod_prepare_gear_and_flame_state @image@0x2D8E9</c> writes the landing-gear angle into
     /// one of the block's three Euler words, and the mesh JIT's template at <c>image@0x1CD7A</c>
     /// hands all three to <c>gfx_rot_mat3_from_euler @image@0x14D9C</c> (Pascal) as <c>(out, [si],
-    /// [si+2], [si+4])</c>.  16 blocks, 144 bytes, across the six flyable aircraft; derivation and
-    /// the whole table.
+    /// [si+2], [si+4])</c>.  16 blocks, 144 bytes, across the six flyable aircraft.
     /// </remarks>
     [JsonPropertyName("articulation")]
     public ExeMeshArticulationDto? Articulation { get; init; }
@@ -407,7 +404,7 @@ internal sealed class ExeMeshTreeNodeDto
 /// <remarks>
 /// Layout <c>{u16 angleZ, u16 angleY, u16 angleX, u8 pivotVertex, u8 firstVertex, u8 lastVertex}</c>.
 /// The three words are Euler angles in the original's BAM unit and are the mesh JIT's rotation input
-/// for the vertex run <c>firstVertex..lastVertex</c> about <c>pivotVertex</c>; On disk the angles are
+/// for the vertex run <c>firstVertex..lastVertex</c> about <c>pivotVertex</c>.  On disk the angles are
 /// the authored rest pose — the prepare callback overwrites one of them every frame.
 /// </remarks>
 internal sealed class ExeMeshArticulationDto
@@ -485,7 +482,7 @@ internal sealed class MeshIndexEntryDto
     public string? Companion { get; set; }
 }
 
-/// <summary>Wire format of <c>exe/meshes/_census.json</c> — the law-L4 burn-down document.</summary>
+/// <summary>Wire format of <c>exe/meshes/_census.json</c> — the accounting of unexplained bytes.</summary>
 internal sealed class MeshCensusDto
 {
     [JsonPropertyName("format")]
@@ -519,8 +516,7 @@ internal sealed class MeshCensusDto
     /// </summary>
     /// <remarks>
     /// <c>claimedByKind = explainedByKind + outsideRegionsByKind + sharedByKind</c>, exactly, per
-    /// kind.  H3 §D2 measured <c>shapeRecords</c> 27,686 against the census's 27,381 and could not
-    /// account for the 305; the three columns say where they go, so the census ties by construction.
+    /// kind.  The three columns say where every claimed byte goes, so the census ties by construction.
     /// </remarks>
     [JsonPropertyName("claimedByKind")]
     public IReadOnlyDictionary<string, int>? ClaimedByKind { get; init; }

@@ -38,7 +38,7 @@ public readonly record struct CockpitFrameStats(
 /// compositor spans (<c>cockpit_sprites_post_blit @image@0x0E9BB</c>) → regions
 /// (<c>cockpit_dispatch_state_changes @image@0x0E735</c>) → dials
 /// (<c>cockpit_dial_state_compute_all @image@0x01FCF</c>) → the HUD overlay
-/// (<c>hud_per_frame_draw @image@0x0C5A7</c>, H10b's).  This type draws everything but the last, so
+/// (<c>hud_per_frame_draw @image@0x0C5A7</c>).  This type draws everything but the last, so
 /// the HUD can be laid on top afterwards without moving anything.
 /// </para>
 /// <para>
@@ -68,6 +68,7 @@ public sealed class CockpitRenderer
     private int _edgeCount;
 
     private string? _cacheAircraft;
+    private string? _cacheEdition;
     private int _cacheWidth;
     private int _cacheHeight;
     private CockpitFilter _cacheFilter;
@@ -227,6 +228,7 @@ public sealed class CockpitRenderer
     private void EnsureScaled(PixelTarget target, CockpitArt art, in CockpitOptions options, int blackFromRow)
     {
         if (_cacheAircraft == art.Basename
+            && _cacheEdition == art.Edition
             && _cacheWidth == target.Width
             && _cacheHeight == target.Height
             && _cacheFilter == options.Filter
@@ -239,6 +241,7 @@ public sealed class CockpitRenderer
 
         Rebuild(target, art, options, blackFromRow);
         _cacheAircraft = art.Basename;
+        _cacheEdition = art.Edition;
         _cacheWidth = target.Width;
         _cacheHeight = target.Height;
         _cacheFilter = options.Filter;
@@ -342,19 +345,35 @@ public sealed class CockpitRenderer
         _runOffsets[_runCount] = at;
     }
 
-    private static (Rgb24 Color, byte Coverage) SampleNearest(CockpitArt art, double dx, double dy)
-    {
-        int x = (int)Math.Floor(dx);
-        int y = (int)Math.Floor(dy);
-        return art.IsOpaque(x, y) ? (art.ColorAt(art.IndexAt(x, y)), (byte)255) : (default, (byte)0);
-    }
+    // The two samplers are the ONLY readers of the panel's pixels (the panel itself in Rebuild, the
+    // scope bezels in BuildBezel).  A DOS art is read at the design coordinate; an art with a fine
+    // (Macintosh) layer is read at the SAME coordinate scaled into the fine raster, through the same
+    // kernel, with the fine layer's own opacity.
+    private static (Rgb24 Color, byte Coverage) SampleNearest(CockpitArt art, double dx, double dy) =>
+        art.HasFineArt
+            ? SampleNearest(new FineRaster(art), dx * art.FineScaleX, dy * art.FineScaleY)
+            : SampleNearest(new DesignRaster(art), dx, dy);
 
     // Bilinear over the OPAQUE neighbours only, so the cockpit's silhouette gets a soft edge instead
     // of bleeding the world's colours into the art or the art's into the world.
-    private static (Rgb24 Color, byte Coverage) SampleSmooth(CockpitArt art, double dx, double dy)
+    private static (Rgb24 Color, byte Coverage) SampleSmooth(CockpitArt art, double dx, double dy) =>
+        art.HasFineArt
+            ? SampleSmooth(new FineRaster(art), dx * art.FineScaleX, dy * art.FineScaleY)
+            : SampleSmooth(new DesignRaster(art), dx, dy);
+
+    private static (Rgb24 Color, byte Coverage) SampleNearest<TRaster>(TRaster raster, double px, double py)
+        where TRaster : struct, IArtRaster
     {
-        double fx = dx - 0.5;
-        double fy = dy - 0.5;
+        int x = (int)Math.Floor(px);
+        int y = (int)Math.Floor(py);
+        return raster.IsOpaque(x, y) ? (raster.ColorAt(x, y), (byte)255) : (default, (byte)0);
+    }
+
+    private static (Rgb24 Color, byte Coverage) SampleSmooth<TRaster>(TRaster raster, double px, double py)
+        where TRaster : struct, IArtRaster
+    {
+        double fx = px - 0.5;
+        double fy = py - 0.5;
         int x0 = (int)Math.Floor(fx);
         int y0 = (int)Math.Floor(fy);
         double tx = fx - x0;
@@ -371,12 +390,12 @@ public sealed class CockpitRenderer
                 double w = (i == 0 ? 1.0 - tx : tx) * (j == 0 ? 1.0 - ty : ty);
                 int x = x0 + i;
                 int y = y0 + j;
-                if (w <= 0.0 || !art.IsOpaque(x, y))
+                if (w <= 0.0 || !raster.IsOpaque(x, y))
                 {
                     continue;
                 }
 
-                Rgb24 color = art.ColorAt(art.IndexAt(x, y));
+                Rgb24 color = raster.ColorAt(x, y);
                 r += color.R * w;
                 g += color.G * w;
                 b += color.B * w;
@@ -394,6 +413,36 @@ public sealed class CockpitRenderer
             (byte)Math.Clamp(Math.Round(g / weight), 0, 255),
             (byte)Math.Clamp(Math.Round(b / weight), 0, 255));
         return (blended, (byte)Math.Clamp(Math.Round(weight * 255.0), 0, 255));
+    }
+
+    /// <summary>One pixel grid the panel samplers read: its opacity and its colour per pixel.</summary>
+    /// <remarks>
+    /// A struct constraint, so the JIT specialises each sampler per grid and the DOS path costs the
+    /// same loads as a direct read.
+    /// </remarks>
+    private interface IArtRaster
+    {
+        /// <summary>Whether a pixel of the grid is cockpit.</summary>
+        bool IsOpaque(int x, int y);
+
+        /// <summary>Its colour.</summary>
+        Rgb24 ColorAt(int x, int y);
+    }
+
+    /// <summary>The DOS picture at design pixels, through the VGA palette and the compositor alpha.</summary>
+    private readonly struct DesignRaster(CockpitArt art) : IArtRaster
+    {
+        public bool IsOpaque(int x, int y) => art.IsOpaque(x, y);
+
+        public Rgb24 ColorAt(int x, int y) => art.ColorAt(art.IndexAt(x, y));
+    }
+
+    /// <summary>The fine (Macintosh) layer at fine pixels, with its own opacity.</summary>
+    private readonly struct FineRaster(CockpitArt art) : IArtRaster
+    {
+        public bool IsOpaque(int x, int y) => art.FineOpaque(x, y);
+
+        public Rgb24 ColorAt(int x, int y) => art.FineColorAt(x, y);
     }
 
     // ---------------------------------------------------------------- the moving parts
@@ -506,14 +555,13 @@ public sealed class CockpitRenderer
         return true;
     }
 
-    // H10a fix pass — the SOURCE is miscv.pic (CockpitArt.MiscAt), the shared instrument-sprite sheet
-    // the loader puts in the descriptor at [0x421A]; the aircraft's own picture is the blit's
-    // DESTINATION.  See CockpitArt.MiscAt for the byte trail. and it is resampled with the PANEL'S
-    // OWN FILTER at the PANEL'S OWN design coordinate. The icon replaces a rectangle of art that
-    // Rebuild has already resampled from `scale.ToDesign*(pixel + 0.5)`.  The old tap was CENTRED
-    // correctly but was a NEAREST reconstruction — a blocky lever sitting on a bilinear panel — and
-    // its rectangle landed on whole window pixels while the art around it was sampled at fractional
-    // design positions, which shows up as a small discrepancy.  Feeding the sheet the SAME
+    // The SOURCE is miscv.pic (CockpitArt.MiscAt), the shared instrument-sprite sheet the loader puts
+    // in the descriptor at [0x421A]; the aircraft's own picture is the blit's DESTINATION (see
+    // CockpitArt.MiscAt for the byte trail).  It is resampled with the PANEL'S OWN FILTER at the
+    // PANEL'S OWN design coordinate: the icon replaces a rectangle of art that Rebuild has already
+    // resampled from `scale.ToDesign*(pixel + 0.5)`.  A NEAREST tap would leave a blocky lever on a
+    // bilinear panel, its rectangle on whole window pixels while the art around it is sampled at
+    // fractional design positions.  Feeding the sheet the SAME
     // design coordinate through the SAME bilinear kernel makes an icon pixel and the panel pixel it
     // replaces come from the same place through the same filter, so the two layers register exactly.
     // The kernel is CLAMPED to the icon's own source rectangle (clamp-to-edge), because the sheet
@@ -643,8 +691,8 @@ public sealed class CockpitRenderer
     /// One region's STATIC art, resampled to window pixels once and painted per frame.
     /// </summary>
     /// <remarks>
-    /// The state icons and the scope bezels are functions of the aircraft, the window, the filter and
-    /// which sprite the state selects — never of the frame — so they are cached exactly the way the
+    /// The state icons and the scope bezels are functions of the aircraft (and its art's edition), the
+    /// window, the filter and which sprite the state selects — never of the frame — so they are cached exactly the way the
     /// panel is (<see cref="CockpitRenderer.EnsureScaled"/>).  A frame then pays one store per pixel,
     /// plus a blend on the rectangle's fractional edge, instead of a bilinear tap; the arithmetic that
     /// registers the icon with the panel happens on the rebuild, so the pixels are identical either
@@ -653,6 +701,7 @@ public sealed class CockpitRenderer
     private sealed class ScaledOverlay
     {
         private string _aircraft = string.Empty;
+        private string _edition = string.Empty;
         private PanelRect _rect;
         private int _sourceX = int.MinValue;
         private int _sourceY = int.MinValue;
@@ -683,6 +732,7 @@ public sealed class CockpitRenderer
             in CockpitOptions options) =>
             _built
             && string.Equals(_aircraft, art.Basename, StringComparison.Ordinal)
+            && string.Equals(_edition, art.Edition, StringComparison.Ordinal)
             && _rect == rect
             && _sourceX == sourceX
             && _sourceY == sourceY
@@ -698,6 +748,7 @@ public sealed class CockpitRenderer
             in CockpitOptions options)
         {
             _aircraft = art.Basename;
+            _edition = art.Edition;
             _rect = rect;
             _sourceX = sourceX;
             _sourceY = sourceY;
@@ -756,7 +807,7 @@ public sealed class CockpitRenderer
 
     /// <summary>
     /// How much of one window pixel a design edge pair covers, along one axis — the icon rectangle's
-    /// fractional edge (R6).
+    /// fractional edge.
     /// </summary>
     /// <param name="pixel">The window pixel's index; it spans <c>[pixel, pixel + 1)</c>.</param>
     /// <param name="low">The rectangle's low edge in window pixels.</param>
@@ -821,7 +872,7 @@ public sealed class CockpitRenderer
     // region_0_horizon_draw_fn @image@0x0E0AE draws two analog arcs for the props and a filled
     // pitch-ladder polygon for the jets.  The port REPRESENTS both with one anti-aliased attitude
     // ball inside the region's own rectangle, clipped by the aircraft's `_horiz` mask, which is what
-    // gives the instrument its round window. with InstrumentWindow.Analytic the round window is a
+    // gives the instrument its round window.  With InstrumentWindow.Analytic the round window is a
     // circle FITTED to the mask's clear pixels (InstrumentCircle.Fit) and its rim is anti-aliased at
     // window resolution, so the ball's edge is no longer the 320×200 bitmap's staircase.  A mask
     // whose clear region is not round keeps the bitmap.
@@ -839,8 +890,10 @@ public sealed class CockpitRenderer
 
         double roll = state.RollBam * 2.0 * Math.PI / DialNeedle.FullTurnBam;
         // Pitch slides the split line; a quarter of the ball's height per 45° keeps the whole ±90°
-        // range inside the window the mask cuts.
-        double pitchRows = SignedBam(state.PitchBam) / (double)DialNeedle.FullTurnBam * 4.0 * rect.Height;
+        // range inside the window the mask cuts.  A positive pitch BAM is a climb, and an attitude
+        // indicator shows a climb as MORE sky — the split line moves DOWN the ball — hence the minus,
+        // matching the original's 3-D-rendered horizon polygon (`image@0x0E0AE`).
+        double pitchRows = -SignedBam(state.PitchBam) / (double)DialNeedle.FullTurnBam * 4.0 * rect.Height;
 
         double cx = rect.X + (rect.Width / 2.0);
         double cy = rect.Y + (rect.Height / 2.0);
@@ -944,9 +997,9 @@ public sealed class CockpitRenderer
         // sweep arm gets there first and fills the same rectangle with 0xFF00 = palette 0
         // (image@0x0E246..0x0E25A), and the blip arm never runs — which is the whole reason the scope
         // reads as "black when off". Region 2 has no fill of its OWN; the shared render pass fills
-        // it.  Measured: 219 px of palette 2 inside (200,154,24,17) at every captured tick,
-        // a captured frame of the original through FillDesignRect, so the face's own rectangle gets
-        // the panel's fractional edge under Smooth instead of a hard step (R6 audit row 4).
+        // it (219 px of palette 2 inside (200,154,24,17) in a frame of the original).  The face's
+        // own rectangle goes through FillDesignRect, so it gets the panel's fractional edge under
+        // Smooth instead of a hard step.
         bool lit = rwr || radar.On;
         FillDesignRect(
             target,
@@ -1002,14 +1055,13 @@ public sealed class CockpitRenderer
         }
 
         // The mask's SET bits are the bezel the overlay blit puts back over the instrument, so the
-        // aircraft's own art returns on top of the face (same polarity as the horizon's, §D5). it is
+        // aircraft's own art returns on top of the face (same polarity as the horizon's).  It is
         // painted LAST, after the plot: in the original the panel art composites back over the whole
         // region, which is what masks the rectangular face and its blips to the round CRT (measured —
         // the lit face is a circle of radius rect.h/2 about the pivot's column and the face's centre
-        // row, and the sweep's band is that circle's chord). and it returns through the PANEL'S OWN
-        // sampler, so a bezel pixel is bit-identical to the panel pixel around it: the old nearest
-        // tap of art.IndexAt made the bezel a blocky ring inside a bilinear panel, the same
-        // misregistration the state icons had.  The row coordinate is `scale.ToDesignY(y + 0.5)` —
+        // row, and the sweep's band is that circle's chord).  It returns through the PANEL'S OWN
+        // sampler, so a bezel pixel is bit-identical to the panel pixel around it (a nearest
+        // tap would make the bezel a blocky ring inside a bilinear panel).  The row coordinate is `scale.ToDesignY(y + 0.5)` —
         // what Rebuild used — and not the stepped approximation of it, so "identical" means
         // bit-identical.  The MASK decision itself stays a whole-pixel test: it is a 1-bit bitmap,
         // not art.  Like the state icons the bezel is static art, so it is resampled into a cached
@@ -1120,8 +1172,7 @@ public sealed class CockpitRenderer
         int drift = state.BearingPointerBam;
 
         // The marks and the baseline take the PANEL'S edge treatment: at 1080p a "2 × 2 design pixel"
-        // mark is 12 × 11 window pixels, and a hard rectangle beside a coverage-ramped panel is
-        // exactly the disease R6 §5.4 named (audit rows 9/11/14).
+        // mark is 12 × 11 window pixels, and a hard rectangle beside a coverage-ramped panel shows.
         FillDesignRect(
             target, scale, new PanelRect(pivot.X - 3, pivot.Y + 10, 2, 2),
             drift >= -CourseMarkBam ? lit : dark, options.Filter);
@@ -1149,7 +1200,7 @@ public sealed class CockpitRenderer
     {
         byte background = Style(art.Layout.WeaponAmmoBackgroundColor, art.AircraftIndex);
         byte foreground = Style(art.Layout.WeaponAmmoTextColor, art.AircraftIndex);
-        // The background panel takes the panel's own edge treatment (R6 audit row 9).
+        // The background panel takes the panel's own edge treatment.
         FillDesignRect(target, scale, rect, art.Palette[background], options.Filter);
         if (state.WeaponRounds < 0)
         {
@@ -1186,7 +1237,7 @@ public sealed class CockpitRenderer
         return true;
     }
 
-    // H10a fix pass — EVERY present slot is NEEDLES.  dial_slot_lines_draw @image@0x0195C draws
+    // EVERY present slot is NEEDLES.  dial_slot_lines_draw @image@0x0195C draws
     // slot[+0x14] lines from the pivot to each keyframe endpoint, colouring line i with BYTE i of
     // the "kind word" (image@0x01985: `mov al,[bx+si+0x0C]`).  Needle 0 takes the slot's own value
     // and the rest take the SECONDARY value (dial_slot_value_compute walks the keyframe array
@@ -1212,9 +1263,12 @@ public sealed class CockpitRenderer
                 // The pivot and the keyframe endpoints are pixel ADDRESSES; the original's line
                 // filler paints those pixels, so the geometric needle runs between pixel CENTRES:
                 // +0.5 (CockpitOptions.NeedlePivotNudge*) — a nudge left and down, because drawing
-                // from the pixel's CORNER puts the needle half a pixel off.
-                double px = slot.Pivot.X + options.NeedlePivotNudgeX;
-                double py = slot.Pivot.Y + options.NeedlePivotNudgeY;
+                // from the pixel's CORNER puts the needle half a pixel off.  NeedlePivot is a Mac
+                // edition's re-centred, sub-pixel pivot when its art set one (DialSlot.PivotFine),
+                // the DOS pixel address otherwise.
+                (double pivotX, double pivotY) = slot.NeedlePivot;
+                double px = pivotX + options.NeedlePivotNudgeX;
+                double py = pivotY + options.NeedlePivotNudgeY;
                 tx += options.NeedlePivotNudgeX;
                 ty += options.NeedlePivotNudgeY;
                 if (options.Needles == NeedleStyle.Tapered)
@@ -1319,16 +1373,15 @@ public sealed class CockpitRenderer
     /// The panel's own reconstruction filter.  <see cref="CockpitFilter.Nearest"/> keeps the whole
     /// window pixels this always painted; <see cref="CockpitFilter.Smooth"/> grades the four boundary
     /// pixels by the fraction of each the rectangle covers, the same
-    /// <see cref="EdgeCoverage"/> the state icons got in R6.
+    /// <see cref="EdgeCoverage"/> the state icons use.
     /// </param>
     /// <remarks>
-    /// R6 §5.4 named this "the next visible thing in this layer": the rectangle was painted into
-    /// <c>floor(left) … ceil(right)</c>, so it grew or shrank by up to a whole window pixel and had a
-    /// HARD edge where the panel around it is a coverage ramp — visible on the compass marks, the
-    /// ammo background, the radar face and the Classic HUD's runs.  The interior is untouched (it is
-    /// a solid colour and <see cref="PixelTarget.FillColumn"/> is what makes a full-screen radar face
+    /// Painted into whole <c>floor(left) … ceil(right)</c> pixels, a rectangle would grow or shrink by
+    /// up to a whole window pixel and show a HARD edge where the panel around it is a coverage ramp —
+    /// on the compass marks, the ammo background, the radar face and the Classic HUD's runs.  The
+    /// interior is untouched (it is a solid colour and <see cref="PixelTarget.FillColumn"/> is what makes a full-screen radar face
     /// cheap); only the boundary pixels blend, and a rectangle whose edges land on whole window
-    /// pixels is bit-identical to what this painted before.
+    /// pixels is bit-identical to the Nearest fill.
     /// </remarks>
     internal static void FillDesignRect(
         PixelTarget target,

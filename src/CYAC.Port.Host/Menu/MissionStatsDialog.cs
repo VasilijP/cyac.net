@@ -24,7 +24,7 @@ public readonly record struct StatsRow(
 /// </summary>
 /// <remarks>
 /// <para>
-/// It is M2's settings panel with the editing taken out: the same
+/// It is the settings panel with the editing taken out: the same
 /// <see cref="FlightMenuRenderer"/> primitives, the same integer scale, the same opacity, the same
 /// key stream — but no row can be changed, because a statistic is a record of what happened and
 /// there is nothing to choose.  <c>R</c>, which resets a settings row, deliberately does NOTHING
@@ -88,7 +88,7 @@ public sealed class MissionStatsDialog
     public int ScrollTop => _top;
 
     /// <summary>The panel's design-space rectangle as the last frame drew it.</summary>
-    /// <remarks>What the geometry guard reads (the M1b lesson, as for M2's dialog).</remarks>
+    /// <remarks>What the geometry guard reads.</remarks>
     public (int X, int Y, int Width, int Height) LastPanel { get; private set; }
 
     /// <summary>How many rows the last frame had room for.</summary>
@@ -174,7 +174,7 @@ public sealed class MissionStatsDialog
                 Settings.AtomicJson.Short(_store.Path),
             ];
 
-    /// <summary>The footer as one string — what a census or a test reads.</summary>
+    /// <summary>The footer as one string — what a census reads.</summary>
     public string HelpText => string.Join("  ", FooterLines);
 
     /// <summary>Draws the panel over the frozen frame.</summary>

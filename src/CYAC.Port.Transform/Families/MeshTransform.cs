@@ -23,7 +23,7 @@ namespace CYAC.Port.Transform.Families;
 /// <b>Fidelity.</b> <c>.PNT</c> files round-trip through the archive rebuild like any other member.
 /// The executable is never re-packed, so the executable-resident half is proved per document instead
 /// — <see cref="Rebuild"/> re-encodes each one and <c>TreeVerifier</c> diffs the result against
-/// exactly the image bytes it claims, the <c>exe-tables</c> family's precedent.
+/// exactly the image bytes it claims, as for the <c>exe-tables</c> family.
 /// </para>
 /// </remarks>
 public sealed class MeshTransform : IFamilyTransform
@@ -83,7 +83,7 @@ public sealed class MeshTransform : IFamilyTransform
         LoadedOutput document = outputs.FirstOrDefault(o => o.Path.StartsWith(PntFolder + "/", StringComparison.Ordinal))
                                 ?? throw new NotSupportedException(
                                     "the mesh family has no whole-source inverse for the executable: the transform " +
-                                    "unpacks yeager.exe and does not re-pack it. Its law-L3 proof is per " +
+                                    "unpacks yeager.exe and does not re-pack it. Its round-trip proof is per " +
                                     $"object — see {nameof(MeshTransform)}.{nameof(Rebuild)}, which TreeVerifier diffs " +
                                     "against the image bytes each document claims.");
         return PntMeshCodec.Inverse(document.Bytes);

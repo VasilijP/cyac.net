@@ -3,7 +3,7 @@ namespace CYAC.Port.Host.Sound;
 /// <summary>An audio output device the host can push the mixer's frames to.</summary>
 /// <remarks>
 /// <para>
-/// There are now TWO real devices: <see cref="MacAudioQueueOutput"/>, still the macOS default, and
+/// There are TWO real devices: <see cref="MacAudioQueueOutput"/>, the macOS default, and
 /// <see cref="SdlAudioOutput"/>, which opens on every desktop the port publishes for.
 /// <see cref="AudioOutputSelector"/> picks between them and <c>--audio-output</c> forces one.
 /// </para>

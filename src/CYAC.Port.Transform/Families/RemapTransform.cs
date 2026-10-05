@@ -15,7 +15,7 @@ namespace CYAC.Port.Transform.Families;
 /// <c>gfx_or_palette_color_select @image@0x24112</c>, which returns <c>table[index]</c> whenever
 /// <c>g_render_state_mask [0xE64E]</c> is below 0x100 (i.e. any non-VGA mode) and passes the index
 /// through unchanged at 0x100.  The asset is 157 bytes <i>stored</i> and 256 bytes decompressed;
-/// the 157 quoted across the project's docs is the compressed size (see <see cref="RemapBinDecoder"/>).
+/// 157 is the compressed size (see <see cref="RemapBinDecoder"/>).
 /// </remarks>
 public sealed class RemapTransform : IFamilyTransform
 {

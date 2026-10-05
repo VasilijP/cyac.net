@@ -3,7 +3,7 @@ using CYAC.Port.Core.Data;
 
 namespace CYAC.Port.Transform.Families;
 
-// Wire formats of the six mission-adjacent catalogs T4 transforms:
+// Wire formats of the six mission-adjacent catalogs:
 //   scenarios.json  pi.json  strings.json  strings2.json  remap.json  dialinit.json
 //
 // Every one of them is the ROUND-TRIP SOURCE OF TRUTH for its asset: the family's Inverse reads
@@ -11,8 +11,8 @@ namespace CYAC.Port.Transform.Families;
 // (CYAC.Port.Core.Model.Mission.MissionEntry for the scenario record); `_`-prefixed fields are
 // derived annotations for readers and are ignored on the way back in.
 
-// scenarios.json's own DTOs moved to CYAC.Port.Core/Data/MissionDataDtos.cs in T7 (the
-// runtime reads that document); they are used from there.
+// scenarios.json's own DTOs live in CYAC.Port.Core/Data/MissionDataDtos.cs (the runtime reads
+// that document); they are used from there.
 
 // ----------------------------------------------------------------------------------------- pi.json
 

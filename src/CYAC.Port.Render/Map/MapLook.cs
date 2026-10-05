@@ -23,8 +23,8 @@ public static class MapLook
     /// </summary>
     /// <remarks>
     /// <c>briefing_map_mesh_and_symbol_draw</c> fills the viewport through the span-fill dispatcher
-    /// <c>gfx_polygon_span_fill_dispatch_stub @image@0x10C6A</c> (<c>image@0x1E871</c>).  Which
-    /// colour byte it uses is not decoded; the SCREENSHOT settles it — 60,560 of the frame's 64,000
+    /// <c>gfx_polygon_span_fill_dispatch_stub @image@0x10C6A</c> (<c>image@0x1E871</c>).  The
+    /// captured frame settles the colour byte — 60,560 of the frame's 64,000
     /// pixels are <c>#71B600</c>, the exact 6→8 widening of palette entry 254 <c>(28, 45, 0)</c>,
     /// which is <see cref="SceneColors.GroundPaletteIndex"/>.
     /// </remarks>
@@ -32,8 +32,8 @@ public static class MapLook
 
     /// <summary>Roads: palette <b>7</b> (light grey).</summary>
     /// <remarks>
-    /// <c>g_map_course_color_table [0x2F90]</c> entry for sub_type 0 is <c>0xFF07</c> (
-    /// display-list-proven).  The screenshot's 1,606 <c>#AAAAAA</c> pixels are that entry.
+    /// <c>g_map_course_color_table [0x2F90]</c> entry for sub_type 0 is <c>0xFF07</c>.  The
+    /// screenshot's 1,606 <c>#AAAAAA</c> pixels are that entry.
     /// </remarks>
     public const int RoadColorIndex = 7;
 
@@ -53,7 +53,7 @@ public static class MapLook
 
     /// <summary>The digit inside the dot: palette <b>0</b> (black).</summary>
     /// <remarks>
-    /// The glyph call at <c>image@0x1EA30</c> does not carry its colour in the decode; the
+    /// The glyph call at <c>image@0x1EA30</c> does not carry its colour in its arguments; the
     /// screenshot's black pixels INSIDE the white box (133,155)/(133,158)/(135,158) settle it.
     /// </remarks>
     public const int WaypointDigitColorIndex = 0;
@@ -63,8 +63,8 @@ public static class MapLook
     /// <c>image@0x1E91A..0x1E924</c>: <c>cmp [0x15E],1 / sbb si,si / and si,0xFFF8 / add si,0xFF08</c>
     /// — sub_mode 0 gives <c>0xFF00</c> (index 0) and every other sub_mode gives <c>0xFF08</c> (index
     /// 8).  The shipped configuration is sub_mode 6 (<c>yeager.cfg@0x02</c>), so the game
-    /// draws index 8 — which is exactly the <c>#555555</c> cross in the screenshot. The decoded file's
-    /// comment is wrong twice: 0xFF00 is BLACK, and it is not the arm the shipped build takes.
+    /// draws index 8 — which is exactly the <c>#555555</c> cross in the screenshot.  (0xFF00 is BLACK,
+    /// and it is not the arm the shipped build takes.)
     /// </remarks>
     public const int PlayerColorIndex = 8;
 

@@ -114,6 +114,33 @@ public sealed partial class FlightRasterizer
         }
     }
 
+    /// <summary>
+    /// Writes the last presented frame's scene dump (<c>cyac-scene/1</c>, the F12 dump without the PNG) to
+    /// <paramref name="path"/>, as <c>--movie --movie-scene</c> does beside a clip's frames, so the frame can be
+    /// re-rendered with <c>--render-scene</c>.
+    /// </summary>
+    /// <param name="path">The dump file.</param>
+    /// <returns>True when a dump was written; false when the frame had no 3-D scene (nothing rendered yet, or the F9 map).</returns>
+    public bool WriteSceneDump(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (_snapshot is null || _view == ViewMode.Map)
+        {
+            return false;
+        }
+
+        SceneDumpDocument document = SceneDumpDocument.Capture(
+            _snapshot, in _lastCamera, _lens, _colors, _palette, _sceneOptions,
+            _frameWidth, _frameHeight, _worldRows, _conditioning);
+        document.Mission = CurrentMissionKey ?? _session.AircraftBasename;
+        document.Aircraft = _session.AircraftBasename;
+        document.View = ViewNames.NameOf(_view);
+        document.SimSeconds = _session.SimulatedSeconds;
+        document.Write(path);
+        LastSceneDumpPath = path;
+        return true;
+    }
+
     /// <summary>The readout lines, in order — also what the headless run prints.</summary>
     /// <param name="view">The frame's snapshot.</param>
     public IReadOnlyList<string> ReadoutLines(in FlightSnapshot view) =>
@@ -144,11 +171,30 @@ public sealed partial class FlightRasterizer
             return string.Empty;
         }
 
+        string debriefPart = _session.Outcome?.Debrief is { } ended
+            ? $"  DEBRIEF mode {ended.PostMissionMode} {(ended.Accomplished ? "ACCOMPLISHED" : ended.Outcome.ToString().ToUpperInvariant())}"
+            : string.Empty;
+
+        // The five bespoke modules (ALONE / BOLO / GAUNTLET / INSTR / MOOLAH) run their own transcribed
+        // rules; the line shows their variables at their own module offsets.
+        if (mission.Bespoke is { } bespoke)
+        {
+            string variables = bespoke.Variables.Count == 0
+                ? "--"
+                : string.Join(" ", bespoke.Variables.Select(v => $"+0x{v.Offset:X}={v.Value}"));
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"MISSION {bespoke.AssetName} bespoke  var {variables}  hook {bespoke.CheckWinCalls}  "
+                    + $"{(mission.MissionWon ? $"★ OBJECTIVE MET at {mission.MissionWonAtSeconds:F0} s" : "objective open")}"
+                    + $"  radio {mission.RadioMessagesPosted}"
+                    + $"  advisory {mission.Combat.LifecycleEvents.AdvisorActions}{debriefPart}");
+        }
+
         if (mission.Module is not { } module)
         {
             string name = mission.Combat.Mission.AssetName;
             return $"MISSION {name} — NO WIN-RULE MODEL; the sortie cannot be won.  "
-                + (mission.UnmodelledModule?.MissingVocabulary ?? "(not one of the unmodelled five)");
+                + (mission.UnmodelledModule?.MissingVocabulary ?? "(no module)");
         }
 
         string counters = module.Counters.Count == 0
@@ -171,7 +217,7 @@ public sealed partial class FlightRasterizer
 
     /// <summary>
     /// The PLAYER-FATE line: what ended the sortie, where the machine is, and the SLIDE census
-    /// (the acceptance number — X/Z drift after the wreck came to rest, which must be 0).
+    /// (X/Z drift after the wreck came to rest, which must be 0).
     /// </summary>
     public string FateLine()
     {
@@ -214,8 +260,8 @@ public sealed partial class FlightRasterizer
         return string.Create(
             CultureInfo.InvariantCulture,
             $"WPN {registers.Word(0xED2A)}/{registers.Word(0xED22)} rnds {mission.RoundsRemaining,5}  "
-                + $"shots {registers.SpawnActiveCount,3}  hull {registers.Byte(0xF1D8),3}/"
-                + $"{registers.Byte(0xF1D9),3}  kills {registers.Word(0xF106)}  "
+                + $"shots {registers.SpawnActiveCount,3}  dmg {HitCensus.DamagePercentOf(registers.Word(0xF1CC), registers.Word(0xF1DE)),3}%"
+                + $" hyd {unchecked((sbyte)registers.Byte(0xF1D8)),3} oil {unchecked((sbyte)registers.Byte(0xF1D9)),3}  kills {registers.Word(0xF106)}  "
                 + $"lock {(locked == 0 ? "----" : $"{locked:X4}")}  "
                 + $"engaged {census.EngagementFrames:N0}  objs {_combatInstances}"
                 + $" (gear dn {_enemyGearDown}, smoothed {_smoothedObjects}, coarse updates {_smoother.UpdatesCoarse:N0})  "
@@ -327,6 +373,8 @@ public sealed partial class FlightRasterizer
             CultureInfo.InvariantCulture,
             $"step {_session.StepsRun,8:N0}  sim {_session.SimulatedSeconds,7:F1} s  "
                 + $"{TickClock.TicksPerSecond / TickClock.StepTicks:F1} Hz   host {_hostFps,5:F0} fps"),
+        MotionLine(),
+        PhysicsLine(),
         string.Create(
             CultureInfo.InvariantCulture,
             $"{_session.AircraftBasename}  {_session.SeedDescription}  "
@@ -374,9 +422,8 @@ public sealed partial class FlightRasterizer
 
     /// <summary>The readout's own <c>GROUND</c> line: the display list's decal tier.</summary>
     /// <remarks>
-    /// The layer is gone — the flat world is in the display list, so what there is to report is how
-    /// many primitives its tier holds; its pixels are counted with everything else's on the
-    /// <c>RASTER</c> line.
+    /// The flat world is in the display list, so what there is to report is how many primitives its
+    /// tier holds; its pixels are counted with everything else's on the <c>RASTER</c> line.
     /// </remarks>
     private string GroundLine()
     {
@@ -388,6 +435,38 @@ public sealed partial class FlightRasterizer
                 + $"  widths road {w.RoadFeet:F0} river {w.RiverFeet:F0} mark {w.MarkFeet:F0}"
                 + $" tracer {w.TracerFeet:F2} rope {w.RopeFeet:F2} strut {w.StrutFeet:F2}"
                 + $" line {w.LineFeet:F2} ft, floor {w.FloorHostPixels:F2} px");
+    }
+
+    /// <summary>
+    /// The readout's own <c>MOTION</c> line: the ramp (rate-ramp or frozen), how far into the step this frame was
+    /// sampled, and how the frame's pool objects were drawn — ramped (every-step movers), law (projectiles),
+    /// smoothed (coarse movers handed to the pose smoother), raw — plus the rounds and the motion ledger's
+    /// discontinuities.
+    /// </summary>
+    private string MotionLine() => _motionExtrapolation
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"MOTION {(_sampler.RateRamp ? "rate-ramp" : "frozen")}  ahead {_sampler.StepsAhead:F2} step(s)  ramped {_sampler.RampedLastFrame}"
+                + $"  law {_sampler.LawLastFrame}  smoothed {_sampler.SmoothedLastFrame}  raw {_sampler.RawLastFrame}"
+                + $"  rounds {_sampler.RoundsLastFrame}  discontinuities {_session.PoolMotion.DiscontinuitiesLastStep}"
+                + $" (run {_session.PoolMotion.Discontinuities:N0}, bound {_session.PoolMotion.BoundDiscontinuities:N0})")
+        : "MOTION off (newest sim state, repeated between steps)";
+
+    /// <summary>
+    /// The readout's <c>PHYSICS</c> line: the active engine (and a pending switch), the float kernel's
+    /// counters, and the last switch's discontinuity in quanta.
+    /// </summary>
+    private string PhysicsLine()
+    {
+        Core.Sim.Flight.Float.FlightKernelDriver k = _session.Kernel;
+        string pending = k.Pending is { } p ? $" -> {PhysicsWord(p)} at next step" : string.Empty;
+        string last = k.LastSwitch is { } sw
+            ? string.Create(CultureInfo.InvariantCulture, $"  last switch step {sw.Boundary} to {PhysicsWord(sw.To)} jump {sw.DiscontinuityQuanta:F2} q")
+            : string.Empty;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"PHYSICS {PhysicsWord(k.Active)}{pending}  float steps {k.FloatSteps:N0}  mismatches {k.SameDynamicsMismatches}  reseeds {k.ExternalReseeds}"
+                + $"  poles {k.PoleCrossings}{last}");
     }
 
     /// <summary>The readout's own <c>TRACER</c> line.</summary>
@@ -409,12 +488,18 @@ public sealed partial class FlightRasterizer
             : (double)display.Fragments / display.Primitives;
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"RASTER  {display.Primitives:N0} primitives  {display.Fragments:N0} fragments ({perPrimitive:F1}/primitive, {display.FragmentsDropped:N0} dropped by the opaque guard, longest per-pixel list {display.MaxFragmentList})  background {display.BackgroundPixels:N0} px  {display.TrivialAccepts:N0} trivial-accept tile(s)  seam mask {display.SeamMaskInteriorPixels:N0} interior px, {display.SeamPixels:N0} seam px healed, {display.SeamMaskMilliseconds:F2} ms");
+            $"RASTER  {display.Primitives:N0} primitives  {display.Fragments:N0} fragments ({perPrimitive:F1}/primitive, {display.FragmentsDropped:N0} dropped by the opaque guard, longest per-pixel list {display.MaxFragmentList}; {display.Candidates:N0} candidates)  tiles Σ {display.TileMilliseconds:F1} ms, max {display.MaxTileMilliseconds:F2} ms  background {display.BackgroundPixels:N0} px  {display.TrivialAccepts:N0} trivial-accept tile(s)  seam mask {display.SeamMaskInteriorPixels:N0} interior px, {display.SeamPixels:N0} seam px healed, {display.SeamMaskMilliseconds:F2} ms");
     }
 
     /// <summary>The readout's own <c>ROUNDS</c> line.</summary>
     private string GunneryLine()
     {
+        // Under precise gunnery: the module's census (the same line headless runs print at the end).
+        if (_session.Mission is { PreciseGunnery: { } precise } preciseMission)
+        {
+            return PreciseGunneryLine(preciseMission, precise);
+        }
+
         // The trail object exists even when the row is off, so the readout asks whether it is
         // BEARING, and says how much of it is still in the air after a mid-sortie switch-off.
         if (_session.Gunnery is not { Enabled: true } gunnery)
@@ -429,7 +514,7 @@ public sealed partial class FlightRasterizer
         GunneryCensus census = gunnery.Census;
 
         // The KERNEL's own scoring, beside the flashes, so the two can be compared without a second
-        // instrument: the flash test is now the same class-record box the kernel's grid query
+        // instrument: the flash test is the same class-record box the kernel's grid query
         // clips against, so `hits air` and `acq` should move together.
         string kernel = string.Empty;
         if (_session.Mission is { } mission)
@@ -449,6 +534,150 @@ public sealed partial class FlightRasterizer
                 + $" ground {census.GroundHits:N0}  expired {census.RoundsExpired:N0}"
                 + $"  bursts {census.Bursts:N0} of {census.TracersSeen:N0} tracer(s) (+{census.BurstsWithoutTrail} without a trail)"
                 + $"  drawn {_roundInstances} round(s) + {_flashInstances} flash(es)") + kernel;
+    }
+
+    /// <summary>The <c>GUNNERY precise</c> census line, with this frame's drawn rounds and sparks.</summary>
+    /// <param name="mission">The mission.</param>
+    /// <param name="module">Its module.</param>
+    internal string PreciseGunneryLine(Core.Sim.Session.MissionSession mission, Core.Sim.Gunnery.GunneryModule module) =>
+        PreciseGunneryCensusLine(mission, module) + string.Create(
+            CultureInfo.InvariantCulture, $"  drawn {_roundInstances} round(s) + {_flashInstances} spark(s)");
+
+    /// <summary>The precise-gunnery census as one line (rounds, hits, kills, damage per victim, magazines).</summary>
+    /// <param name="mission">The mission.</param>
+    /// <param name="module">Its module.</param>
+    public static string PreciseGunneryCensusLine(Core.Sim.Session.MissionSession mission, Core.Sim.Gunnery.GunneryModule module)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        ArgumentNullException.ThrowIfNull(module);
+        Core.Sim.Gunnery.PreciseGunneryCensus c = module.Census;
+        Core.Sim.Gunnery.GunneryKnobs k = module.Knobs;
+
+        // The prop-era toughness, shown only off neutral.
+        string tough = module.PropToughnessPermille != Core.Sim.Gunnery.GunneryModule.NeutralToughnessPermille
+            ? string.Create(CultureInfo.InvariantCulture, $"  tough {module.PropToughnessPermille / 1000.0:F2}")
+            : string.Empty;
+        string victims = string.Join(" ", c.HitsPerVictim.OrderBy(p => p.Key).Select(p =>
+            string.Create(CultureInfo.InvariantCulture, $"{p.Key:X4}:{p.Value}h/{c.DamagePaid.GetValueOrDefault(p.Key)}hp")));
+        string magazines = string.Join(" ", module.Batteries.Where(b => b.IsPlayer && !b.Synthetic).Select(b =>
+            string.Create(CultureInfo.InvariantCulture, $"s{b.Slot}:{b.Battery.TotalRounds}/{b.Battery.Spec.TotalRounds}")));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"GUNNERY precise  r {k.BulletRadiusFeet:F2} ft  power {k.BulletPower:F2}  kappa {k.ArmourKappa:F1}{tough}"
+                + $"  born {c.RoundsBorn:N0} (tracers {c.TracersBorn:N0})  flying {c.Flying}  expired {c.RoundsExpired:N0}  ground {c.RoundsGround:N0}"
+                + $"  hits {c.Hits:N0} (by player {c.HitsByPlayer:N0}, on player {c.HitsOnPlayer:N0}, grazes {c.Grazes:N0}, no-damage {c.NoDamage:N0})"
+                + $"  kills {c.Kills} (by player {c.KillsByPlayer})  smoke {c.SmokeStarts}  player-structural {c.PlayerStructuralFailures}  VM4 {c.EngagementReactions:N0}  reinf-rolls {c.ReinforcementRolls:N0}"
+                + $"  tokens {c.TokensSeen:N0} (guided {c.GuidedTokens}, unmapped {c.UnmappedTokens})  veto {mission.GunneryGate.Vetoed:N0}"
+                + $"  mag [{magazines}]  {AiMagazinePart(module)}  victims [{victims}]") + LocatedPart(module) + CollisionPart(module);
+    }
+
+    /// <summary>
+    /// The collision half of the census line, under the mesh collision law only:
+    /// <c>COLLISION pairs-tested N, aircraft X (player P, ai-ai A), scenery Y (player Q) [mountain:1] tested T skipped S</c>.
+    /// </summary>
+    /// <param name="module">The module.</param>
+    public static string CollisionPart(Core.Sim.Gunnery.GunneryModule module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        if (module.Collision != Core.Sim.Gunnery.CollisionLaw.Mesh)
+        {
+            return string.Empty;
+        }
+
+        Core.Sim.Gunnery.CollisionCensus c = module.Collisions;
+        string classes = string.Join(" ", c.SceneryByClass.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p =>
+            string.Create(CultureInfo.InvariantCulture, $"{p.Key}:{p.Value}")));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"  COLLISION pairs-tested {c.PairsTested:N0}, aircraft {c.AircraftCollisions} (player {c.PlayerAircraftCollisions}, ai-ai {c.AiAiCollisions}),"
+                + $" scenery {c.SceneryCollisions} (player {c.PlayerSceneryCollisions}) [{classes}]{(module.SceneryCollisions ? string.Empty : " OFF")}"
+                + $" tested {c.SceneryTested:N0} skipped {c.SweepsSkipped:N0} placed-exempt {c.PlacementExempt:N0} ai-deaths {c.AiDeaths}")
+            + (module.AiAiCollisions   // shown only when AI-AI collisions are switched off
+                ? string.Empty
+                : string.Create(CultureInfo.InvariantCulture, $" ai-ai-exempt {c.AiAiExempt} (steps {c.AiAiExemptSteps}) AI-AI OFF"))
+            + (c.Events.Count == 0
+                ? string.Empty
+                : "  events [" + string.Join("; ", c.Events.TakeLast(8).Select(e => string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{e.Tick / Core.Sim.TickClock.TicksPerSecond:F1}s {e.FirstClass}:{e.First:X4}x{(e.Scenery ?? e.SecondClass + ":" + e.Second.ToString("X4", CultureInfo.InvariantCulture))} {e.Point} y{e.At.Y:F0} age{e.YoungestAgeTicks / Core.Sim.TickClock.TicksPerSecond:F1}s"))) + "]");
+    }
+
+    /// <summary>
+    /// The AI's magazines: rounds left now over what was installed, rounds fired, batteries, the ammunition factor
+    /// and the hit-model law (<c>ai-mag 70,123/77,790 fired 1,234 bat 52 x3.00 reinst 0 props-out</c>).
+    /// </summary>
+    /// <param name="module">The module.</param>
+    public static string AiMagazinePart(Core.Sim.Gunnery.GunneryModule module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        Core.Sim.Gunnery.PreciseGunneryCensus c = module.Census;
+        long left = module.Batteries.Where(b => !b.IsPlayer && !b.Synthetic).Sum(b => (long)b.Battery.TotalRounds);
+        string factor = module.AiAmmoFactorPermille is int f
+            ? string.Create(CultureInfo.InvariantCulture, $"x{f / 1000.0:F2}")
+            : "x1.00 (older law)";
+        string props = module.HitModel switch
+        {
+            Core.Sim.Gunnery.HitModelLaw.InflatedCriticalPathLastExit => "inflated-path-last",
+            Core.Sim.Gunnery.HitModelLaw.InflatedCriticalPath => "inflated-path",
+            Core.Sim.Gunnery.HitModelLaw.PropellersExcluded => "props-out",
+            _ => "props-in",
+        };
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"ai-mag {left:N0}/{c.AiRoundsInstalled:N0} fired {c.AiRoundsFired:N0} bat {c.AiBatteriesInstalled} {factor} reinst {module.AiBatteriesReinstalled} {props}")
+            // The model scale, shown only off its default: in multiples of real size (4.0 = the game's own),
+            // with the relative factor and the pivot law.
+            + (module.ModelScalePermille != Core.Model.World.ModelScale.DefaultPermille
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" model-size {Core.Model.World.ModelScale.TimesReal(module.ModelScalePermille):F2}x-real (x{module.ModelScalePermille / 1000.0:F3}{(module.ModelScaleLaw == Core.Model.World.ModelScaleLaw.BodyPivot ? " bodypivot" : string.Empty)})")
+                : string.Empty);
+    }
+
+    /// <summary>
+    /// The located half of the census line: hits by subsystem (all / by the player / on the player), the player's
+    /// subsystem meters (points/stages fired) and the arms they dispatched, and the AI location law's outcomes.
+    /// </summary>
+    /// <param name="module">The module.</param>
+    public static string LocatedPart(Core.Sim.Gunnery.GunneryModule module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        Core.Sim.Gunnery.PreciseGunneryCensus c = module.Census;
+        static string Short(Core.Sim.Gunnery.HitSubsystem s) => s switch
+        {
+            Core.Sim.Gunnery.HitSubsystem.Engine => "eng",
+            Core.Sim.Gunnery.HitSubsystem.Cockpit => "cpt",
+            Core.Sim.Gunnery.HitSubsystem.Fuel => "fuel",
+            Core.Sim.Gunnery.HitSubsystem.Controls => "ctl",
+            Core.Sim.Gunnery.HitSubsystem.Wing => "wing",
+            Core.Sim.Gunnery.HitSubsystem.Guns => "guns",
+            _ => "fus",
+        };
+        Core.Sim.Gunnery.HitSubsystem[] order =
+        [
+            Core.Sim.Gunnery.HitSubsystem.Engine, Core.Sim.Gunnery.HitSubsystem.Cockpit, Core.Sim.Gunnery.HitSubsystem.Fuel,
+            Core.Sim.Gunnery.HitSubsystem.Controls, Core.Sim.Gunnery.HitSubsystem.Wing, Core.Sim.Gunnery.HitSubsystem.Guns,
+            Core.Sim.Gunnery.HitSubsystem.Fuselage,
+        ];
+        string Row(long[] counts) => string.Join(" ", order.Select(s =>
+            string.Create(CultureInfo.InvariantCulture, $"{Short(s)} {counts[(int)s]}")));
+        string meters = string.Join(" ", order.Select(s =>
+            string.Create(CultureInfo.InvariantCulture,
+                $"{Short(s)} {module.PlayerMeters.Points(s):F1}/{module.PlayerMeters.StagesFired(s)}")));
+        string arms = c.PlayerArmsFired.Count == 0
+            ? "none"
+            : string.Join(",", c.PlayerArmsFired.Select(a => a.Arm < 0 ? "pilot" : a.Arm.ToString(CultureInfo.InvariantCulture)));
+        // The critical-path law's depth statistics: hits counted, mean / longest path inside (true crossings), the
+        // share that reached a deeper subsystem than the entry, exits found within the step, grazes; and the entry split.
+        string depth = Core.Sim.Gunnery.HitModelLaws.UsesCriticalPath(module.HitModel)
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"  PATH law {Sim.SessionLogs.HitModelWord(module.HitModel)} hits {c.PathHits:N0} inside mean {c.PathFeetMean:F1} ft max {c.PathFeetMax:F1} ft deeper {100.0 * c.PathDeeperShare:F1}% ({c.PathDeeper:N0}) exits {c.PathExits:N0} grazes {c.PathGrazes:N0} entry [{Row(c.EntryBySubsystem)}]")
+            : string.Empty;
+        return depth + string.Create(
+            CultureInfo.InvariantCulture,
+            $"  LOCATED [{Row(c.HitsBySubsystem)}]  by-player [{Row(c.PlayerHitsBySubsystem)}]  on-player [{Row(c.HitsOnPlayerBySubsystem)}]"
+                + $"  player-meters [{meters}]  player-arms [{arms}] (skipped {c.PlayerArmsSkipped})"
+                + $"  ai pilot-kills {c.AiPilotKills} engine-kills {c.AiEngineKills} burning {c.AiBurningStarts} burn-kills {c.AiBurnKills} burn-hp {c.BurnPointsPaid}");
     }
 
     /// <summary>The readout's own <c>SMOKE</c> line: the layer beside the sim's own pool.</summary>

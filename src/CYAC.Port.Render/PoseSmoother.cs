@@ -1,7 +1,7 @@
 namespace CYAC.Port.Render;
 
 /// <summary>
-/// H19 / PRESENTATION-side smoothing of pool-object poses between simulation updates.
+/// PRESENTATION-side smoothing of pool-object poses between simulation updates.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,8 +30,8 @@ namespace CYAC.Port.Render;
 /// residual along the shorter arc; they are not extrapolated.
 /// </para>
 /// <para>
-/// With the measured IRREGULAR intervals the glide was often only part-way when the next pose landed,
-/// and the re-based glide then jumped the drawn object forward by the unfinished remainder: hundreds
+/// With intervals this IRREGULAR, a glide toward each new pose is often only part-way when the next
+/// pose lands, and re-basing it jumps the drawn object forward by the unfinished remainder: hundreds
 /// of feet.  Dead reckoning with a blended residual has no such discontinuity, and no lag either.
 /// </para>
 /// <para>
@@ -102,7 +102,7 @@ public sealed class PoseSmoother
     public double LongestIntervalSeconds { get; private set; }
 
     /// <summary>
-    /// M0/R8 — forgets every track: the next frame starts from scratch.
+    /// Forgets every track: the next frame starts from scratch.
     /// </summary>
     /// <remarks>
     /// What a MISSION RESTART needs (<c>FlightRasterizer.Reopen</c>).  The tracks are keyed by POOL

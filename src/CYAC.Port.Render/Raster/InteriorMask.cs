@@ -32,7 +32,7 @@ namespace CYAC.Port.Render.Raster;
 /// <b>What the resolve does with it.</b>  <see cref="FragmentRaster"/> consults it in the Add-group
 /// walk alone: when the group is the mask's and the pixel is interior, a summed coverage below 1
 /// becomes 1 (the colour stays the coverage-weighted mean).  Nothing else changes, and a frame
-/// without a masked instance is bit-identical to a frame before this class existed.
+/// without a masked instance is bit-identical to one drawn without the mask.
 /// </para>
 /// <para>
 /// <b>Cost and invariance.</b>  Columns are BIT-PACKED (one <c>ulong</c> per 64 rows), so the three

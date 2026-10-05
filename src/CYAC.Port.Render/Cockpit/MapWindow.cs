@@ -60,23 +60,20 @@ public enum MapDotColour
 /// </summary>
 /// <remarks>
 /// <para>
-/// Sources.  The drawer is <c>image@0x0EAC7</c> — the function still calls
-/// <c>cockpit_airspeed_altimeter_draw</c>, a misnomer W0 disproved (the dispatch at
-/// <c>image@0x0EA93</c> is <c>test byte [0xF1CB],4 / call 0x0EAC7</c> and the bit → window mapping
-/// was measured one bit at a time).  It arms the shared pixel-obj engine —
+/// Sources.  The drawer is <c>image@0x0EAC7</c> (the dispatch at <c>image@0x0EA93</c> is
+/// <c>test byte [0xF1CB],4 / call 0x0EAC7</c>).  It arms the shared pixel-obj engine —
 /// <c>per_frame_object_pixel_setup @image@0x0D6D8</c> at <c>image@0x0EB39</c> — with the same
 /// projector the radar and the RWR use, so <see cref="RadarScope"/> is the projection and this class
 /// is only what the MAP does differently.
 /// </para>
 /// <para>
-/// Verified against the original to the PIXEL and to the PALETTE INDEX.  With the paired screenshot
-/// + DGROUP + object-pool dumps of (whose frames are byte-identical to the atlas) the projector
-/// places, at <c>a_mig21_110</c> (player at (58017041, 678333, 10085242) heading 360, shift 9):
+/// Checked against captured frames of the original to the PIXEL and to the PALETTE INDEX.  With the
+/// player at (58017041, 678333, 10085242), heading 360, shift 9, the projector places
 /// <c>0x53EB</c> → (37,31), <c>0x543D</c> → (38,31), <c>0x548F</c> → (38,32) — all three measured
 /// palette 12 in a captured frame of the original, which is
 /// colour byte <c>b</c>'s HIGH nibble, and all three ARE above the player; and <c>0x5399</c> →
-/// (39,54), measured palette 11 = colour byte <c>a</c>'s high nibble, the friendly wingman.  At
-/// <c>b_f4_190</c>: <c>0x5399</c> → (37,67) measured palette 12 (above) and <c>0x53EB</c> → (36,67)
+/// (39,54), measured palette 11 = colour byte <c>a</c>'s high nibble, the friendly wingman.  In an
+/// F-4 frame: <c>0x5399</c> → (37,67) measured palette 12 (above) and <c>0x53EB</c> → (36,67)
 /// measured palette <b>4</b> — byte <c>b</c>'s LOW nibble, a hostile BELOW the player.  That last
 /// pixel is the altitude rule's own proof.
 /// </para>
@@ -85,16 +82,13 @@ public static class MapWindow
 {
     /// <summary>
     /// The address of the window's own title, drawn LEFT-ALIGNED at design column
-    /// <see cref="TitleX"/> — the three-character literal at DGROUP <c>0x3BBE</c> (file offset
-    /// corrected W4 — the DGROUP's initialised image starts at <c>image@0x3BD60</c>, so
-    /// <c>DS:0x3BBE</c> is <c>image@0x3F91E</c>; <c>0x4791E</c> is 0x8000 past it and reads as
-    /// zeroes. <c>image@0x3F91E</c>, between the zoom prefix and the ENVELOPE title).  The text is
-    /// <see cref="InFlightStrings.MapTitle"/>. Read from the tree.
+    /// <see cref="TitleX"/> — the three-character literal at DGROUP <c>0x3BBE</c> (the DGROUP's
+    /// initialised image starts at <c>image@0x3BD60</c>, so <c>DS:0x3BBE</c> is <c>image@0x3F91E</c>,
+    /// between the zoom prefix and the ENVELOPE title).  The text is
+    /// <see cref="InFlightStrings.MapTitle"/>, read from the data tree.
     /// </summary>
     /// <remarks>
-    /// …c</c> reads <c>DS:0x3BBE</c> as "a RUNTIME buffer, BSS-zero at startup,
-    /// populated upstream by a not-yet-decoded formatter … holds a pre-formatted flight-data string
-    /// such as <c>13392 FT</c>".  It is nothing of the kind: the bytes at DGROUP <c>0x3BBE</c> are
+    /// <c>DS:0x3BBE</c> is not a runtime buffer: the bytes at DGROUP <c>0x3BBE</c> are
     /// <c>4D 41 50 00</c> in the shipped image.
     /// </remarks>
     public const int TitleDgroup = InFlightStrings.MapTitleDgroup;
@@ -104,11 +98,8 @@ public static class MapWindow
     /// <c>glyph_blit_dispatch</c>'s x argument — no centring term at all.
     /// </summary>
     /// <remarks>
-    /// MEASURED: the first ink of <c>MAP</c> is at design column <b>32</b> in every atlas frame
-    /// that shows the window (<c>21_mig21_cfg04_target.png</c>, <c>21_mig21_cfg0F_target.png</c>,
-    /// the six <c>30_f4_*.png</c>).  28 is not where the glyphs are, and the six-character field
-    /// was an artefact of fitting a centring rule to a left-aligned literal. Same shape as the
-    /// correction an earlier pass made to the TARGET window's title.
+    /// The first ink of <c>MAP</c> is at design column <b>32</b> in every captured frame of the
+    /// original that shows the window.
     /// </remarks>
     public const int TitleX = 0x20;
 
@@ -119,8 +110,8 @@ public static class MapWindow
     /// </summary>
     /// <remarks>
     /// It is the same rectangle <see cref="OverlayWindowLayout.Content"/> derives for the first slot,
-    /// which is the cross-check: 4 + 4 = 8, 19 + 11 = 30, 72 − 8 = 64, 70 − 22 = 48.  Measured on the
-    /// atlas as 3,070 black pixels inside it.
+    /// which is the cross-check: 4 + 4 = 8, 19 + 11 = 30, 72 − 8 = 64, 70 − 22 = 48.  Captured frames
+    /// show 3,070 black pixels inside it.
     /// </remarks>
     public static PanelRect Content => new(8, OverlayWindowLayout.Top + OverlayWindowLayout.BandHeight, 0x40, 0x30);
 
@@ -130,10 +121,10 @@ public static class MapWindow
     /// (<c>image@0x0EB26</c>).
     /// </summary>
     /// <remarks>
-    /// So the map is CENTRED on the player, not player-at-the-bottom like the radar: measured, the
-    /// white pixel is at (40, 54) in every atlas frame that shows the window, and the F-4's single
-    /// contact walks DOWN past it (row 50 at 90 M, 54 at 110 M, 57 at 130 M, 61 at 150 M, 64 at 170
-    /// M, 67 at 190 M) as it goes from ahead of the aeroplane to behind it.
+    /// So the map is CENTRED on the player, not player-at-the-bottom like the radar: in captured
+    /// frames the white pixel is at (40, 54) whenever the window is shown, and the F-4's single
+    /// contact walks DOWN past it (rows 50, 54, 57, 61, 64, 67 in successive frames) as it goes from
+    /// ahead of the aeroplane to behind it.
     /// </remarks>
     public static (int X, int Y) Centre =>
         (0x28, OverlayWindowLayout.Top + OverlayWindowLayout.BandHeight + 0x18);
@@ -146,13 +137,12 @@ public static class MapWindow
     /// It does NOT blink.  The full-screen F9 map's own symbol does — that one is
     /// <c>screen_buffer_iter_dispatch @image@0x1E766</c> reading <c>g_map_symbol_blink_phase
     /// [0xBA14]</c> (<c>image@0x1E722</c> / <c>image@0x1E879</c>) — but this window is a different
-    /// subsystem and its marker is one unconditional pixel per frame. Measured: palette 15 at
-    /// (40,54) in all 30 atlas frames that show the window, including the consecutive-instant series
-    /// <c>25_mig21_radar_88..150</c>.
+    /// subsystem and its marker is one unconditional pixel per frame: palette 15 at (40,54) in every
+    /// captured frame that shows the window, consecutive instants included.
     /// </remarks>
     public const int OwnShipPaletteIndex = 15;
 
-    /// <summary>The face behind the plot: palette 0 — the black inset the atlas shows.</summary>
+    /// <summary>The face behind the plot: palette 0 — the black inset the captured frames show.</summary>
     /// <remarks>
     /// <c>per_frame_object_pixel_render</c>'s step 0 fills the whole clip rect with the colour the
     /// context's colour-select callback returns for <c>SI = 0</c> (<c>image@0x0D611..0x0D628</c>),
@@ -181,8 +171,8 @@ public static class MapWindow
     /// <remarks>
     /// <c>image@0x0EB51..0x0EB63</c>: <c>mov byte [bp-0x12],0x78</c> (<c>'x'</c>), then <c>mov ax,1
     /// / mov cl,0x0B / sub cl,[0x3234] / shl ax,cl</c> and the space-padded integer formatter into
-    /// <c>&amp;buf[1]</c>.  The atlas reads <b><c>x4</c></b> and every dump reads <c>[0x3234] =
-    /// 9</c>, so the pairing is measured, not assumed: shift 8 → <c>x8</c> (512 ft per design
+    /// <c>&amp;buf[1]</c>.  Captured frames read <b><c>x4</c></b> with <c>[0x3234] = 9</c>:
+    /// shift 8 → <c>x8</c> (512 ft per design
     /// pixel), 9 → <c>x4</c> (1,024), 10 → <c>x2</c> (2,048), 11 → <c>x1</c> (4,096).  The number is
     /// a MAGNIFICATION against the most-zoomed-out setting, not a range.
     /// </remarks>
@@ -220,8 +210,7 @@ public static class MapWindow
     /// <param name="scaleShift">The live shift.</param>
     /// <returns>57,344 ft at the default shift 9.</returns>
     /// <remarks>
-    /// Measured: <c>[0x3250/52] = 14,680,064</c> in every probe dump, and
-    /// <c>112 × 2^17 = 14,680,064</c> ✔.  The window itself only shows ±32 px, i.e. ±32,768 ft
+    /// In the running original <c>[0x3250/52] = 14,680,064</c> = <c>112 × 2^17</c>.  The window itself only shows ±32 px, i.e. ±32,768 ft
     /// across at shift 9, so the gate is looser than the face and the rectangle clip is what
     /// actually bounds the plot.
     /// </remarks>
@@ -274,9 +263,8 @@ public static class MapWindow
     /// <c>pixel_obj_world_to_screen_project @image@0x0D3B4</c> serves all three contexts, so the map
     /// rotates with the aeroplane exactly as the scopes do (the projector rotates the world delta by
     /// <c>wrap(−camera heading)</c> at <c>image@0x0D403..0x0D417</c>).  The map is therefore
-    /// <b>heading-up, not north-up</b> — and it is measured: at <c>a_mig21_110</c> the camera heading
-    /// is 360 units = 45°, and the three hostiles only land on their measured pixels when the delta
-    /// is rotated by −45°.
+    /// <b>heading-up, not north-up</b>: in a captured frame with the camera heading at 360 units = 45°,
+    /// the three hostiles only land on their measured pixels when the delta is rotated by −45°.
     /// </remarks>
     public static (double X, double Y) Plot(in ScopeContact contact, int scaleShift)
     {
@@ -295,7 +283,7 @@ public static class MapWindow
     /// (<c>pixel_obj_proximity_and_register @image@0x0D482</c>) and then on the projected point
     /// falling inside the clip rectangle (<c>image@0x0D4D4..0x0D4F0</c>); the RENDER pass re-tests
     /// the rectangle every frame (<c>image@0x0D662..0x0D67E</c>).  The port tests both, in the same
-    /// order, and skips the original's ten-slot arbitration — see the report's deviations.
+    /// order, and skips the original's ten-slot arbitration.
     /// </remarks>
     public static bool Shows(in ScopeContact contact, int scaleShift)
     {

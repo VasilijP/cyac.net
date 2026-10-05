@@ -10,8 +10,8 @@ namespace CYAC.Port.Render.Cockpit;
 /// <para>
 /// One record for all four, because they share a chrome and a visibility byte
 /// (<c>g_inflight_overlay_visibility [0xF1CB]</c>).  Another part of the port owns the frame, the title band and the
-/// footer band; the CONTENT of each window is a slice of its own (W1 radar, W2 target, W3 map,
-/// W4 envelope, W5 Yeager) and each adds the fields it needs here.
+/// footer band; the CONTENT of each window (radar, target, map, envelope, Yeager) has its own
+/// drawer, and each adds the fields it needs here.
 /// </para>
 /// <para>
 /// Every string is composed host-side, from the data tree and the live kernel — this assembly never
@@ -25,8 +25,8 @@ namespace CYAC.Port.Render.Cockpit;
 /// Whether there IS a target for the TARGET window — the original's second gate on bit 1, the
 /// <c>lcall 0x108e:0x9c77</c> at <c>image@0x0EAB1</c> whose <c>AL</c> must be non-zero
 /// (<c>target_in_range_view_check @image@0x0A557</c>).  With a lock but no target the window is not
-/// drawn at all, which is what <c>cfg 0x02</c> measures before and after the target key
-/// (<c>20_mig21_cfg02_notarget.png</c> has no window, <c>21_mig21_cfg02_target.png</c> has one).
+/// drawn at all: captured frames of the original with the TARGET bit set show no window before the
+/// target key and one after it.
 /// </param>
 /// <param name="TargetTitle">
 /// The TARGET window's title tail — the target's type, drawn after <c>TARGET</c>
@@ -72,7 +72,7 @@ public readonly record struct OverlayWindowState(
     /// Whether any window will be drawn this frame.
     /// </summary>
     /// <remarks>
-    /// Closed by W5 — the bit draws a 72 × 70 window at design column 4 while, and only while, a
+    /// The YEAGER bit draws a 72 × 70 window at design column 4 while, and only while, a
     /// message is inside its display window: <c>g_advisor_last_dispatch_time [0xBCB8] &lt;=
     /// g_frame_count_scaled [0xF0D0] &lt; g_advisor_next_allow_time [0xBCF2]</c>
     /// (<c>image@0x0EEF0..0x0EEFD</c>).  That is <see cref="AdvisorPanelState.Speaking"/>.  The
@@ -108,8 +108,7 @@ public readonly record struct OverlayWindowState(
 /// </remarks>
 /// <param name="Speaking">
 /// Whether the message's display window is open — the drawer's own entry guard
-/// (<c>image@0x0EEF0..0x0EEFD</c>).  False is the silent state every frame of the reference atlas
-/// shows.
+/// (<c>image@0x0EEF0..0x0EEFD</c>).  False is the silent state.
 /// </param>
 /// <param name="Line1">The UPPER line, or empty.</param>
 /// <param name="Line2">The LOWER line, or empty when the message is a single line (only code 2).</param>
@@ -120,7 +119,7 @@ public readonly record struct AdvisorPanelState(
     string Line2,
     AdvisorDisplayType DisplayType)
 {
-    /// <summary>Chuck saying nothing — the state the whole reference atlas was captured in.</summary>
+    /// <summary>Chuck saying nothing.</summary>
     public static AdvisorPanelState Silent =>
         new(false, string.Empty, string.Empty, AdvisorDisplayType.Standard);
 }

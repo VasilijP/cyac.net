@@ -24,8 +24,8 @@ namespace CYAC.Port.Render;
 /// </list>
 /// <para>
 /// The rotation is applied to the group's stored DELTAS, and every group's first vertex has the
-/// block's <c>pivot</c> byte as its edge-tree parent (verified 16/16, and re-asserted at load by
-/// <c>MeshLibrary</c>), so rotating the absolute vertices <c>[first..last]</c> rigidly about the
+/// block's <c>pivot</c> byte as its edge-tree parent (asserted at load by <c>MeshLibrary</c>),
+/// so rotating the absolute vertices <c>[first..last]</c> rigidly about the
 /// pivot's own position is the same operation — which is what this type does, in <c>double</c>.
 /// </para>
 /// <para>
@@ -138,7 +138,7 @@ public sealed class GearPose
         // SOURCE node is in, so an inflated wheel or gear door turns with its leg.
         int source = _lod.SourceVertex(vertexIndex);
         IReadOnlyList<GearGroup> groups = _gear.Groups;
-        // By index, not foreach: enumerating the IReadOnlyList per VERTEX boxed an enumerator each
+        // By index, not foreach: enumerating the IReadOnlyList per VERTEX boxes an enumerator each
         // time (~7 KB a frame on the plain P-51 with the gear up, 18 KB once inflated).
         for (int g = 0; g < groups.Count; g++)
         {

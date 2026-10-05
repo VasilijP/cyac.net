@@ -19,9 +19,9 @@ namespace CYAC.Port.Host.Stats;
 /// both "Ground Attack", slots 22 and 37 are both "MiGCAP");</item>
 /// <item>it is what the mission actually IS — the module that carries its win rules — so it survives
 /// a re-titled, re-dated or re-ordered catalogue;</item>
-/// <item>the <b>slot</b> does not survive any of those, which is exactly why the rule
-/// ("leave the progression out, the missions are all open") makes the 50-byte unlock array
-/// <c>[0xEF50]</c> the wrong thing to key on.</item>
+/// <item>the <b>slot</b> does not survive any of those, which is exactly why, with the progression
+/// left out and every mission open, the 50-byte unlock array <c>[0xEF50]</c> is the wrong thing to
+/// key on.</item>
 /// </list>
 /// <para>
 /// <see cref="Title"/>, <see cref="Date"/> and <see cref="Slot"/> are stored BESIDE each record so a

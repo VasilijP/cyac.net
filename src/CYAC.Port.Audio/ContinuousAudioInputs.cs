@@ -66,7 +66,7 @@ public readonly record struct ContinuousAudioInputs
 
     /// <summary>
     /// <c>g_input_state_bitfield [0xF0BC]</c> bit 0 — the AFTERBURNER
-    /// (= <c>s_aircraft_master+0x124</c> bit 0, K6).
+    /// (= <c>s_aircraft_master+0x124</c> bit 0).
     /// </summary>
     public bool Afterburner { get; init; }
 
@@ -75,7 +75,7 @@ public readonly record struct ContinuousAudioInputs
     /// <c>weapon_fire_combat_loop</c> raise (<c>image@0x0FB10</c>, <c>image@0x0FB22</c>).
     /// </summary>
     /// <remarks>It selects the DAMAGED engine tone: jet 0x02 instead of 0x00/0x01, piston 0x04
-    /// instead of 0x03.  Which damage effect exactly is <c>(open)</c> — H11 §4.</remarks>
+    /// instead of 0x03.  Which damage effect exactly is still open.</remarks>
     public bool EngineDamaged { get; init; }
 
     /// <summary><c>g_airspeed [0xEF99]</c>, in ft/s.</summary>
@@ -84,7 +84,7 @@ public readonly record struct ContinuousAudioInputs
     /// </remarks>
     public int AirspeedFeetPerSecond { get; init; }
 
-    /// <summary><c>[0xF035]</c> — the throttle, per cent (an earlier pass named it from cockpit dial slot 5).</summary>
+    /// <summary><c>[0xF035]</c> — the throttle, per cent.</summary>
     public int ThrottlePercent { get; init; }
 
     /// <summary><c>g_player_gload_q8 [0xF06E]</c> — the signed load factor, Q8.8 (1.0 G = 0x0100).</summary>
@@ -102,8 +102,7 @@ public readonly record struct ContinuousAudioInputs
     /// <summary><c>[0xF0BA]</c> — 2 and 3 select cockpit tones 0x1E and 0x1F.</summary>
     /// <remarks>
     /// Gated by mute bit 3, which the System menu labels "Stall sounds" — so these are the stall
-    /// cues.  The scanner name <c>g_text_string_mode</c> is a misnomer here; H11 §3 proposes a
-    /// rename.
+    /// cues.
     /// </remarks>
     public int StallState { get; init; }
 

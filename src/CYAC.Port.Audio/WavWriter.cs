@@ -1,10 +1,6 @@
 namespace CYAC.Port.Audio;
 
 /// <summary>Writes 48 kHz stereo PCM as a canonical RIFF/WAVE file.</summary>
-/// <remarks>
-/// Byte-for-byte the same header the emulator's <c>AudioMixer.WriteWav</c> emits, so a port WAV and
-/// an emulator WAV of the same audio differ only in their samples.
-/// </remarks>
 public static class WavWriter
 {
     /// <summary>Writes interleaved stereo signed-16 PCM.</summary>

@@ -39,8 +39,8 @@ public static class ReadingAidLabels
     public static IReadOnlyList<string> Eras { get; } = ["WWII", "Korea", "Vietnam"];
 
     /// <summary>
-    /// The side each frame of the four-frame insignia atlas belongs to, as P1 inferred it from the
-    /// stat blocks' insignia byte and P2 checked against the drawn frames.
+    /// The side each frame of the four-frame insignia atlas belongs to, inferred from the stat
+    /// blocks' insignia byte and checked against the drawn frames.
     /// </summary>
     public static IReadOnlyList<string> Insignia { get; } =
         ["USAAF/USAF", "Luftwaffe", "Soviet/N.Korean", "N.Vietnamese"];

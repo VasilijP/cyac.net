@@ -40,7 +40,7 @@ public enum EngineViewPolicy
 /// <para>
 /// Channel A is the ENGINE (the mute bit that gates the whole of section A is bit 1, which the
 /// System menu labels "Engine sounds" — <c>test byte [0xe483],2</c> @<c>image@0x29D7C</c>; the
-/// scanner's <c>g_weapon_sound_*</c> names for its three state words are a misnomer, H11 §3).
+/// <c>g_weapon_sound_*</c> names of its three state words are misnomers).
 /// Channel B is the cockpit ambient: the stall cues and the RWR / lock tones.
 /// </para>
 /// <para>
@@ -227,7 +227,7 @@ public sealed class ContinuousChannels
         bool objectPath = inputs.CockpitView
             || (inputs.EngagementMode && inputs.ViewMode == 0x0C);
 
-        // H13 DEVIATION — with EngineViewPolicy.All the player's own aeroplane takes the object path
+        // DEVIATION — with EngineViewPolicy.All the player's own aeroplane takes the object path
         // in EVERY view.  Nothing below this line changes: the same four gates, the same tone
         // family, the same pitch law.  What changes is the volume the caller then computes, which
         // uses the fly-by distance arm in all views (CommitEngine).
@@ -303,8 +303,7 @@ public sealed class ContinuousChannels
     /// <para>
     /// The <c>DX</c> operand is <c>[0xF035]</c> = the THROTTLE per cent, which is what makes
     /// the engine note follow the throttle; <c>BX</c> is <c>g_airspeed [0xEF99]</c> in ft/s and the
-    /// stack word is <c>|g_player_gload_q8|</c>.  The decoded file's "engage_dx / abs_alt_stk"
-    /// naming predates both renames.
+    /// stack word is <c>|g_player_gload_q8|</c>.
     /// </para>
     /// </remarks>
     /// <param name="tone">The selected tone id.</param>
@@ -346,10 +345,10 @@ public sealed class ContinuousChannels
     /// pass and recede.
     /// </para>
     /// <para>
-    /// Its <c>DX</c> is the TARGET-VIEW flag, not an "airborne flag" (the decoded file marked that
-    /// RUNTIME-EVIDENCE NEEDED; the caller settles it statically — <c>[bp-0x18]</c> is <c>[0xF12A]
+    /// Its <c>DX</c> is the TARGET-VIEW flag, not an "airborne flag": in the caller
+    /// <c>[bp-0x18]</c> is <c>[0xF12A]
     /// &amp; 2</c> or 1 when the view is Target's Cockpit, <c>image@0x29DCA</c> /
-    /// <c>image@0x29E6E</c>).  Watching from the target's seat makes the other aeroplane's engine
+    /// <c>image@0x29E6E</c>.  Watching from the target's seat makes the other aeroplane's engine
     /// quieter, which is the point.
     /// </para>
     /// <para>
@@ -394,11 +393,11 @@ public sealed class ContinuousChannels
             Stops++;
         }
 
-        // H13 DEVIATION — with EngineViewPolicy.All the FLY-BY arm of the volume law
+        // DEVIATION — with EngineViewPolicy.All the FLY-BY arm of the volume law
         // (image@0x29CE5's `[0xC320] == 0x0D` test) is taken in every view, so the player's own
         // engine is attenuated by the camera's distance to it wherever the camera is.  In an
         // interior view that range is zero and the law's deduction is zero with it, which is why
-        // the cockpit still sounds exactly as H11 rendered it.
+        // the cockpit sounds exactly as in the original.
         int viewMode = ViewPolicy == EngineViewPolicy.All ? 0x0D : inputs.ViewMode;
         int volume = EngineVolume(tone, targetView, viewMode, inputs.RangeToSource);
 

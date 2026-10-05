@@ -3,8 +3,8 @@ using System.Globalization;
 namespace CYAC.Port.Transform.Transform;
 
 /// <summary>
-/// Law-L4 bookkeeping: bytes whose meaning is still open are emitted as <c>unknown_0xNN</c> JSON
-/// fields (hex strings) so the round trip still closes, and counted so the burn-down is visible.
+/// Unknown-byte bookkeeping: bytes whose meaning is still open are emitted as <c>unknown_0xNN</c> JSON
+/// fields (hex strings) so the round trip still closes, and counted so the total is visible.
 /// </summary>
 /// <remarks>
 /// A family with no unknown bytes is exact.  A family with zero unknown bytes and <c>exact</c> fidelity is

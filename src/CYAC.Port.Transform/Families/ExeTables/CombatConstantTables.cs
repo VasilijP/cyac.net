@@ -11,8 +11,8 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// </summary>
 /// <remarks>
 /// Every one of those records is self-labelling: <c>+0x22</c> is a near pointer at a NUL-terminated
-/// lowercase basename, relative to the record's own geometry segment at <c>+0x26</c> (law 6,
-/// and the same rule <see cref="ExeMeshCodec"/> decodes the registry with).  The tables in this file
+/// lowercase basename, relative to the record's own geometry segment at <c>+0x26</c> (the
+/// same rule <see cref="ExeMeshCodec"/> decodes the registry with).  The tables in this file
 /// use it so a pointer can be published as a NAME beside its offset.
 /// </remarks>
 internal static class ClassBasename
@@ -67,7 +67,7 @@ internal static class ClassBasename
 /// class id to what the engine spawns for it.
 /// </summary>
 /// <remarks>
-/// The only table the running port read at an ABSOLUTE image offset rather than through DGROUP.
+/// The table sits at an ABSOLUTE image offset, outside DGROUP.
 /// Its three arms are the <c>kind</c> field; a flag-0 row that is not a sentinel names an
 /// engagement prototype and a flag-1 row names a class record, both published by NAME beside the
 /// DGROUP offset the kernel actually compares.
@@ -197,8 +197,8 @@ internal sealed class AircraftClassExeTable : IExeTable
 }
 
 /// <summary>
-/// The small CONSTANT combat tables scattered through DGROUP — everything the combat kernel used to
-/// take out of <c>data/exe/image.l1.bin</c> that is not a prototype, a class record or a weapon.
+/// The small CONSTANT combat tables scattered through DGROUP — everything the combat kernel reads
+/// from the image that is not a prototype, a class record or a weapon.
 /// </summary>
 internal sealed class CombatConstantsExeTable : IExeTable
 {
@@ -506,8 +506,7 @@ internal sealed class CombatConstantsExeTable : IExeTable
 /// The FLIGHT-side DGROUP constants: the pull-up tuning table and the landing-zone capture radius.
 /// </summary>
 /// <remarks>
-/// H2 §E3's ask.  Both are compile-time constants with no writer image-wide, and both were read
-/// straight out of <c>DataTree.ProgramImage</c> until this document existed.
+/// Both are compile-time constants with no writer image-wide.
 /// </remarks>
 internal sealed class FlightTuningExeTable : IExeTable
 {

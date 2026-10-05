@@ -53,6 +53,19 @@ public sealed partial class FlightRasterizer
         set => _flightInfoVisible = value;
     }
 
+    /// <summary>
+    /// Whether EXTERNAL views draw the overlays over the world: the HUD's text and marks (and the target labels),
+    /// the four overlay windows, the inset map, the NAV line, the readouts and the fate banner.  On (the default)
+    /// is the original's look; off gives a clean shot.  The six own-cockpit views (F1..F6) and the full-screen
+    /// map are never affected.
+    /// </summary>
+    public bool ExternalOverlay { get; set; } = true;
+
+    /// <summary>Whether this frame's view is one <see cref="ExternalOverlay"/> off leaves clean.</summary>
+    /// <param name="effectiveView">The view the camera is in (after the death-camera substitution).</param>
+    public bool OverlayHiddenIn(ViewMode effectiveView) =>
+        !ExternalOverlay && !IsCockpitInterior(effectiveView) && effectiveView != ViewMode.Map;
+
     /// <summary>What the HUD overlay drew on the last frame.</summary>
     public HudFrameStats LastHud => _lastHud;
 
@@ -68,8 +81,8 @@ public sealed partial class FlightRasterizer
     /// <remarks>
     /// The renderer is handed integers and already-projected points.  Which target and which weapon are
     /// INTEGER decisions taken by the integer kernel; WHERE the marker lands is the port's own float
-    /// projection, so the box sits on the aircraft as the port actually drew it (the V5 detail-level law,
-    /// the same split H8's gunsight used).
+    /// projection, so the box sits on the aircraft as the port actually drew it (the same split the
+    /// gunsight uses).
     /// </remarks>
     private HudState BuildHudState(
         in FlightSnapshot view,
@@ -133,10 +146,10 @@ public sealed partial class FlightRasterizer
             WeaponName: readout.PaddedName,
             WeaponRounds: rounds,
 
-            // Settled — the atlas shows it: `G23:200 (81%)` in cfg 0x01.  The suffix is gated on
-            // `g_scene_misc_word_BC [0x00BC]!= 0` (cmp word [0xbc],0 / je @image@0x0C8A5), which is
-            // why 20_mig21_cfg02_notarget.png prints `G23:200` with no percentage while the
-            // designator beside it already reads 81%.
+            // The original prints e.g. `G23:200 (81%)`.  The suffix is gated on
+            // `g_scene_misc_word_BC [0x00BC]!= 0` (cmp word [0xbc],0 / je @image@0x0C8A5), so with no
+            // target selected it prints `G23:200` with no percentage while the designator beside it
+            // already reads 81%.
             HitPercent: HudHitPercent(),
             Message: HudMessage(accumulator),
             MessageX: -1,
@@ -149,14 +162,12 @@ public sealed partial class FlightRasterizer
                 camera, scale, art, width, worldRows, cockpitDrawn, guidedBoxDrawn: box is not null),
 
             // An overlay window does not overdraw the HUD's corners, it takes them over: the two
-            // corner blocks are simply not drawn while a window owns the slot (measured across the
-            // six [0xF1CB] variants, HudMask.WithoutCoveredBlocks). …but only when the block is
-            // actually UNDER the band.  An earlier pass measured the MiG-21, whose HUD anchors sit inside the
-            // window band's rows, and read the result as an unconditional suppression.  The F-4E's
-            // anchors are far below it, and a captured frame of the original — cfg
-            // 0x0F, all three windows up — prints ZOOM:1 / M61:750 (78%) and THR / VSI exactly as
-            // it does with no window at all.  So the rule is the ROW overlap, which is the same
-            // thing for the MiG and the right thing for the F-4.
+            // corner blocks are simply not drawn while a window owns the slot (in all six [0xF1CB]
+            // variants, HudMask.WithoutCoveredBlocks) — but only when the block is
+            // actually UNDER the band.  The MiG-21's HUD anchors sit inside the window band's rows;
+            // the F-4E's are far below it, and the original with cfg 0x0F (all three windows up)
+            // prints ZOOM:1 / M61:750 (78%) and THR / VSI exactly as it does with no window at all.
+            // So the rule is the ROW overlap.
             OverlayCoversTopLeft: OverlayWindowLayout.CoversHudTopLeft(_overlays)
                 && HudBlockUnderTheWindowBand(layout.WaypointAnchor.Y),
             OverlayCoversTopRight: OverlayWindowLayout.CoversHudTopRight(_overlays)
@@ -176,9 +187,8 @@ public sealed partial class FlightRasterizer
     /// wholly inside it.  Measured over the six shipped layouts
     /// (<c>data/exe/tables/cockpit_layout.json</c>): the MiG-21's anchors are row 61 and the
     /// FW-190's 69, both inside the band's 19..88, and the P-51's 104, the F-86's and MiG-15's and
-    /// the F-4's 114 are all below it — which is exactly the split the atlas shows between
-    /// <c>21_mig21_cfg0F_target.png</c> (no corner text) and <c>30_f4_110.png</c> (both corners
-    /// printed under all three windows).  Only the rows are tested: whenever
+    /// the F-4's 114 are all below it — which is exactly the split the original shows between the
+    /// MiG-21 (no corner text) and the F-4 (both corners printed under all three windows).  Only the rows are tested: whenever
     /// <see cref="OverlayWindowLayout.CoversHudTopLeft"/> is true the LEFT slot is occupied (the
     /// cursor rule puts the map there and moves the envelope to 128), so a row overlap is a real
     /// overlap.
@@ -292,6 +302,70 @@ public sealed partial class FlightRasterizer
     }
 
     /// <summary>
+    /// The D key: <c>damage_pct_hud_show @image@0x100D0</c>'s "<c>%d%% OF MAX DAMAGE</c>"
+    /// (<c>clamp(100 × [0xF1CC] / [0xF1DE], 100)</c>), then — the port's addition — what is broken: every damage-roulette
+    /// arm that has fired, read from its lifetime counter <c>g_damage_effect_hit_counts [0xF1E0 + arm]</c>, named after
+    /// the message the arm posts.
+    /// </summary>
+    internal string DamageReport()
+    {
+        if (_session.Mission is not { } mission)
+        {
+            return string.Empty;
+        }
+
+        CombatRegisters registers = mission.Combat.Registers;
+        string format = _panelLabels?.DamageReportFormat is { Length: > 0 } f ? f : "%d%% OF MAX DAMAGE";
+        string line = Core.Primitives.PrintfFormat.Format(format, mission.Hits.DamagePercent);
+
+        List<string> broken = [];
+        for (int arm = 0; arm < DamageArmNames.Length; arm++)
+        {
+            string name = DamageArmNames[arm];
+            if (name.Length > 0
+                && registers.Byte(PlayerCombatOffsets.EffectHitCounts + arm) > 0
+                && !broken.Contains(name))
+            {
+                broken.Add(name);
+            }
+        }
+
+        return broken.Count == 0 ? line : line + " - " + string.Join(", ", broken);
+    }
+
+    /// <summary>
+    /// The roulette's 24 arms (<c>PlayerDamageRoulette</c>, <c>image@0x0F898..0x0FB9E</c>) as the words the report lists;
+    /// an empty word is an arm with no lasting subsystem (the fire arm's flash, the burst deadline).
+    /// </summary>
+    private static readonly string[] DamageArmNames =
+    [
+        "FUEL TANK FIRE",       // 0  image@0x0F898 — combat_event_notify(1)
+        "FUEL LEAK",            // 1  image@0x0F91B — FUEL TANK DAMAGED (this counter IS the sustain tick's leak flag [0xF1E1])
+        "OIL LINES",            // 2  image@0x0F8B0
+        "HYDRAULICS",           // 3  image@0x0F8E5
+        "CONTROL LINES",        // 4  image@0x0F950
+        "ELEVATORS",            // 5  image@0x0F95F
+        "AILERONS",             // 6  image@0x0F977
+        "STRUCTURE",            // 7  image@0x0F997 — STRUCTURAL DAMAGE
+        "WING",                 // 8  image@0x0F9A0
+        "GEAR",                 // 9  image@0x0F9D0 — GEAR JAMMED
+        "FLAPS",                // 10 image@0x0F9F7 — FLAPS JAMMED
+        "BRAKES",               // 11 image@0x0FA0C — BRAKES JAMMED
+        "WEAPONS",              // 12 image@0x0FA21 — a weapon station (GUNS / MISSILES DAMAGED)
+        "WEAPONS",              // 13
+        "WEAPONS",              // 14
+        "ENGINE",               // 15 image@0x0FA99 — ENGINE DAMAGED
+        "ENGINE OUT",           // 16 image@0x0FABC — ENGINE / TURBINE / COMPRESSOR FAILURE
+        "ENGINE",               // 17 image@0x0FAFE — ENGINE SERIOUSLY DAMAGED
+        "ENGINE",               // 18 image@0x0FB18 — the engine meter slammed to 99
+        "RADAR",                // 19 image@0x0FB28
+        "CHAFF",                // 20 image@0x0FB3D
+        "FLARES",               // 21 image@0x0FB4A
+        "PILOT WOUNDED",        // 22 image@0x0FB57
+        "ABOUT TO EXPLODE",     // 23 image@0x0FB9E — the fatal arm
+    ];
+
+    /// <summary>
     /// The HUD's own <c>(nn%)</c> suffix: <c>engagement_hit_pct_compute</c> for
     /// <c>g_scene_misc_word_BC [0x00BC]</c>.
     /// </summary>
@@ -386,7 +460,7 @@ public sealed partial class FlightRasterizer
     /// The WALK is the port's own live-object walk rather than the original's engagement list — the
     /// same population, and the same per-object guards.  <b>(open)</b>: an object that is live but off
     /// the engagement list would be labelled here and not in the original; nothing in the captured
-    /// frames distinguishes the two, and the reference frames only ever have one label up.
+    /// frames distinguishes the two.
     /// </para>
     /// </remarks>
     private IReadOnlyList<HudDesignator>? BuildDesignators(
@@ -431,8 +505,9 @@ public sealed partial class FlightRasterizer
             }
 
             // The label rides the DRAWN pose (PoseSmoother), the same point the mesh is at, so it
-            // cannot sit on a held sim position while the aeroplane slides.
-            PoseSmoother.Pose shown = PresentedPose(in live);
+            // cannot sit on a held sim position while the aeroplane slides — with motion smoothing,
+            // the extrapolated pose the mesh was drawn at.
+            PoseSmoother.Pose shown = DrawnPose(in live);
             Vec3 world = new Vec3(shown.X, shown.Y, shown.Z);
             if (!Project(
                     camera, scale, world - camera.Eye, width, worldRows, art, cockpitDrawn,
@@ -549,7 +624,7 @@ public sealed partial class FlightRasterizer
         if (locked != 0 && mission is not null && mission.Combat.Arena.Covers(locked, 0x18))
         {
             // The original's OWN metric, decoded: abs3d_dist_approx_sorted @image@0x0A95B (see
-            // TargetPanel.SortedApproxDistance), verified against the atlas to the unit.
+            // TargetPanel.SortedApproxDistance), verified against the original's frames to the unit.
             CombatPosition pool = new CombatObjectView(mission.Combat.Arena, locked).Position;
             WorldObject player = _session.State.Player;
             distance = TargetPanel.SortedApproxDistance(
@@ -585,11 +660,10 @@ public sealed partial class FlightRasterizer
     /// <remarks>
     /// The original clamps the distance to the reach first and then compares <c>reach &gt;&gt;
     /// 8</c> against <c>dist &gt;&gt; 8</c> at 1, ¾, ½ and ¼ of the reach, so an out-of-range
-    /// target lights nothing and a very close one lights all four. *(closed by an earlier pass —
-    /// <c>abs3d_dist_approx_sorted</c> IS decoded: the three absolute axis deltas sorted ascending,
-    /// then <c>max + ((mid × 5) &gt;&gt; 4) + (min &gt;&gt; 2)</c>.
-    /// <see cref="TargetPanel.SortedApproxDistance"/> is that body, verified against the original's
-    /// own frame to the unit, and the ladder now measures with it.)*
+    /// target lights nothing and a very close one lights all four.  The distance is the original's
+    /// <c>abs3d_dist_approx_sorted @image@0x0A95B</c>: the three absolute axis deltas sorted ascending,
+    /// then <c>max + ((mid × 5) &gt;&gt; 4) + (min &gt;&gt; 2)</c> —
+    /// <see cref="TargetPanel.SortedApproxDistance"/>, verified against the original's own frame to the unit.
     /// </remarks>
     private static int LeadDots(int reach, long distance)
     {
@@ -701,24 +775,36 @@ public sealed partial class FlightRasterizer
         // because in the original they share `show_cockpit_text_string @image@0x0CC5B` and its one
         // 0x46-byte buffer at [0xBA38].  The module's is preferred while it is up: both stamp the
         // same 6-unit expiry, and a "Bogeys at eight o'clock!" that a stall warning erased would be
-        // a message the player never sees. and so does the NAV label, through the very same call
-        // (nav_waypoint_show_current @image@0x08D5C is an lcall to show_cockpit_text_string). The
-        // original has ONE buffer, so the LAST writer owns the strip; both stamp the same 6-unit
+        // a message the player never sees.  So does the NAV label, through the very same call
+        // (nav_waypoint_show_current @image@0x08D5C is an lcall to show_cockpit_text_string).  The
+        // original has ONE buffer, so the LAST writer owns the strip; all stamp the same 6-unit
         // expiry, so the greater expiry IS the later post.
         if (_session.Mission is { } live)
         {
-            string? nav = live.NavMessageAt(accumulator);
-            string? radio = live.RadioMessageAt(accumulator);
-            if (nav is not null && radio is not null)
+            // Three simulation sources share the original's one slot (the NAV label, the mission module's
+            // radio call, and the cockpit radio: wingmen, script lines, damage and fire texts); the NEWEST
+            // wins, which is what hud_message_append's overwrite does.
+            string? best = null;
+            uint bestExpiry = 0;
+            void Consider(string? text, uint expiry)
             {
-                return unchecked((int)(live.NavMessageExpiry - live.RadioMessageExpiry)) >= 0
-                    ? nav
-                    : radio;
+                if (text is not null && (best is null || unchecked((int)(expiry - bestExpiry)) > 0))
+                {
+                    best = text;
+                    bestExpiry = expiry;
+                }
             }
 
-            if ((nav ?? radio) is { } single)
+            Consider(live.NavMessageAt(accumulator), live.NavMessageExpiry);
+            Consider(live.RadioMessageAt(accumulator), live.RadioMessageExpiry);
+            if (live.Radio is { } radio)
             {
-                return single;
+                Consider(radio.MessageAt(accumulator), radio.Expiry);
+            }
+
+            if (best is not null)
+            {
+                return best;
             }
         }
 
@@ -795,14 +881,14 @@ public sealed partial class FlightRasterizer
     /// The BORESIGHT is a fixed cross at the viewport centre — where <c>+Z</c> in the camera's frame
     /// projects, i.e. straight down the gun line.  The original's <c>hud_per_frame_draw
     /// @image@0x0C5A7</c> also draws a LEAD reticle a thousand units along the ray the aircraft was
-    /// pointing <c>lock_countdown</c> frames ago ; that is the vector HUD's
+    /// pointing <c>lock_countdown</c> frames ago; that is the vector HUD's
     /// job and a later step.
     /// </para>
     /// <para>
     /// The BOX is drawn on <c>g_lockon_target [0x00BC]</c> — the object the verified
     /// <c>PlayerTargetLock</c> chose this frame — projected with the PORT's own float camera, so the
     /// box lands where the aircraft is actually drawn at host resolution while the kernel's own
-    /// decision stays integer arithmetic on the original's 320×200 screen (the V5 detail-level law).
+    /// decision stays integer arithmetic on the original's 320×200 screen.
     /// </para>
     /// </remarks>
     private void DrawGunsight(Canvas canvas, in CameraPose camera, int width, int height)

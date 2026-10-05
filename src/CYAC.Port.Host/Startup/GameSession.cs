@@ -68,7 +68,7 @@ internal sealed record PreloadedAssets(
 /// <remarks>
 /// It is the two window paths' own build and tear-down sequences, captured so the boot screen can run
 /// them after the startup checks instead of the process running them before the window exists.
-/// Nothing about either sequence changed — the same calls, in the same order, printing the same lines.
+/// Either sequence is the same calls, in the same order, printing the same lines, wherever it runs.
 /// </remarks>
 internal sealed class GameSession : IDisposable
 {
@@ -153,7 +153,7 @@ internal sealed class GameSession : IDisposable
             return;
         }
 
-        _recorder.Abandon(_flight!.Session, "the window closed");
+        _recorder.Abandon(_flight!.LiveSession, "the window closed");   // the player's sortie, not a watched replay on screen
         foreach (string line in _recorder.Log)
         {
             Console.WriteLine($"   {line}");
@@ -224,7 +224,7 @@ internal sealed class GameSession : IDisposable
         PreloadedAssets? preloaded,
         out string? refusal)
     {
-        // The menu is drawn in the game's own propbold, the font an earlier pass measured the ESC menu against.
+        // The menu is drawn in the game's own propbold, the font the ESC menu is laid out for.
         // A tree without it cannot draw a front end at all, and saying so beats drawing a menu in a
         // font that is not the game's.
         FrontEndFonts? fonts = FrontEndFonts.Load(tree);

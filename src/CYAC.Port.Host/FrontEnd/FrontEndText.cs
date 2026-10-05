@@ -4,16 +4,15 @@ using CYAC.Port.Render.Cockpit;
 namespace CYAC.Port.Host.FrontEnd;
 
 /// <summary>
-/// word-wrapping for the historic-chain screens, transcribed from the verified reference drawer.
+/// Word-wrapping for the historic-chain screens.
 /// </summary>
 /// <remarks>
 /// Two shapes the engine uses: the mission-list <b>description</b> is greedily wrapped to a fixed line
 /// count (the row is only tall enough for two); the mission <b>briefing</b> is wrapped paragraph by
 /// paragraph (a <c>\n\n</c> becomes one blank line) and PRESERVES a paragraph's internal runs of spaces
-/// — the shipped briefings contain double spaces after sentences, and the engine renders them, so a
-/// naive <c>string.Split</c> that collapses them shifts every following word and fails the pixel diff.
-/// Both were checked to reproduce all four MISSION DESCRIPTION references and both MISSION SELECTION
-/// references with zero mismatches.
+/// — the shipped briefings contain double spaces after sentences, and the engine renders them, so
+/// collapsing them would shift every following word.  Both shapes reproduce captured frames of the
+/// original's MISSION DESCRIPTION and MISSION SELECTION screens pixel for pixel.
 /// </remarks>
 public static partial class FrontEndText
 {

@@ -38,8 +38,12 @@ public sealed record TransformProgress(
 /// <summary>The optional knobs of a transform run.</summary>
 /// <param name="Only">The family filter; null or empty means every family.</param>
 /// <param name="AllowUnknownVersion">Whether originals that match no known distribution may be transformed.</param>
+/// <param name="MacEdition">
+/// The Mac edition's located forks (<see cref="MacEditionInputs.Scan"/>), or null / empty for none: the
+/// <c>mac-edition</c> stage runs only when there are some, and the tree has no <c>mac/</c> folder otherwise.
+/// </param>
 public sealed record TransformPipelineOptions(
-    IReadOnlyList<string>? Only = null, bool AllowUnknownVersion = false);
+    IReadOnlyList<string>? Only = null, bool AllowUnknownVersion = false, MacEditionSet? MacEdition = null);
 
 /// <summary>The inputs cannot be transformed as asked: files are missing, or the set is unrecognised.</summary>
 public sealed class TransformRefusedException : InvalidOperationException
@@ -122,6 +126,10 @@ public static class TransformPipeline
             + (registry.IsSelected(FamilyRegistry.ExeTablesFamily) ? 1 : 0)
             + (registry.TouchesArchives ? inputs.Archives.Count : 0)
             + (registry.IsSelected(FamilyRegistry.MeshFamily) ? 1 : 0);
+        MacEditionSet mac = registry.IsSelected(FamilyRegistry.MacEditionFamily)
+            ? options.MacEdition ?? MacEditionSet.Empty
+            : MacEditionSet.Empty;
+        total += mac.IsEmpty ? 0 : 1;
         run.Total = total;
 
         List<ManifestOutput> outputs = new List<ManifestOutput>();
@@ -156,6 +164,15 @@ public static class TransformPipeline
             outputs.AddRange(run.Executable(inputs, FamilyRegistry.MeshFamily));
         }
 
+        // The Mac edition is optional input: its stage runs last and only when the locate pass found
+        // forks, so a DOS-only run writes exactly the same tree as before.
+        IReadOnlyList<MacInputRecord> macInputs = [];
+        if (!mac.IsEmpty)
+        {
+            (IReadOnlyList<ManifestOutput> macOutputs, macInputs) = run.MacEdition(mac);
+            outputs.AddRange(macOutputs);
+        }
+
         TransformManifest manifest = new TransformManifest
         {
             GeneratedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
@@ -164,7 +181,8 @@ public static class TransformPipeline
             DistributionId = inputs.Distribution?.Id,
             DistributionDescription = inputs.Distribution?.Description,
             Families = registry.SelectedNames,
-            Inputs = inputs.Files,
+            Inputs = [.. inputs.Files, .. macInputs.Select(m => m.ToInputFile())],
+            MacInputs = macInputs,
             Outputs = outputs,
         };
 
@@ -364,6 +382,35 @@ public static class TransformPipeline
                 $"{archive.Entries.Count} members, {claimed} transformed, " +
                 $"{archive.Entries.Count - claimed} raw → {folder}/");
             return results;
+        }
+
+        public (IReadOnlyList<ManifestOutput> Outputs, IReadOnlyList<MacInputRecord> Inputs) MacEdition(MacEditionSet set)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            MacEditionTransform family = (MacEditionTransform)registry.ByName(FamilyRegistry.MacEditionFamily)!;
+            MacEditionResult result = family.Run(set, Context);
+            List<ManifestOutput> results = new List<ManifestOutput>(result.Outputs.Count);
+            foreach ((TransformOutput output, ManifestSource source) in result.Outputs)
+            {
+                Write(Context, output.Path, output.Bytes);
+                results.Add(new ManifestOutput(
+                    output.Path, family.Family, output.Role, source,
+                    output.Fidelity, output.FidelityNote, output.UnknownBytes,
+                    output.UnexplainedBytes, output.CodeBytes));
+            }
+
+            foreach (string note in result.Notes)
+            {
+                Note(note);
+            }
+
+            int resources = set.Inputs.Sum(i => i.Fork.Entries.Count);
+            int raw = results.Count(r => r.Role == OutputRole.Raw);
+            Finished(
+                TransformProgressKind.Family, family.Family,
+                $"{string.Join(" + ", set.Inputs.Select(i => i.Name))}: {resources} resources " +
+                $"({resources - raw} decoded, {raw} raw) → {MacEditionTransform.Root}/");
+            return (results, result.Inputs);
         }
 
         private void Note(string message) =>

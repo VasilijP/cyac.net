@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace CYAC.Port.Transform.Families;
 
-// Wire format of <data>/exe/unpack.json — the KNOWLEDGE half of the exe family (transform-plan L1):
+// Wire format of <data>/exe/unpack.json — the KNOWLEDGE half of the exe family:
 // what was found inside the packed executable, precise enough that a reader can check every claim
 // against the bytes without running anything.  The image itself lands next to it as image.l1.bin.
 

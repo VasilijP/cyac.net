@@ -10,10 +10,9 @@ namespace CYAC.Port.Host.Menu;
 /// <remarks>
 /// <para>
 /// <c>ui_about_yeager_dialog @image@0x219C4</c> prints the three strings at DGROUP <c>[0x10F0]</c> /
-/// <c>[0x110C]</c> / <c>[0x112C]</c> and waits for a keystroke.  There is no screenshot of it, so —
-/// unlike the bar and the popups, which are reproduced pixel for pixel — the box's own geometry is
-/// the port's: the same bevel, the same font, the same colours, centred, sized to its widest line.
-/// <b>(open)</b> a screenshot of the original's box would let this be measured too.
+/// <c>[0x110C]</c> / <c>[0x112C]</c> and waits for a keystroke.  Unlike the bar and the popups, which
+/// are reproduced pixel for pixel, the box's own geometry is the port's: the same bevel, the same
+/// font, the same colours, centred, sized to its widest line.
 /// </para>
 /// <para>
 /// The two lines carry font glyph bytes (U+0012 after the title, U+0011 for the copyright sign) and

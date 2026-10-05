@@ -47,16 +47,16 @@ public readonly struct FlightMenuLook
 /// <remarks>
 /// <para>
 /// The controller owns the AUGMENTED menu table: the six shipped menus exactly as the executable
-/// carries them, with four, M1b port rows spliced into the <c>?</c> menu — "Restart Mission" before
-/// "End Mission" (M0's one restart path), then "Menu Opacity", "Menu Size", "Port Settings..." and
-/// M3's "Mission Stats..." after the credits. It relabels "Exit to DOS" as "Exit" and keeps its id,
+/// carries them, with port rows spliced into the <c>?</c> menu — "Restart Mission" before
+/// "End Mission", then "Menu Opacity", "Menu Size", "Port Settings...", "Mission Stats...",
+/// "Controls..." and "Input Devices..." after the credits. It relabels "Exit to DOS" as "Exit" and keeps its id,
 /// because the host has no DOS to exit to. Nothing else about the shipped menus is changed.
 /// </para>
 /// <para>
 /// <b>Pausing.</b> While the bar is up the host does not step the session; it keeps DRAWING every
 /// presented frame from the frozen state, so an option changed in the menu shows on the very next
 /// frame over the same scene.  The pieces of presentation state that would otherwise drift are
-/// pinned in <c>FlightRasterizer.Render</c>
+/// pinned in <c>FlightRasterizer.Render</c>.
 /// </para>
 /// </remarks>
 public sealed class FlightMenuController
@@ -98,6 +98,9 @@ public sealed class FlightMenuController
     /// <summary>The read-only Mission Stats panel, when the run keeps statistics.</summary>
     private readonly MissionStatsDialog? _stats;
 
+    /// <summary>The engine's two input dialogs, when the run was given a host for them.</summary>
+    private readonly InputDialogHost? _inputDialogs;
+
     /// <summary>Creates the controller.</summary>
     /// <param name="host">The rasterizer whose state the items change.</param>
     /// <param name="tree">The data tree the menu document comes from.</param>
@@ -109,11 +112,15 @@ public sealed class FlightMenuController
     /// </param>
     /// <param name="store">
     /// The port settings store the "Port Settings…" dialog changes and the six option rows persist
-    /// through, or null (the menu then flips the live state alone, as it did in M1).
+    /// through, or null (the menu then flips the live state alone).
     /// </param>
     /// <param name="stats">
     /// The statistics store the read-only "Mission Stats…" panel shows, or null (the row then says the run
     /// keeps none).
+    /// </param>
+    /// <param name="inputDialogs">
+    /// The host of the engine's Controls / Input Devices dialogs, or null (the two rows then say the
+    /// run has no input layer).
     /// </param>
     public FlightMenuController(
         FlightRasterizer host,
@@ -122,7 +129,8 @@ public sealed class FlightMenuController
         double opacity,
         int scale = AutoScale,
         PortSettingsStore? store = null,
-        PortStatsStore? stats = null)
+        PortStatsStore? stats = null,
+        InputDialogHost? inputDialogs = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(tree);
@@ -138,7 +146,11 @@ public sealed class FlightMenuController
         _store = store;
         _dialog = store is null ? null : new PortSettingsDialog(store);
         _stats = stats is null ? null : new MissionStatsDialog(stats);
+        _inputDialogs = inputDialogs;
     }
+
+    /// <summary>The engine input dialogs' host, or null.</summary>
+    public InputDialogHost? InputDialogs => _inputDialogs;
 
     /// <summary>Whether the bar is up — and therefore whether the simulation is frozen.</summary>
     public bool IsOpen => _state.IsOpen;
@@ -195,14 +207,37 @@ public sealed class FlightMenuController
     /// <summary>Applies one frame's menu keys.</summary>
     /// <param name="keys">The menu-key edges this frame, in order.</param>
     /// <param name="typed">A letter or digit typed this frame, for type-ahead, or <c>'\0'</c>.</param>
-    /// <param name="heldLeft">whether the LEFT arrow is held (the dialog's number acceleration).</param>
-    /// <param name="heldRight">whether RIGHT is held.</param>
+    /// <param name="heldLeft">
+    /// whether LEFT is held (the dialog's number acceleration): the arrow key, the stick's left, or the
+    /// D-pad, <see cref="Input.FlightInputFrame.MenuHeldLeft"/>.
+    /// </param>
+    /// <param name="heldRight">whether RIGHT is held, likewise.</param>
+    /// <param name="seconds">wall seconds since the last frame, for an engine input dialog.</param>
+    /// <param name="mouseDx">the frame's horizontal mouse motion, for the dialog's pointer.</param>
+    /// <param name="mouseDy">the vertical half.</param>
     public void HandleInput(
         IReadOnlyList<FlightMenuKey>? keys,
         char typed,
         bool heldLeft = false,
-        bool heldRight = false)
+        bool heldRight = false,
+        double seconds = 0.0,
+        int mouseDx = 0,
+        int mouseDy = 0)
     {
+        // An engine input dialog is modal over the bar like the Port Settings dialog, but it reads
+        // the engine's UI actions rather than these keys, so the menu's keys are swallowed whole this
+        // frame — including the ESC that closes the dialog, which therefore cannot also close the bar.
+        if (_inputDialogs is { IsOpen: true } inputDialogs)
+        {
+            inputDialogs.Update(seconds, mouseDx, mouseDy);
+            if (!inputDialogs.IsOpen)
+            {
+                Note("input dialog closed");
+            }
+
+            return;
+        }
+
         // The Port Settings dialog is modal OVER the bar, exactly as the About box is: while it is
         // up it takes every key, and ESC backs up one level to the bar (the original's own menu
         // behaviour) with the simulation still frozen behind both.
@@ -261,6 +296,14 @@ public sealed class FlightMenuController
                     return;
                 }
 
+                // ESC while a front-end watch runs ends the watch (the replayed sortie is not the
+                // player's to restart or end); the watch decides where it returns to.
+                if (!_state.IsOpen && _host.Watching && key is FlightMenuKey.Open or FlightMenuKey.Close)
+                {
+                    _host.EndWatch("ESC");
+                    return;
+                }
+
                 bool wasOpen = _state.IsOpen;
                 FlightMenuItem? chosen = _state.Press(key);
                 if (!wasOpen && _state.IsOpen)
@@ -305,8 +348,8 @@ public sealed class FlightMenuController
             FlightMenuAboutBox.Render(target, _font, palette, _aboutLines, _opacity, scale);
         }
 
-        // The Port Settings dialog sits over the bar, at the SAME integer scale (M1b §4.3: it
-        // must never invent a scale of its own, so "Menu Size" moves the dialog too).
+        // The Port Settings dialog sits over the bar, at the SAME integer scale (it must
+        // never invent a scale of its own, so "Menu Size" moves the dialog too).
         if (_dialog is { IsOpen: true } dialog)
         {
             dialog.Render(target, _font, palette, _opacity, scale);
@@ -444,9 +487,15 @@ public sealed class FlightMenuController
             case FlightMenuAction.MissionStats:
                 OpenStats();
                 break;
+            case FlightMenuAction.Controls:
+                OpenInputDialog(InputDialogKind.Controls);
+                break;
+            case FlightMenuAction.InputDevices:
+                OpenInputDialog(InputDialogKind.Devices);
+                break;
             case FlightMenuAction.MenuOpacity:
-                // Through the settings table, so the choice persists (M2: "the existing menu
-                // items that flip options go through the SAME table").
+                // Through the settings table, so the choice persists: the menu items that flip
+                // options go through the same table as the dialog.
                 Persist(
                     "menu-opacity",
                     SettingValue.Of(OpacitySteps[
@@ -548,6 +597,34 @@ public sealed class FlightMenuController
         Note("port settings opened");
     }
 
+    /// <summary>Opens an engine input dialog, or says why the run has none.</summary>
+    private void OpenInputDialog(InputDialogKind kind)
+    {
+        if (_inputDialogs is null || !_inputDialogs.Open(kind))
+        {
+            _host.PostNotice("NO INPUT DEVICES IN THIS RUN");
+            Note("input dialog unavailable — the run has no input map (headless, or no window)");
+            return;
+        }
+
+        Note(kind == InputDialogKind.Controls ? "controls opened" : "input devices opened");
+    }
+
+    /// <summary>
+    /// Draws the open engine input dialog over the frame, after the bar (<see cref="Render"/>), at the
+    /// menu's integer scale; nothing when none is up.
+    /// </summary>
+    /// <param name="canvas">The frame's canvas.</param>
+    /// <param name="width">The frame's width.</param>
+    /// <param name="height">Its height.</param>
+    public void RenderInputDialog(mode13hx.Util.Canvas canvas, int width, int height)
+    {
+        if (_state.IsOpen && _inputDialogs is { IsOpen: true } dialogs)
+        {
+            dialogs.Draw(canvas, width, height, EffectiveScale(width, height));
+        }
+    }
+
     /// <summary>Opens the Mission Stats panel at the mission being flown.</summary>
     private void OpenStats()
     {
@@ -564,7 +641,7 @@ public sealed class FlightMenuController
 
     /// <summary>
     /// Changes an option through the SETTINGS TABLE when the run has a store, so the row
-    /// persists to <c>settings.json</c>, and directly otherwise (M1's behaviour).
+    /// persists to <c>settings.json</c>, and directly otherwise.
     /// </summary>
     /// <param name="name">The setting's command-line name.</param>
     /// <param name="value">Its new value.</param>
@@ -639,6 +716,12 @@ public sealed class FlightMenuController
         rows.Add(new FlightMenuItem(
             FlightMenuActions.MissionStatsId, 0, rows.Count,
             FlightMenuActions.MissionStatsLabel, null, SectionEnd: false));
+        rows.Add(new FlightMenuItem(
+            FlightMenuActions.ControlsId, 0, rows.Count,
+            FlightMenuActions.ControlsLabel, null, SectionEnd: false));
+        rows.Add(new FlightMenuItem(
+            FlightMenuActions.InputDevicesId, 0, rows.Count,
+            FlightMenuActions.InputDevicesLabel, null, SectionEnd: false));
 
         List<FlightMenu> menus = new List<FlightMenu>(shipped.Menus.Count) { new(0, help.Title, rows) };
         for (int i = 1; i < shipped.Menus.Count; i++)

@@ -10,7 +10,7 @@ namespace CYAC.Port.Host;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Three shipped tables and one name list, none of them retyped (protocol rule 6):
+/// Three shipped tables and one name list, none of them retyped (no original data is embedded):
 /// </para>
 /// <list type="bullet">
 /// <item>
@@ -66,6 +66,7 @@ public sealed class TargetPanelLabels
         NearestFriendlyPrefix = LiteralAtImage(tree, NearestFriendlyPrefixImage);
         NoBogeys = LiteralAtImage(tree, NoBogeysImage);
         NoFriendlies = LiteralAtImage(tree, NoFriendliesImage);
+        DamageReportFormat = LiteralAtImage(tree, DamageReportFormatImage);
 
         foreach (EngagementPrototypeDto prototype in tree.Engagement.Prototypes ?? [])
         {
@@ -118,6 +119,9 @@ public sealed class TargetPanelLabels
     /// </summary>
     public string NoBogeys { get; }
 
+    /// <summary>The D key's "<c>%d%% OF MAX DAMAGE</c>" (DGROUP <c>[0x45AE]</c>, <c>image@0x4030E</c>).</summary>
+    public string DamageReportFormat { get; }
+
     /// <summary><c>"CAN'T FIND ANY FRIENDLIES"</c> — <c>image@0x34F76</c>.</summary>
     public string NoFriendlies { get; }
 
@@ -156,6 +160,8 @@ public sealed class TargetPanelLabels
 
     /// <summary>Where <c>"CAN'T FIND ANY FRIENDLIES"</c> lives — <c>0x44F6:0x0016</c>.</summary>
     private const int NoFriendliesImage = 0x34F76;
+
+    private const int DamageReportFormatImage = 0x4030E;
 
     private static string?[] ReadTable(FrontEndStrings strings, int dgroup, int count)
     {

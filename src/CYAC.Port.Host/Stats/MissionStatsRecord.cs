@@ -37,8 +37,12 @@ public enum SortieEnding
 /// <param name="RoundsOnTarget"><c>g_engagement_rounds_accum [0xF1CC]</c>.</param>
 /// <param name="Landed">Whether it ended by LANDING (<c>MissionOutcome.EndedByLanding</c>).</param>
 /// <param name="Death">
-/// What killed the player, or <see cref="PlayerFateCause.None"/> when he survived — the H9 fate
+/// What killed the player, or <see cref="PlayerFateCause.None"/> when he survived — the fate
 /// machine's own cause, which is the only place in the port that names one.
+/// </param>
+/// <param name="Ace">
+/// Whether the sortie earned the Ace's Challenge check mark (<see cref="AceChallenge"/>): the campaign
+/// byte becomes 3 instead of taking the ordinary +1.
 /// </param>
 public readonly record struct SortieResult(
     MissionIdentity Mission,
@@ -48,7 +52,8 @@ public readonly record struct SortieResult(
     long RoundsFired,
     int RoundsOnTarget,
     bool Landed,
-    PlayerFateCause Death);
+    PlayerFateCause Death,
+    bool Ace = false);
 
 /// <summary>
 /// ONE MISSION'S STATISTICS: the counters <c>stats.json</c> carries per mission, and the same shape
@@ -56,10 +61,9 @@ public readonly record struct SortieResult(
 /// </summary>
 /// <remarks>
 /// <para>
-/// The list kept: number of plays, count of completions,
-/// kills/deaths in that mission, also shots fired and time played"), with the deaths split by the
-/// fate machine's four causes because the port already knows which one it was and a merged count
-/// would throw that away.
+/// The counters kept: number of plays, count of completions, kills and deaths in that mission, shots
+/// fired and time played, with the deaths split by the fate machine's four causes because the port
+/// already knows which one it was and a merged count would throw that away.
 /// </para>
 /// <para>
 /// <b>Nothing here is a rate.</b>  Every field is a total that only ever grows, so a record can be
@@ -105,6 +109,9 @@ public sealed class MissionStatsRecord
 
     /// <summary>Sorties that ended by landing and stopping in a landing zone.</summary>
     public int Landings { get; set; }
+
+    /// <summary>Sorties that earned the Ace's Challenge check mark (<see cref="AceChallenge"/>).</summary>
+    public int Aces { get; set; }
 
     /// <summary>Rounds the player's guns spent.</summary>
     public long RoundsFired { get; set; }
@@ -196,6 +203,11 @@ public sealed class MissionStatsRecord
             Landings++;
         }
 
+        if (sortie.Ace)
+        {
+            Aces++;
+        }
+
         Kills += sortie.Kills;
         RoundsFired += sortie.RoundsFired;
         RoundsOnTarget += sortie.RoundsOnTarget;
@@ -218,6 +230,7 @@ public sealed class MissionStatsRecord
         DeathsRammed += other.DeathsRammed;
         DeathsEjected += other.DeathsEjected;
         Landings += other.Landings;
+        Aces += other.Aces;
         RoundsFired += other.RoundsFired;
         RoundsOnTarget += other.RoundsOnTarget;
         SecondsPlayed += other.SecondsPlayed;

@@ -54,12 +54,11 @@ public enum TracerHaloMode
 /// night sky.
 /// </para>
 /// <para>
-/// <b>DEVIATION, labelled.</b> The original draws NOTHING of the sort: a tracer is one 64-foot
+/// <b>DEVIATION.</b> The original draws NOTHING of the sort: a tracer is one 64-foot
 /// <c>line</c> record of the <c>bullet</c> mesh in palette 32, painted as a run of single 320×200
 /// pixels, and <c>weapon_fire_event_scheduler @image@0x03514</c> spawns exactly one such object per
 /// 64-tick window — a drawn tracer IS a whole burst, not a round.  The halo is a presentation choice
-/// under the refined-render doctrine (represent, do not reproduce) and every one of its numbers is a
-/// knob.
+/// and every one of its numbers is a knob.
 /// </para>
 /// <para>
 /// <b>Why B is not just "add some white".</b> An ADDITIVE bloom of a fixed amount is invisible over
@@ -77,14 +76,11 @@ public readonly record struct TracerHalo(
     double FloorHostPixels = TracerHalo.DefaultFloorHostPixels,
     int ColorIndex = -1)
 {
-    /// <summary>The halo's default physical radius: <b>4 feet</b> about the projectile's segment.</summary>
-    public const double DefaultRadiusFeet = 4.0;
+    /// <summary>The halo's default physical radius: <b>1.5 feet</b> about the projectile's segment.</summary>
+    public const double DefaultRadiusFeet = 1.5;
 
-    /// <summary>A's default peak opacity: <b>0.5</b>.</summary>
-    /// <remarks>
-    /// Their <c>settings.json</c> holds <b>0.5</b>.
-    /// </remarks>
-    public const double DefaultAlpha = 0.5;
+    /// <summary>A's default peak opacity: <b>0.4</b>.</summary>
+    public const double DefaultAlpha = 0.4;
 
     /// <summary>B's default peak lightening: <b>0.10</b>, i.e. 10 %.</summary>
     public const double DefaultGlow = 0.10;
@@ -95,7 +91,7 @@ public readonly record struct TracerHalo(
     /// <remarks>
     /// Twice the line floor (<see cref="Ground.LineWidthModel.DefaultFloorHostPixels"/> = 1.5), so a
     /// tracer at any range is a 1.5-pixel core inside a 6-pixel bloom and never degenerates into a
-    /// bare mark.  4 feet of physical radius falls below it past about 1,000 feet at 1080p.
+    /// bare mark.  1.5 feet of physical radius falls below it past about 380 feet at 1080p.
     /// </remarks>
     public const double DefaultFloorHostPixels = 3.0;
 
@@ -105,8 +101,8 @@ public readonly record struct TracerHalo(
     /// <remarks>
     /// A cost guard, not a look choice.  A projectile passing within a few feet of the eye projects
     /// a halo bigger than the frame, and the fill is <c>O(r²)</c>: at 3,840 super-samples wide the
-    /// cap bounds one halo at about 1.0 M pixels instead of 8.3 M.  It binds only inside about
-    /// 25 feet of the camera at the default radius, which is a single frame of a passing burst.
+    /// cap bounds one halo at about 1.0 M pixels instead of 8.3 M.  It binds only within a few feet
+    /// of the camera at the default radius, which is a single frame of a passing burst.
     /// </remarks>
     public const double MaxRadiusFraction = 0.15;
 
@@ -148,8 +144,8 @@ public readonly record struct TracerHalo(
     /// <remarks>
     /// The port's own choice, and the cheapest curve with a ZERO GRADIENT at both ends: it has no
     /// visible seam at the rim (which an unsquared <c>1 − r²</c> would show as a hard circle at low
-    /// alpha) and no cusp at the centre.  It is the same family as the soft-disc falloff an earlier pass gave
-    /// the smoke puffs (<see cref="Raster.Paint.Soft"/>), squared.
+    /// alpha) and no cusp at the centre.  It is the same family as the smoke puffs' soft-disc falloff
+    /// (<see cref="Raster.Paint.Soft"/>), squared.
     /// </remarks>
     public static double Profile(double normalizedDistance)
     {

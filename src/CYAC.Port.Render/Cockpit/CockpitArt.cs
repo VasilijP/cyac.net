@@ -52,6 +52,11 @@ public sealed class CockpitArt
     private readonly byte[] _misc;
     private readonly Rgb24[] _palette;
 
+    // The optional FINE layer: true-colour pixels and their opacity at FineScaleX × FineScaleY per
+    // design pixel, row major.  Empty for the DOS art.
+    private readonly Rgb24[] _fineColors = [];
+    private readonly bool[] _fineOpaque = [];
+
     private CockpitArt(
         string basename,
         string assetSuffix,
@@ -91,6 +96,37 @@ public sealed class CockpitArt
         Strings = strings;
     }
 
+    // The fine-layer twin: every DOS member shared with the original, the fine layer added, and the
+    // edition's own dial slots when it re-centred its needles.
+    private CockpitArt(
+        CockpitArt dos, string edition, int fineWidth, int fineHeight, Rgb24[] colors, bool[] opaque,
+        IReadOnlyList<DialSlot>? dials)
+    {
+        Basename = dos.Basename;
+        AssetSuffix = dos.AssetSuffix;
+        AircraftIndex = dos.AircraftIndex;
+        Viewport = dos.Viewport;
+        _picture = dos._picture;
+        _opaque = dos._opaque;
+        SpanPixels = dos.SpanPixels;
+        InBandArtPixels = dos.InBandArtPixels;
+        LeftoverSpritePixels = dos.LeftoverSpritePixels;
+        _misc = dos._misc;
+        MiscWidth = dos.MiscWidth;
+        MiscHeight = dos.MiscHeight;
+        Masks = dos.Masks;
+        Dials = dials ?? dos.Dials;
+        Layout = dos.Layout;
+        _palette = dos._palette;
+        Palette = dos.Palette;
+        Strings = dos.Strings;
+        Edition = edition;
+        FineWidth = fineWidth;
+        FineHeight = fineHeight;
+        _fineColors = colors;
+        _fineOpaque = opaque;
+    }
+
     /// <summary>The design space's width — the game draws 320 columns.</summary>
     public const int Width = CockpitLayout.DesignWidth;
 
@@ -121,8 +157,120 @@ public sealed class CockpitArt
     /// </remarks>
     public const byte WindowFillerPaletteIndex = 9;
 
+    /// <summary>The edition word of the DOS art — the 1991 320×200 pictures.</summary>
+    public const string DosEdition = "dos";
+
     /// <summary>The aircraft's port basename.</summary>
     public string Basename { get; }
+
+    /// <summary>
+    /// Which edition's pixels the panel samplers read: <see cref="DosEdition"/>, <c>"mac-13"</c> or
+    /// <c>"mac-12"</c>.
+    /// </summary>
+    /// <remarks>
+    /// Part of every cache key the renderer keeps beside <see cref="Basename"/>: two arts of one
+    /// aircraft differ in their pixels by edition alone, so a live swap that compared the basename
+    /// only would keep painting the previous edition's panel.
+    /// </remarks>
+    public string Edition { get; } = DosEdition;
+
+    /// <summary>Whether the art carries a FINE layer the panel samplers read instead of the picture.</summary>
+    /// <remarks>
+    /// <para>
+    /// The design space stays 320×200: the viewport, the dial slots, the
+    /// region rectangles, the masks, the sprite sheet and the HUD keep their design coordinates, and
+    /// only the two panel samplers (<c>CockpitRenderer.SampleNearest/SampleSmooth</c>) read the fine
+    /// raster at <c>(x·</c><see cref="FineScaleX"/><c>, y·</c><see cref="FineScaleY"/><c>)</c>.
+    /// </para>
+    /// <para>
+    /// The 13" Macintosh cockpit is a 640×400 raster — the 640×460 window with its top 60 rows (30
+    /// DOS rows of extra sky) cropped — and the 12" one 512×320 (40 rows cropped).  Its opacity is
+    /// the Mac canopy's own spans above the panel and fully opaque on the panel, so
+    /// <see cref="IsOpaque"/> (the DOS alpha) is not consulted for it.
+    /// </para>
+    /// </remarks>
+    public bool HasFineArt => _fineColors.Length > 0;
+
+    /// <summary>The fine layer's width in pixels (0 without one).</summary>
+    public int FineWidth { get; }
+
+    /// <summary>Its height (0 without one).</summary>
+    public int FineHeight { get; }
+
+    /// <summary>Fine pixels per design column: 2 for the 13" Mac art, 1.6 for the 12" (1 without a layer).</summary>
+    public double FineScaleX => HasFineArt ? FineWidth / (double)Width : 1.0;
+
+    /// <summary>Fine pixels per design row.</summary>
+    public double FineScaleY => HasFineArt ? FineHeight / (double)Height : 1.0;
+
+    /// <summary>The fine layer's colour at a fine pixel; outside it, black.</summary>
+    /// <param name="fx">Fine column.</param>
+    /// <param name="fy">Fine row.</param>
+    public Rgb24 FineColorAt(int fx, int fy) =>
+        (uint)fx < (uint)FineWidth && (uint)fy < (uint)FineHeight ? _fineColors[(fy * FineWidth) + fx] : default;
+
+    /// <summary>Whether a fine pixel is part of the cockpit rather than of the world.</summary>
+    /// <param name="fx">Fine column.</param>
+    /// <param name="fy">Fine row.</param>
+    public bool FineOpaque(int fx, int fy) =>
+        (uint)fx < (uint)FineWidth && (uint)fy < (uint)FineHeight && _fineOpaque[(fy * FineWidth) + fx];
+
+    /// <summary>
+    /// This art with a FINE layer: the same DOS data (palette, masks, dials, layout, viewport,
+    /// sprite sheet, strings — everything the HUD, the windows and the regions read), and a
+    /// true-colour raster the panel samplers read instead of the picture.  The one exception is the
+    /// dial slots, when the edition passes its own re-centred ones.
+    /// </summary>
+    /// <param name="edition">The edition word, e.g. <c>"mac-13"</c>.</param>
+    /// <param name="width">The fine raster's width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="colors"><paramref name="width"/> × <paramref name="height"/> colours, row major.</param>
+    /// <param name="opaque">The same number of opacity flags.</param>
+    /// <param name="dials">
+    /// The edition's own dial slots (the DOS slots with the Mac pivots and clip rectangles the
+    /// redrawn faces need), or null to share this art's.
+    /// </param>
+    /// <returns>A new art; this one is unchanged.</returns>
+    /// <exception cref="ArgumentException">
+    /// The raster is empty, its arrays are the wrong length, or it does not scale the design space
+    /// by one factor on both axes (<c>width/320 ≠ height/200</c>), or <paramref name="dials"/> does not
+    /// have one slot per DOS slot.
+    /// </exception>
+    public CockpitArt WithFineLayer(
+        string edition, int width, int height, Rgb24[] colors, bool[] opaque, IReadOnlyList<DialSlot>? dials = null)
+    {
+        ArgumentNullException.ThrowIfNull(edition);
+        ArgumentNullException.ThrowIfNull(colors);
+        ArgumentNullException.ThrowIfNull(opaque);
+        if (width <= 0 || height <= 0)
+        {
+            throw new ArgumentException($"a fine layer is at least 1x1, got {width}x{height}", nameof(width));
+        }
+
+        if (colors.Length != width * height || opaque.Length != width * height)
+        {
+            throw new ArgumentException(
+                $"a {width}x{height} fine layer is {width * height} pixels, got {colors.Length} colours "
+                    + $"and {opaque.Length} opacity flags",
+                nameof(colors));
+        }
+
+        if (Math.Abs((width / (double)Width) - (height / (double)Height)) > 1e-9)
+        {
+            throw new ArgumentException(
+                $"a fine layer scales {Width}x{Height} by one factor, but {width}x{height} is "
+                    + $"{width / (double)Width:0.###} x {height / (double)Height:0.###}",
+                nameof(height));
+        }
+
+        if (dials is not null && dials.Count != Dials.Count)
+        {
+            throw new ArgumentException(
+                $"an edition's dial slots replace the DOS {Dials.Count}, got {dials.Count}", nameof(dials));
+        }
+
+        return new CockpitArt(this, edition, width, height, [.. colors], [.. opaque], dials);
+    }
 
     /// <summary>Its cockpit-art file-name suffix.</summary>
     public string AssetSuffix { get; }
@@ -162,7 +310,7 @@ public sealed class CockpitArt
     public int MiscHeight { get; }
 
     /// <summary>
-    /// H10a fix pass — a palette index of <c>miscv.pic</c>, the SHARED instrument-sprite sheet the
+    /// A palette index of <c>miscv.pic</c>, the SHARED instrument-sprite sheet the
     /// binary-state regions blit their lamps out of.
     /// </summary>
     /// <param name="x">Column.</param>

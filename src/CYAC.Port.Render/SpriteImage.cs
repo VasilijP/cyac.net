@@ -16,8 +16,8 @@ namespace CYAC.Port.Render;
 /// A sprite is drawn as a screen-space BILLBOARD at a requested destination size, which is exactly
 /// what the original's blitter does: <c>gfx_sprite_blit_centered_xlat_on @image@0x13E61</c> takes
 /// the destination width and height as Bresenham numerators and the callee stretches the source to
-/// fit (scanner :309 — "the callee's width/height are the REQUESTED DESTINATION extent, not the
-/// sprite's size"), centring on the given point (<c>dst = centre − dim/2</c>).
+/// fit (the width and height are the REQUESTED DESTINATION extent, not the sprite's size),
+/// centring on the given point (<c>dst = centre − dim/2</c>).
 /// </para>
 /// </remarks>
 /// <param name="Width">The source raster's width in pixels.</param>

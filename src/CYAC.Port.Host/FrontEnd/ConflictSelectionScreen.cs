@@ -13,9 +13,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// Over the shared <c>largev</c> backdrop and its baked panel, exactly like CHOOSE ACTIVITY.  Title is
 /// <c>strings.json</c> index 8 "CONFLICT SELECTION"; the three era rows are indices 57/58/59 (World War
 /// II / Korea / Vietnam); Exit is the DGROUP literal at <c>[0x3686]</c> and goes back to CHOOSE
-/// ACTIVITY.  Every rectangle was measured off
-/// a captured frame of the original and is verified pixel-exact by
-/// and <c>FrontEndPixelTests</c>.
+/// ACTIVITY.  Every rectangle matches a captured frame of the original pixel for pixel.
 /// </para>
 /// <para>
 /// The era rows are 25 design rows tall (not the 15 of CHOOSE ACTIVITY) with a 30-row pitch, and the
@@ -38,7 +36,7 @@ public sealed class ConflictSelectionScreen : FrontEndScreen
     /// <summary>The backdrop this screen shares with CHOOSE ACTIVITY.</summary>
     public const string BackdropDocument = "images/largev.json";
 
-    /// <summary>The three eras, in the atlas's row order.</summary>
+    /// <summary>The three eras, in row order.</summary>
     private static readonly MissionEra[] Eras =
         [MissionEra.WorldWarTwo, MissionEra.Korea, MissionEra.Vietnam];
 

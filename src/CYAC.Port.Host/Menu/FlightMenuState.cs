@@ -41,21 +41,21 @@ public enum FlightMenuKey
     Enter,
 
     /// <summary>
-    /// M2 PORT ADDITION — open the Port Settings dialog directly, without walking the bar to the
+    /// PORT ADDITION — open the Port Settings dialog directly, without walking the bar to the
     /// <c>?</c> menu's row.  There is no such key in the original; it exists so a headless
     /// <c>--script</c> can reach the dialog in one word (<c>settings</c>).
     /// </summary>
     Settings,
 
     /// <summary>
-    /// M3 PORT ADDITION — open the read-only Mission Stats dialog directly, without walking the
+    /// PORT ADDITION — open the read-only Mission Stats dialog directly, without walking the
     /// bar to the <c>?</c> menu's row.  There is no such key in the original; it exists so a
     /// headless <c>--script</c> can reach the panel in one word (<c>stats</c>).
     /// </summary>
     Stats,
 
     /// <summary>
-    /// M2 PORT ADDITION — reset the highlighted settings row to its built-in default.  At the
+    /// PORT ADDITION — reset the highlighted settings row to its built-in default.  At the
     /// window this is the <c>R</c> key, which arrives as type-ahead; the script word is
     /// <c>settingsreset</c>.
     /// </summary>

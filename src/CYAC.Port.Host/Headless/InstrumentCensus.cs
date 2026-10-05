@@ -12,8 +12,8 @@ namespace CYAC.Port.Host.Headless;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Not all instruments were working: some needles and the ammo counter.
-/// A frame is not evidence for that: an instrument can be drawn perfectly and still be fed a constant.
+/// A frame alone cannot show whether an instrument is live: it can be drawn perfectly and still be fed
+/// a constant.
 /// This walks the same <see cref="CockpitState"/> the cockpit layer draws from, one row per slot and
 /// per region, and reports the value's range, how many DISTINCT values it took and — for the dials —
 /// the same for the needle angle the shipped record maps it to (<c>dial_slot_value_compute
@@ -364,7 +364,7 @@ public sealed class InstrumentCensus
                 + $"footer {Show(_envelopeFooters)}"),
     ];
 
-    // ── W5, the YEAGER advisor ────────────────────────────────────────────────────────────
+    // ── the YEAGER advisor ────────────────────────────────────────────────────────────────
 
     private long _advisorFrames;
     private long _advisorSpeaking;

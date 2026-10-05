@@ -7,17 +7,14 @@ namespace CYAC.Port.Host.Sound;
 /// <para>
 /// The whole of the policy is <see cref="Order"/>, which is a pure function of the request and the
 /// operating system, and <see cref="Open"/>, which walks that order through a caller-supplied
-/// opener.  Neither touches a device, an <c>OperatingSystem</c> call or a P/Invoke, so the tests
-/// state the policy for all three platforms and all four requests from this machine — (the port has
-/// never been RUN on Windows or Linux) means a policy that can only be observed by running there is
-/// a policy nobody has checked.
+/// opener.  Neither touches a device, an <c>OperatingSystem</c> call or a P/Invoke, so the policy for
+/// all three platforms and all four requests can be checked on any one machine.
 /// </para>
 /// <para>
-/// <b>Why macOS keeps AudioQueue.</b>  <see cref="MacAudioQueueOutput"/> is already accepted, has
-/// no dependency at all and has been listened to for a year of sorties.  SDL2 is the answer for the
-/// platforms that had none; it is not a reason to replace one that works.  <c>--audio-output sdl</c>
-/// forces the cross-platform path here so it can be exercised on the development machine, which is
-/// the only machine the project has.
+/// <b>Why macOS keeps AudioQueue.</b>  <see cref="MacAudioQueueOutput"/> has no dependency at all and
+/// is the proven macOS path.  SDL2 is the answer for the platforms that have no native output here;
+/// it is not a reason to replace one that works.  <c>--audio-output sdl</c> forces the cross-platform
+/// path on a Mac so it can be exercised there.
 /// </para>
 /// </remarks>
 public static class AudioOutputSelector

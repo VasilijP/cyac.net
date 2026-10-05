@@ -12,8 +12,8 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Three families the 1991 engine keeps in DGROUP and no document carried, so the port could not
-/// draw a cockpit without reading <c>exe/image.l1.bin</c> (the data-tree rule):
+/// Three families the 1991 engine keeps in DGROUP; with them in this document the port draws a
+/// cockpit without reading <c>exe/image.l1.bin</c>:
 /// </para>
 /// <list type="number">
 ///   <item><b>The viewport table</b> <c>g_aircraft_viewport_table [0x3C02]</c> — six

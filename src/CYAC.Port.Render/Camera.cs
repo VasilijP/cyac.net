@@ -12,10 +12,7 @@ namespace CYAC.Port.Render;
 /// subtracts 6 before its 14-entry jump table — which is why 0..5 have no table entry.
 /// </para>
 /// <para>
-/// Seventeen of them; the F9 MAP (id 0xE) is out of scope, and id 0xC is the open pair
-/// with 0x11 — this port follows §4.3's flag-table reading and treats 0xC as Shift-F8 "External
-/// Target". <b>Byte-proven end to end; four ids move from the earlier reading.</b>
-/// Walking the scancode dispatch's own binary search rather than the §4.1 table: <c>0x4300</c> (F9)
+/// The ids are byte-proven by walking the scancode dispatch's own binary search: <c>0x4300</c> (F9)
 /// falls through <c>image@0x333AA</c>'s <c>sub ax,0x4200 / dec / dec / sub ax,0xFE</c> chain to the
 /// thunk at <c>image@0x33288</c>, which is <c>mov ax,0x0C</c> — so the <b>MAP is view id 0x0C</b>,
 /// which is also the id <c>mission_per_frame_render_phase</c> branches on to draw it (<c>cmp
@@ -44,10 +41,10 @@ public enum ViewMode
     /// <summary>F6 — 45° down from forward.</summary>
     CockpitDown = 5,
 
-    /// <summary>Shift-F1 — behind the aeroplane, looking forward.  H1..H7's "chase".</summary>
+    /// <summary>Shift-F1 — behind the aeroplane, looking forward (the chase view).</summary>
     ExternalForward = 6,
 
-    /// <summary>Shift-F1, the name the PoC shipped for it before H8.</summary>
+    /// <summary>Shift-F1, under its earlier name.</summary>
     ExternalChase = ExternalForward,
 
     /// <summary>Shift-F2 — in front, looking back.</summary>
@@ -129,9 +126,8 @@ public enum ViewMode
 /// — heading 0 at +Z turning toward −X, +Y up, nose-up pitch positive.  The same expansion gives the
 /// body's right and up axes, which is what <see cref="Right"/> and <see cref="Up"/> are.  The
 /// scenery layer agrees independently: <c>angle_mat3_pair_build @image@0x1BFA4</c> NEGATES a heading
-/// before its trig lookups (<c>CYAC.Formats/Mesh/SceneryFootprint.cs</c> <c>HeadingConvention</c>,
-/// With the negation the 507 river instances trace smooth continuous water
-/// courses"), and so does the spherical accumulator <c>angle_distance_xyz_accum @image@0x2084A</c>
+/// before its trig lookups (<c>CYAC.Formats/Mesh/SceneryFootprint.cs</c> <c>HeadingConvention</c>:
+/// with the negation the 507 river instances trace continuous water courses), and so does the spherical accumulator <c>angle_distance_xyz_accum @image@0x2084A</c>
 /// (<c>out[X] += −d·cos e·sin h</c>, <c>out[Y] += +d·sin e</c>, <c>out[Z] += +d·cos e·cos h</c>).
 /// </para>
 /// <para>
@@ -168,7 +164,7 @@ public readonly record struct CameraPose(
 /// </summary>
 /// <remarks>
 /// The original keeps the live camera in <c>s_view_anchor [0xD88E]</c> (<c>{i32 X, i32 Y, i32 Z, u16
-/// heading/pitch/roll}</c>, KNOWN_FIELDS</c>) and rebuilds its rotation matrix every frame
+/// heading/pitch/roll}</c>) and rebuilds its rotation matrix every frame
 /// from the anchor's angles ("There is no camera orientation matrix stored anywhere persistent").  This
 /// type produces the same two placements in <c>double</c>.
 /// </remarks>
@@ -202,7 +198,7 @@ public static class CameraRig
     /// </summary>
     /// <remarks>
     /// The recipe is fixed and the number is not: the anchor's elevation argument is <c>wrap([bp+4] −
-    /// [0xB984])</c> and its heading <c>wrap([bp+6] + [0xB982] + 0x5A0)</c> (@<c>0x2084A</c> site 7),
+    /// [0xB984])</c> and its heading <c>wrap([bp+6] + [0xB982] + 0x5A0)</c>,
     /// both runtime words.  A positive elevation puts the camera ABOVE the target (<c>out[Y] += d·sin
     /// e</c>), which is where the original's own external chase view puts it.
     /// </remarks>
@@ -236,7 +232,7 @@ public static class CameraRig
     /// anchor with the target's XYZ and then ACCUMULATES a spherical displacement through
     /// <c>angle_distance_xyz_accum @image@0x2084A</c> at <c>heading + [0xB982] + 0x5A0</c> — half a
     /// turn, i.e. BEHIND — and elevation <c>−[0xB984]</c>, with <c>dist = zoom &lt;&lt; 8</c>.  The
-    /// accumulator's own (corrected) formula is <c>out[X] += −d·cos e·sin h</c>, <c>out[Y] += +d·sin
+    /// accumulator's own formula is <c>out[X] += −d·cos e·sin h</c>, <c>out[Y] += +d·sin
     /// e</c>, <c>out[Z] += +d·cos e·cos h</c>.
     /// </para>
     /// <para>
@@ -359,22 +355,46 @@ public readonly record struct CameraSubject(
 }
 
 /// <summary>
+/// A circling (Shift-F9) camera anchored at a clip's start: a recorded view's orbit start and period.
+/// </summary>
+/// <param name="AnchorSeconds">The simulated second the orbit starts.
+/// It also identifies the orbit: a rig re-latches when it sees a different anchor.</param>
+/// <param name="PhaseDegrees">Where round the aeroplane the orbit starts: 0 = BEHIND it (the chase view's bearing,
+/// heading + 180°); the orbit turns the way the live view does (bearing increasing), so 90 is a quarter turn on and
+/// 180 is in front of it.</param>
+/// <param name="PeriodSeconds">Simulated seconds for one full turn (the live view's
+/// <see cref="ViewCamera.CirclingPeriodSeconds"/>, 12 s, by default).</param>
+/// <remarks>
+/// Live play's Shift-F9 never uses one: its bearing is <c>t/12·360°</c> of ABSOLUTE simulated time, so the phase
+/// at an arbitrary clip start is arbitrary.  An anchored orbit latches the subject's heading the first time the rig
+/// builds it and turns from there — a presentation choice, like the fly-by's latched point; nothing here reads or
+/// writes the simulation.
+/// </remarks>
+public readonly record struct CirclingOrbit(double AnchorSeconds, double PhaseDegrees, double PeriodSeconds)
+{
+    /// <summary>An orbit starting behind the aeroplane at <paramref name="anchorSeconds"/>, with the live period.</summary>
+    /// <param name="anchorSeconds">The clip's first simulated second.</param>
+    public static CirclingOrbit BehindAt(double anchorSeconds) =>
+        new(anchorSeconds, 0.0, ViewCamera.CirclingPeriodSeconds);
+}
+
+/// <summary>
 /// The ORIGINAL's eighteen view keys, as camera placements.
 /// </summary>
 /// <remarks>
 /// <para>
-/// §5.4 records what a per-view setup actually DOES in the original — commit the id, cache the flag
+/// A per-view setup in the original does four things — commit the id, cache the flag
 /// byte, optionally re-point the camera ANCHOR <c>[0xC38A]</c> at another object, and zero the
 /// scan-key deltas.  <b>The placements themselves are not in the image</b>:
 /// <c>view_anchor_pos_and_angles_apply @image@0x22D72</c> builds them from runtime words — the zoom
 /// <c>[0xD8A0]</c> and the two scan-key offsets <c>[0xB982]</c>/<c>[0xB984]</c> — so every distance
-/// and elevation below is the port's own choice and is marked <c>(open)</c>, exactly as H3 marked
+/// and elevation below is the port's own choice and is marked <c>(open)</c>, as are
 /// the chase view's two numbers.  What IS byte-derived is the SHAPE: which object each view is
 /// anchored to, and the <c>+0x5A0</c> half-turn that puts an external camera behind its subject.
 /// </para>
 /// <para>
 /// This type is stateful because two of the views are: the fly-by latches its ground point when the
-/// view is entered (the original's <c>[0xC38A]</c> re-point, §5.3) and the circling view advances a
+/// view is entered (the original's <c>[0xC38A]</c> re-point) and the circling view advances a
 /// bearing with time.  The host owns one instance; nothing here touches the simulation.
 /// </para>
 /// </remarks>
@@ -443,6 +463,40 @@ public sealed class ViewCamera
     /// </summary>
     public bool FellBack { get; private set; }
 
+    /// <summary>The anchored orbit this rig last latched (null until one is built).</summary>
+    public CirclingOrbit? LatchedOrbit { get; private set; }
+
+    /// <summary>The world bearing the latched orbit started from, in degrees (heading + 180° + phase).</summary>
+    public double LatchedOrbitBearingDegrees { get; private set; }
+
+    /// <summary>
+    /// The size factor of the aeroplanes the external views frame (1 = the game's own size): every distance a
+    /// following view stands off its subject — <see cref="DistanceWorldUnits"/> and the fly-by point's
+    /// <see cref="FlyByAheadWorldUnits"/>, <see cref="FlyBySideWorldUnits"/>, <see cref="FlyByBelowWorldUnits"/> — is
+    /// multiplied by it (<see cref="FollowsSubjectScale"/> names the views).  Set by the host every frame; presentation
+    /// only.  At 1 every product is the distance itself.
+    /// </summary>
+    public double SubjectScale { get; set; } = 1.0;
+
+    /// <summary>True when the LAST <see cref="Build(ViewMode, in CameraSubject, CameraSubject?, CameraSubject?, double, CirclingOrbit?)"/>
+    /// applied a <see cref="SubjectScale"/> other than 1 (the host then narrows the field of view with it).</summary>
+    public bool ScaledLastBuild { get; private set; }
+
+    /// <summary>
+    /// Whether a view's camera stands off a (scaled) AEROPLANE and so follows <see cref="SubjectScale"/>: the six
+    /// external views, the external target view, plane→target and target→plane, the circling view and the fly-by.  Not
+    /// the six cockpit views and the target's cockpit (no stand-off), not the missile view (its subject is not scaled), not
+    /// the map.
+    /// </summary>
+    /// <param name="view">The view.</param>
+    public static bool FollowsSubjectScale(ViewMode view) => view is ViewMode.ExternalForward or ViewMode.ExternalBack
+        or ViewMode.ExternalRight or ViewMode.ExternalLeft or ViewMode.ExternalBelow or ViewMode.ExternalAbove
+        or ViewMode.ExternalTarget or ViewMode.PlaneToTarget or ViewMode.TargetToPlane or ViewMode.Circling
+        or ViewMode.FlyBy;
+
+    // The stand-off distance of the view being built (DistanceWorldUnits × the view's scale).
+    private double _distance = CameraRig.DefaultChaseDistanceWorldUnits;
+
     /// <summary>Builds the frame's camera.</summary>
     /// <param name="view">The view mode.</param>
     /// <param name="player">The player's pose.</param>
@@ -455,24 +509,46 @@ public sealed class ViewCamera
         in CameraSubject player,
         CameraSubject? target,
         CameraSubject? missile,
-        double seconds)
+        double seconds) => Build(view, player, target, missile, seconds, null);
+
+    /// <summary>Builds the frame's camera, with an optional anchored orbit for the circling view.</summary>
+    /// <param name="view">The view mode.</param>
+    /// <param name="player">The player's pose.</param>
+    /// <param name="target">The locked target's pose, when there is one.</param>
+    /// <param name="missile">The newest live projectile's pose, when there is one.</param>
+    /// <param name="seconds">Simulated seconds, for the circling view's bearing.</param>
+    /// <param name="orbit">For <see cref="ViewMode.Circling"/>: start behind the aeroplane at the orbit's anchor
+    /// instead of at the absolute bearing <c>t/12·360°</c> (null = the live view's absolute bearing).</param>
+    /// <returns>The camera pose.</returns>
+    public CameraPose Build(
+        ViewMode view,
+        in CameraSubject player,
+        CameraSubject? target,
+        CameraSubject? missile,
+        double seconds,
+        CirclingOrbit? orbit)
     {
         FellBack = false;
         bool entered = view != LastView;
         LastView = view;
+
+        // A following view stands off its aeroplane by the distances × SubjectScale (exactly the distances at 1).
+        double scale = FollowsSubjectScale(view) ? SubjectScale : 1.0;
+        ScaledLastBuild = scale != 1.0;
+        _distance = DistanceWorldUnits * scale;
         bool stale = FlyByAnchor is { } latched
-            && (player.Position - latched).Length > FlyByAheadWorldUnits * FlyByRelatchFactor;
+            && (player.Position - latched).Length > FlyByAheadWorldUnits * scale * FlyByRelatchFactor;
         if (view == ViewMode.FlyBy && (entered || stale || FlyByAnchor is null))
         {
-            // §5.3's "re-point the anchor when the view is entered", as a ground point ahead of the
+            // The original re-points the anchor when the view is entered; here as a point ahead of the
             // aeroplane's current track.
             Basis3 basis = player.Basis;
             Vec3 ahead = player.Position
-                         + (basis.Forward * FlyByAheadWorldUnits)
-                         + (basis.Right * FlyBySideWorldUnits);
+                         + (basis.Forward * (FlyByAheadWorldUnits * scale))
+                         + (basis.Right * (FlyBySideWorldUnits * scale));
             FlyByAnchor = new Vec3(
                 ahead.X,
-                Math.Max(player.Y - FlyByBelowWorldUnits, CameraRig.AnchorFloorWorldUnits),
+                Math.Max(player.Y - (FlyByBelowWorldUnits * scale), CameraRig.AnchorFloorWorldUnits),
                 ahead.Z);
         }
 
@@ -519,7 +595,7 @@ public sealed class ViewCamera
                         t3.Position)
                     : Fallback(player);
             case ViewMode.TargetToPlane:
-                // §4.3 bit 7 — "target as camera origin": stand behind the TARGET, look at the player.
+                // Per-view flag bit 7, "target as camera origin": stand behind the TARGET, look at the player.
                 return target is { } t4
                     ? CameraRig.LookAt(
                         Behind(t4, CameraRig.HalfTurnDegrees, ElevationDegrees),
@@ -528,9 +604,11 @@ public sealed class ViewCamera
 
             case ViewMode.Circling:
             {
-                double bearing = seconds / CirclingPeriodSeconds * 360.0;
+                double bearing = orbit is { } anchored
+                    ? AnchoredBearing(anchored, player.HeadingDegrees, seconds)
+                    : seconds / CirclingPeriodSeconds * 360.0;
                 return CameraRig.LookAt(
-                    Orbit(player.Position, bearing, CirclingElevationDegrees, DistanceWorldUnits),
+                    Orbit(player.Position, bearing, CirclingElevationDegrees, _distance),
                     player.Position);
             }
 
@@ -546,6 +624,27 @@ public sealed class ViewCamera
             default:
                 return Fallback(player);
         }
+    }
+
+    /// <summary>
+    /// The anchored orbit's bearing: the subject's heading at the latch + the half-turn (behind it, the
+    /// chase view's bearing) + the phase, then one turn per period of simulated time since the anchor.
+    /// </summary>
+    /// <remarks>
+    /// The heading is latched on the FIRST build that sees this anchor (a different anchor re-latches), so every
+    /// later frame turns from the same start.  Two rigs that first build the same orbit one simulation step apart
+    /// latch headings that differ by at most one step's turn of the aeroplane — a fraction of a degree.
+    /// </remarks>
+    private double AnchoredBearing(CirclingOrbit orbit, double headingDegrees, double seconds)
+    {
+        if (LatchedOrbit != orbit)
+        {
+            LatchedOrbit = orbit;
+            LatchedOrbitBearingDegrees = headingDegrees + CameraRig.HalfTurnDegrees + orbit.PhaseDegrees;
+        }
+
+        double period = orbit.PeriodSeconds > 0 ? orbit.PeriodSeconds : CirclingPeriodSeconds;
+        return LatchedOrbitBearingDegrees + ((seconds - orbit.AnchorSeconds) / period * 360.0);
     }
 
     /// <summary>The default when a view has no anchor: the external forward view of the player.</summary>
@@ -592,7 +691,7 @@ public sealed class ViewCamera
             subject.Position,
             subject.HeadingDegrees + bearingDegrees,
             elevationDegrees,
-            DistanceWorldUnits);
+            _distance);
 
     /// <summary>
     /// <c>angle_distance_xyz_accum @image@0x2084A</c>'s own displacement, in <c>double</c>:

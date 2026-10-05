@@ -73,6 +73,33 @@ internal sealed class InputDto
     /// <summary>Where the file was found (a path, or <c>zip › entry</c>); informational.</summary>
     [JsonPropertyName("provenance")]
     public string? Provenance { get; init; }
+
+    /// <summary>A Mac-edition fork's role (<c>graphics13</c>, <c>graphics12</c>, <c>palette</c>).</summary>
+    [JsonPropertyName("mac_role")]
+    public string? MacRole { get; init; }
+
+    /// <summary>A Mac-edition fork's build-independent identity (SHA-256 over its sorted resources).</summary>
+    [JsonPropertyName("resource_digest")]
+    public string? ResourceDigest { get; init; }
+
+    /// <summary>A Mac-edition fork's resources with their body digests, so a verify works without the originals.</summary>
+    [JsonPropertyName("resource_digests")]
+    public List<MacResourceDigestDto>? Resources { get; init; }
+}
+
+internal sealed class MacResourceDigestDto
+{
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+
+    [JsonPropertyName("id")]
+    public int Id { get; init; }
+
+    [JsonPropertyName("length")]
+    public int Length { get; init; }
+
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; init; }
 }
 
 internal sealed class OutputDto

@@ -13,10 +13,10 @@ namespace CYAC.Port.Transform.Families;
 /// <remarks>
 /// <para>
 /// One <c>.rle</c> ships: <c>2a.lib/EXP.RLE</c>.  Format and consumer: <see cref="RleSpriteCodec"/>
-/// — <c>gfx_sprite_clip_and_blit @ image@0x1D966</c>, corrected by B18.
+/// — <c>gfx_sprite_clip_and_blit @ image@0x1D966</c>.
 /// </para>
 /// <para>
-/// <b>One frame, not a strip</b> (T3): the header declares 115×87, the payload holds exactly 87 row
+/// <b>One frame, not a strip</b>: the header declares 115×87, the payload holds exactly 87 row
 /// blocks and ends flush with the last one.  Nothing in the file or in the consumer divides it
 /// further — the blitter scales the whole rectangle through its two Bresenham axes.
 /// </para>

@@ -3,7 +3,7 @@ namespace CYAC.Port.Host.Menu;
 
 /// <summary>What one menu row DOES in the port.</summary>
 /// <remarks>
-/// The id is the original's own <c>(menu &lt;&lt; 8) | item</c>, and the two port additions take ids
+/// The id is the original's own <c>(menu &lt;&lt; 8) | item</c>, and the port's own rows take ids
 /// outside the shipped range so nothing collides.
 /// </remarks>
 public enum FlightMenuAction
@@ -14,7 +14,7 @@ public enum FlightMenuAction
     /// <summary>A caption row with no dispatch arm of its own (View's item 6).</summary>
     Caption,
 
-    /// <summary>Restart the mission at once (the M0 path).</summary>
+    /// <summary>Restart the mission at once.</summary>
     RestartMission,
 
     /// <summary>End the sortie and show the debrief, the way Ctrl-Q does.</summary>
@@ -31,6 +31,12 @@ public enum FlightMenuAction
 
     /// <summary>The read-only Mission Stats panel.</summary>
     MissionStats,
+
+    /// <summary>The engine's Controls dialog (every action's bindings).</summary>
+    Controls,
+
+    /// <summary>The engine's Input Devices dialog (live inputs, renames, axes).</summary>
+    InputDevices,
 
     /// <summary>Cycle the menu's own panel opacity.</summary>
     MenuOpacity,
@@ -84,13 +90,13 @@ public readonly record struct FlightMenuEffect(FlightMenuAction Action, int Para
 /// </summary>
 /// <remarks>
 /// <para>
-/// The labels come from the executable through <c>cyac-transform</c>; Rows the port cannot honour
+/// The labels come from the executable through <c>cyac-transform</c>.  Rows the port cannot honour
 /// yet are <see cref="FlightMenuAction.Disabled"/> with the reason written down, so nothing is
 /// faked and the gap is visible in the menu itself.
 /// </para>
 /// <para>
-/// <b>Deliberately not implemented</b>: time compression (System 1x/2x/4x), the Location teleports,
-/// the four input modes and the four overlay windows.
+/// <b>Deliberately not implemented</b>: time compression (System 1x/2x/4x), the Location teleports
+/// and the four input modes.
 /// </para>
 /// </remarks>
 public static class FlightMenuActions
@@ -111,13 +117,27 @@ public static class FlightMenuActions
     /// <summary>The id the port gives its own "Mission Stats…" row.</summary>
     public const int MissionStatsId = 0x0F4;
 
+    /// <summary>The id the port gives its own "Controls…" row.</summary>
+    public const int ControlsId = 0x0F5;
+
+    /// <summary>The id the port gives its own "Input Devices…" row.</summary>
+    public const int InputDevicesId = 0x0F6;
+
+    // 0x0F7 is retired (it once named a "Replays..." row; recordings live on the main menu's Review
+    // Film screen); it stays unused so a settings or log line that names it can never mean something else.
+
+    /// <summary>The label the port's own controls row shows.</summary>
+    public const string ControlsLabel = "Controls...";
+
+    /// <summary>The label the port's own input-devices row shows.</summary>
+    public const string InputDevicesLabel = "Input Devices...";
+
     /// <summary>The label the port's own restart row shows.</summary>
     public const string RestartMissionLabel = "Restart Mission";
 
     /// <summary>
-    /// Its accelerator text.  BLANKED — neither restart accelerator is mapped ("R or shift R
-    /// as a restart could be unmapped completely, there is an in-game menu now where the restart is a
-    /// new option"), so the row must not advertise a key that no longer exists.  It is left EMPTY
+    /// Its accelerator text.  BLANKED — neither restart accelerator is mapped (the in-game menu is
+    /// the restart path), so the row must not advertise a key that no longer exists.  It is left EMPTY
     /// rather than moved to another key: every free letter in flight is either the original's or one
     /// keystroke from being it, and this row is a port addition the menu already makes reachable.
     /// </summary>
@@ -137,11 +157,11 @@ public static class FlightMenuActions
 
     private const string NoCheats =
         "(open) the port exposes no cheat flag: [0xE46A..0xE46D], [0xB1] and [0xB2] are not in the "
-            + "verified kernel's surface, and decided cheats default OFF";
+            + "kernel's surface, and cheats default OFF";
 
     private static readonly Dictionary<int, FlightMenuEffect> Table = new()
     {
-        // ----? menu ----
+        // ---- ? menu ----
         [0x000] = new(FlightMenuAction.Disabled, 0,
             "(open) there is no film system in the port; image@0x21661 pushes 'p' to reach "
                 + "ui_film_review_screen @image@0x32868"),
@@ -166,6 +186,13 @@ public static class FlightMenuActions
                 + "size is picked BY EYE on the frozen scene; the readout prints what is in force"),
         [PortSettingsId] = new(FlightMenuAction.PortSettings, 0,
             "PORT ADDITION — the settings dialog over settings.json"),
+        [ControlsId] = new(FlightMenuAction.Controls, 0,
+            "PORT ADDITION — mode-13hx's Controls dialog over controls.json: every action on "
+                + "keyboard, mouse and gamepad at once; the original's only input setup is its "
+                + "joystick calibration"),
+        [InputDevicesId] = new(FlightMenuAction.InputDevices, 0,
+            "PORT ADDITION — mode-13hx's Input Devices dialog: the devices live, input "
+                + "renames, per-axis dead zone and invert"),
         [MissionStatsId] = new(FlightMenuAction.MissionStats, 0,
             "PORT ADDITION — the READ-ONLY per-mission statistics stats.json keeps; the "
                 + "original has no such screen (its own post-mission page, mission_stats_screen "
@@ -193,8 +220,8 @@ public static class FlightMenuActions
         [0x108] = new(FlightMenuAction.Disabled, 0,
             "(open) the host reads no mouse; image@0x216C1 calls input_mode_set(4)"),
         [0x109] = new(FlightMenuAction.Disabled, 0,
-            "(open) time compression is a SIM decision under the fixed-step determinism contract "
-                + "; image@0x216C5 calls set_tick_shift(0)"),
+            "(open) time compression is a SIM decision under the fixed-step determinism contract; "
+                + "image@0x216C5 calls set_tick_shift(0)"),
         [0x10A] = new(FlightMenuAction.Disabled, 0, "(open) see 1x Time; set_tick_shift(1)"),
         [0x10B] = new(FlightMenuAction.Disabled, 0, "(open) see 1x Time; set_tick_shift(2)"),
 
@@ -209,7 +236,7 @@ public static class FlightMenuActions
             "\"(Press Shift For External)\" has NO arm in the 53-entry ladder — it is a caption"),
         [0x207] = new(FlightMenuAction.View, (int)Render.ViewMode.PlaneToTarget, "image@0x216FE pushes F7"),
         [0x208] = new(FlightMenuAction.View, (int)Render.ViewMode.TargetToPlane, "image@0x21704 pushes F8"),
-        [0x209] = new(FlightMenuAction.View, (int)Render.ViewMode.Map, "image@0x2170A pushes F9 (H27's map)"),
+        [0x209] = new(FlightMenuAction.View, (int)Render.ViewMode.Map, "image@0x2170A pushes F9 (the map)"),
         [0x20A] = new(FlightMenuAction.View, (int)Render.ViewMode.FlyBy, "image@0x21710 pushes F10"),
         [0x20B] = new(FlightMenuAction.View, (int)Render.ViewMode.TargetCockpit, "image@0x21716 pushes Shift-F7"),
         [0x20C] = new(FlightMenuAction.View, (int)Render.ViewMode.ExternalTarget, "image@0x2171C pushes Shift-F8"),

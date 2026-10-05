@@ -45,8 +45,8 @@ public static class PositionalAudio
     /// <summary>Decibels per driver volume step — one OPL total-level step.</summary>
     /// <remarks>
     /// The generator turns <c>v</c> into <c>TL = 63 − v</c> (<see cref="AdlToneEngine"/>'s
-    /// <c>amp_base = v &lt;&lt; 6</c> and <c>(amp ^ 0xFFF) &gt;&gt; 6</c>), and the OPL2's TL field
-    /// model reproduces).
+    /// <c>amp_base = v &lt;&lt; 6</c> and <c>(amp ^ 0xFFF) &gt;&gt; 6</c>), and one step of the OPL2's TL
+    /// field is 0.75 dB.
     /// </remarks>
     public const double DecibelsPerVolumeStep = 0.75;
 
@@ -145,7 +145,7 @@ public static class PositionalAudio
     /// <remarks>
     /// <c>cos/sin</c> of the quarter-turn, times <c>√2</c> so that <c>pan = 0</c> gives
     /// <c>(1, 1)</c> — which is what keeps the player's own engine, heard from inside the cockpit
-    /// where the pan is zero by construction, at exactly the level H11 rendered it at.
+    /// where the pan is zero by construction, at exactly the original's level.
     /// </remarks>
     public static (double Left, double Right) ChannelGains(double pan)
     {

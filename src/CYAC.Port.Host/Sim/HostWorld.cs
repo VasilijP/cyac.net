@@ -3,22 +3,19 @@ using CYAC.Port.Core.Sim.Flight;
 namespace CYAC.Port.Host.Sim;
 
 /// <summary>
-/// The host's <see cref="IKernelWorld"/> — where the flight kernel's three outward notifications go
-/// while the PoC has no HUD, no advisor voice and no landing-zone table.
+/// The host's <see cref="IKernelWorld"/> — where the flight kernel's three outward notifications go.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <c>hud_warning_post</c> and <c>flight_advisor_dispatch</c> are counted and their message ids kept,
-/// so the readout can show that the kernel IS talking (a stall warning during a scripted pull is the
-/// cheapest proof the scaffold is alive).  Drawing them is the cockpit-HUD step, which is deferred.
+/// so the readout can show that the kernel IS talking.
 /// </para>
 /// <para>
-/// <see cref="IsWithinLandingZone"/> is the one INPUT of the three. The cold start loads the theater,
-/// and its type-2 / type-6 sites ARE that table, so <see cref="Zones"/> now answers the query for
-/// real through <see cref="LandingZoneTable"/>.  A false answer was not neutral: it made every ground
-/// contact fatal, and a Test Flight parked ON an airstrip died inside a second.
-/// <see cref="LandingZoneAnswer"/> still overrides it, which is how the trace replay feeds the
-/// genuine machine's own verdict exactly as <c>FlightKernelClosedLoopTests.CountingWorld</c> does.
+/// <see cref="IsWithinLandingZone"/> is the one INPUT of the three.  The cold start loads the theater,
+/// and its type-2 / type-6 sites ARE that table, so <see cref="Zones"/> answers the query through
+/// <see cref="LandingZoneTable"/> (a constant false would make every ground contact fatal, even on an
+/// airstrip).  <see cref="LandingZoneAnswer"/> overrides it, which is how the trace replay feeds the
+/// genuine machine's own verdict.
 /// </para>
 /// </remarks>
 public sealed class HostWorld : IKernelWorld
@@ -39,7 +36,7 @@ public sealed class HostWorld : IKernelWorld
     public int LastAdvisoryClass { get; private set; } = -1;
 
     /// <summary>
-    /// Where the flight kernel's advisories now GO.
+    /// Where the flight kernel's advisories go.
     /// </summary>
     /// <remarks>
     /// <c>image@0x2B44C</c> is an <c>lcall</c> to <c>ai_advisor_repeated_dispatch @image@0x0F35B</c>,

@@ -8,10 +8,10 @@ public enum FrontEndCommand
     /// <summary>Nothing — the key moved the focus, or was refused.</summary>
     None,
 
-    /// <summary>strings.json 11 — fly the historic mission the command line named (F2 adds the pickers).</summary>
+    /// <summary>strings.json 11 — fly the historic mission the command line named.</summary>
     FlyHistoricMission,
 
-    /// <summary>strings.json 12 — greyed: the port has no mission builder in the front end yet.</summary>
+    /// <summary>strings.json 12 — open the CREATE MISSION form.</summary>
     CreateMission,
 
     /// <summary>strings.json 54 — open the HANGAR (activity-dispatch entry 2).</summary>
@@ -58,6 +58,9 @@ public enum FrontEndCommand
     /// <summary><c>Done</c>: leave the debriefing for CHOOSE ACTIVITY.</summary>
     DoneDebriefing,
 
+    /// <summary>W on DEBRIEFING: watch the sortie just flown (its recording), then come back.</summary>
+    WatchLastSortie,
+
     /// <summary>The hangar's <c>←</c>: the previous encyclopedia page (<c>image@0x26C22</c>).</summary>
     PreviousAircraft,
 
@@ -101,9 +104,42 @@ public enum FrontEndCommand
     /// (<c>image@0x27742</c> → <c>image@0x2775E</c>).
     /// </summary>
     FlyCustomMission,
+
+    /// <summary>REVIEW FILM's <c>Watch</c>: open the highlighted recording's replay in the window.</summary>
+    WatchRecording,
+
+    /// <summary>REVIEW FILM's <c>Render...</c>: the render choices for the highlighted recording.</summary>
+    ReviewRender,
+
+    /// <summary>REVIEW FILM's <c>Events</c>: the highlighted recording's timeline.</summary>
+    ReviewEvents,
+
+    /// <summary>REVIEW FILM's <c>Delete</c>: asks first (<see cref="ReviewConfirmDelete"/>).</summary>
+    ReviewDelete,
+
+    /// <summary>The confirmation's <c>Delete</c>: the file goes.</summary>
+    ReviewConfirmDelete,
+
+    /// <summary>The confirmation's <c>Keep</c>, and every page's <c>Back</c>: back to the list.</summary>
+    ReviewBack,
+
+    /// <summary>The Render… page's <c>&lt;</c>: the highlighted choice one step down.</summary>
+    ReviewValueDown,
+
+    /// <summary>The Render… page's <c>&gt;</c>: one step up.</summary>
+    ReviewValueUp,
+
+    /// <summary>The Render… page's <c>Start</c>: the render runs on a worker.</summary>
+    ReviewStartRender,
+
+    /// <summary>The progress page's <c>Cancel</c> (what was written is kept).</summary>
+    ReviewCancelRender,
+
+    /// <summary>The Events page's <c>Render ±5 s</c>: Render… around the highlighted event.</summary>
+    ReviewRenderEvent,
 }
 
-/// <summary>The two button looks the atlas shows.</summary>
+/// <summary>The two button looks the original shows.</summary>
 public enum FrontEndButtonStyle
 {
     /// <summary>
@@ -138,16 +174,16 @@ public sealed record FrontEndButton(
 {
     /// <summary>Whether the port can do what this button asks.</summary>
     /// <remarks>
-    /// Settable, not <c>init</c>: a widget's enablement changes while its screen is up — F4's hangar
-    /// greys <c>Fly</c> per aircraft (the original's screen) and F2's page buttons grey at the ends of
-    /// the list.  It is also what lets <c>FrontEndPixelTests</c> render the screen in the state the
-    /// ORIGINAL is in (nothing greyed) and diff that against the atlas.
+    /// Settable, not <c>init</c>: a widget's enablement changes while its screen is up — the hangar
+    /// greys <c>Fly</c> per aircraft (as the original does) and MISSION SELECTION's page buttons grey
+    /// at the ends of the list.  It also lets a screen be rendered in the state the ORIGINAL is in
+    /// (nothing greyed).
     /// </remarks>
     public bool Enabled { get; set; } = true;
 
     /// <summary>Why it is greyed, for the log and the report — empty when it is live.</summary>
     /// <remarks>
-    /// Settable, like <see cref="Enabled"/>: F2's page buttons change their reason as the page turns
+    /// Settable, like <see cref="Enabled"/>: the page buttons change their reason as the page turns
     /// (the reason a Previous Page is dead on page 1 differs from a Next Page dead on the last page).
     /// </remarks>
     public string DisabledReason { get; set; } = string.Empty;
@@ -165,7 +201,7 @@ public sealed record FrontEndButton(
     /// <remarks>
     /// <para>
     /// A command button is drawn as a two-pixel bevel around its caption area
-    /// (<c>FrontEndPainter.Bevel</c>, F1 §2.1), and the rectangle in the record is that caption
+    /// (<c>FrontEndPainter.Bevel</c>), and the rectangle in the record is that caption
     /// area.  It is not a guess: the three shipped <c>s_ui_widget</c> arrays in the data tree give
     /// every bottom-row button's rectangle, and each one is EXACTLY this screen's drawn box shrunk
     /// by two on each side — MISSION SELECTION's <c>[0x2EE4]</c> records
@@ -275,12 +311,10 @@ public sealed record FrontEndButton(
     /// Where a caption's pen row sits inside a button of the given height: vertically centred.
     /// </summary>
     /// <remarks>
-    /// F1's buttons were all 15 design rows tall and used a fixed pen offset of 4.  F2's CONFLICT
-    /// SELECTION buttons are 25 tall (the original's screen), and their captions sit at +8.  Both are the
+    /// Most buttons are 15 design rows tall with a pen offset of 4; the CONFLICT SELECTION buttons are
+    /// 25 tall, and their captions sit at +8.  Both are the
     /// caption CENTRED in the button: <c>round((height − fontHeight) / 2)</c> with .NET's default
-    /// round-half-to-even gives 4 for 15 and 8 for 25 — the two values the atlas shows — so F1's
-    /// pixel-exact 15-tall buttons are unchanged and the 25-tall ones land where the original's screen
-    /// puts them (both verified).
+    /// round-half-to-even gives 4 for 15 and 8 for 25 — the two values the original shows.
     /// </remarks>
     /// <param name="height">The button's height in design rows.</param>
     /// <param name="fontHeight">The caption font's height.</param>
@@ -317,6 +351,20 @@ public abstract class FrontEndScreen
     /// <param name="button">The widget.</param>
     protected void Add(FrontEndButton button) => _buttons.Add(button);
 
+    /// <summary>
+    /// Replaces the whole ring (a screen with pages, such as REVIEW FILM, shows each page's own
+    /// buttons) and puts the focus on <paramref name="focus"/>.
+    /// </summary>
+    /// <param name="buttons">The new widgets, in ring order.</param>
+    /// <param name="focus">The widget to focus.</param>
+    protected void SetButtons(IEnumerable<FrontEndButton> buttons, int focus)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        _buttons.Clear();
+        _buttons.AddRange(buttons);
+        FocusOn(focus);
+    }
+
     /// <summary>Puts the focus on a widget by index (clamped).</summary>
     /// <param name="index">Its position in the ring.</param>
     public void FocusOn(int index) =>
@@ -324,7 +372,7 @@ public abstract class FrontEndScreen
 
     /// <summary>Draws the screen.</summary>
     /// <param name="surface">The design surface.</param>
-    /// <param name="fonts">The three front-end fonts (F2).</param>
+    /// <param name="fonts">The three front-end fonts.</param>
     public abstract void Render(in FrontEndPainter.Surface surface, FrontEndFonts fonts);
 
     /// <summary>
@@ -348,8 +396,7 @@ public abstract class FrontEndScreen
                 return Back();
             default:
                 // Home / End / Backspace belong to the CREATE MISSION pickers' grid and mean
-                // nothing anywhere else.  Listed explicitly rather than left to fall into Back,
-                // which is what the pre-F8 `default` would have done with them.
+                // nothing anywhere else.  Listed explicitly so they do not fall into Back.
                 return FrontEndCommand.None;
         }
     }
@@ -360,7 +407,7 @@ public abstract class FrontEndScreen
     /// <param name="letter">The character, upper case.</param>
     /// <returns>The command it fired, or <see cref="FrontEndCommand.None"/>.</returns>
     /// <remarks>
-    /// F8 made it virtual: the CREATE MISSION pickers give every visible row a digit accelerator of
+    /// Virtual: the CREATE MISSION pickers give every visible row a digit accelerator of
     /// its own (<c>si[0x10] = index + 0x31</c> @<c>image@0x27949</c>), and those rows are not in
     /// the button ring.
     /// </remarks>
@@ -452,8 +499,8 @@ public abstract class FrontEndScreen
     /// would press.
     /// </summary>
     /// <remarks>
-    /// Tab moves the POINTER in the original (F1 finding 1 — the original's screen after a Tab is
-    /// the same screen with the pointer moved onto Credits and nothing else changed), through
+    /// Tab moves the POINTER in the original (after a Tab the original's screen is the same screen
+    /// with the pointer moved onto Credits and nothing else changed), through
     /// <c>widget_tab_cursor_navigate @image@0x2E435</c> → <c>widget_mouse_cursor_position_set</c>.
     /// The shell reads this after every key and warps the pointer when it has changed, so the two
     /// can never disagree about what Space will press.

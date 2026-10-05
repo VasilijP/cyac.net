@@ -2,8 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace CYAC.Port.Transform.Families;
 
-// Wire format of cockpits/<aircraft>_<mode>.json.  The pack is executable code (transform-plan law
-// L6), so the document holds the GENERATOR PARAMETERS the code was built from — the cockpit's opaque
+// Wire format of cockpits/<aircraft>_<mode>.json.  The pack is executable code, and code
+// is not data, so the document holds the GENERATOR PARAMETERS the code was built from — the cockpit's opaque
 // spans, their pixels (in the sibling .png) and the element count — not a translation of the code.
 
 /// <summary>Wire format of <c>cockpits/&lt;aircraft&gt;_&lt;mode&gt;.json</c>.</summary>

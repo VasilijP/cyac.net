@@ -10,21 +10,20 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// *(twenty since P4-R2)* documents: the world-object class records, the three weapon tables, the
+/// The documents: the world-object class records, the three weapon tables, the
 /// trigonometric tables, the combat tables, the keyboard translation table, the film-review widget table,
 /// the catalogue of executable-resident string literals, the engagement zone, the small combat
 /// constants, the aircraft-class table and the flight tuning, the cockpit's constant layout, the
 /// in-flight ESC menu bar's six menus and fifty-four items, the in-flight advisor's line table, the
 /// CREATE MISSION builder's formation offsets and altitude table (two sections of the same
-/// document), the explosion's debris angles and the cloud deck's lattice. Each is extracted from
+/// document), the explosion's debris angles, the wingmen's radio phrase tables and the cloud deck's
+/// lattice. Each is extracted from
 /// the unpacked layer-1 image the <c>exe</c> family produces.
 /// </para>
 /// <para>
-/// <b>Why this family exists.</b>  An earlier build transcribed three of these
-/// tables into <c>CYAC.Port.Core</c> as C# literals — 721 sine entries, 513 arctangent entries and
-/// 23 class records.  Law L1 forbids original game data in shipped source, so the transcriptions are
-/// gone and the runtime loads these documents instead
-/// (<c>TrigTables.Load</c>, <c>ClassRegistry.Load</c>); the arctangent table, whose generator is
+/// <b>Why this family exists.</b>  No original game data is embedded in the port's source, so the
+/// runtime loads these documents (<c>TrigTables.Load</c>, <c>ClassRegistry.Load</c>) instead of
+/// carrying the 721 sine entries, 513 arctangent entries and 23 class records as C# literals; the arctangent table, whose generator is
 /// proven exact, is computed and merely checked against this extraction.
 /// </para>
 /// <para>
@@ -55,6 +54,7 @@ public sealed class ExeTablesTransform : IFamilyTransform
         new AdvisorExeTable(),
         new CreateMissionExeTable(),
         new EffectLookExeTable(),
+        new CockpitRadioExeTable(),
         new WorldExeTable(),
         new FilmReviewWidgetExeTable(),
         new ExeStringCatalog(),
@@ -134,7 +134,7 @@ public sealed class ExeTablesTransform : IFamilyTransform
     public byte[] Inverse(IReadOnlyList<LoadedOutput> outputs, TransformContext context) =>
         throw new NotSupportedException(
             "the exe-tables family has no whole-source inverse: its source is yeager.exe, which the " +
-            "transform unpacks and does not re-pack. Its law-L3 " +
+            "transform unpacks and does not re-pack. Its round-trip " +
             $"proof is per table — see {nameof(ExeTablesTransform)}.{nameof(Rebuild)}, which " +
             "TreeVerifier diffs against the image slices each table occupies.");
 

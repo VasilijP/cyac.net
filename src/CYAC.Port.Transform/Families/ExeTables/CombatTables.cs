@@ -15,7 +15,7 @@ namespace CYAC.Port.Transform.Families.ExeTables;
 /// <c>0x4596</c> are contiguous, so the whole block is one 312-byte round trip.
 /// </para>
 /// <para>
-/// Measured while extracting: the 25 <b>low</b> bytes of every table sum to exactly 100, which is the
+/// The 25 <b>low</b> bytes of every table sum to exactly 100, which is the
 /// roulette's roll range (<c>prng_rand_bounded(0x64)</c> @<c>image@0x0F836</c>) — the weights are a
 /// complete probability distribution, not an open-ended cumulative scan.  The odd bytes are a
 /// parallel column the walk never reads (it advances by two and reads only the even byte); they are

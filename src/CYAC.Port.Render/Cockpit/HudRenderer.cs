@@ -51,7 +51,7 @@ public sealed class HudRenderer
     /// <remarks>
     /// <c>hud_lock_color_step_advance @image@0x0C58E</c> can walk it around the 16-entry ramp, but it
     /// is a KEY handler (the ladder arm at <c>image@0x012DC</c>, gated on <c>[0xC31C]</c>), not a
-    /// per-frame animation; the port ships the default and does not bind the key <b>(open)</b>.
+    /// per-frame animation; the port ships the default and does not bind the key.
     /// </remarks>
     public const int InkPaletteIndex = 0x0E;
 
@@ -111,7 +111,7 @@ public sealed class HudRenderer
         int markerPixels = 0;
         int decalPixels = 0;
 
-        // §E — the message strip and the canopy hit markers run BEFORE the mask is computed, so they
+        // The message strip and the canopy hit markers run BEFORE the mask is computed, so they
         // survive even when the flight info is switched off (image@0x0C602..0x0C611).
         bool message = DrawMessage(target, font, scale, in state, layout, ink);
         if (state.ForwardView && decal is not null)
@@ -132,7 +132,7 @@ public sealed class HudRenderer
             return new HudFrameStats(mask, texts, 0, decalPixels, message);
         }
 
-        // §1 ALTITUDE — image@0x0C649: (row = altY, x = altX − 0x24).
+        // ALTITUDE — image@0x0C649: (row = altY, x = altX − 0x24).
         if (mask.HasFlag(HudWidget.Altitude))
         {
             Text(target, font, scale, HudText.Altitude(art.Strings, state.AltitudeFeet),
@@ -140,7 +140,7 @@ public sealed class HudRenderer
             texts++;
         }
 
-        // §2 AIRSPEED and the G-load line under it — image@0x0C699.
+        // AIRSPEED and the G-load line under it — image@0x0C699.
         if (mask.HasFlag(HudWidget.Airspeed))
         {
             Text(target, font, scale, HudText.Airspeed(art.Strings, state.AirspeedFps),
@@ -150,7 +150,7 @@ public sealed class HudRenderer
             texts += 2;
         }
 
-        // §3 THROTTLE — image@0x0C722: (row = vsiY − 0xB, x = vsiX − 0x24).
+        // THROTTLE — image@0x0C722: (row = vsiY − 0xB, x = vsiX − 0x24).
         if (mask.HasFlag(HudWidget.Throttle))
         {
             Text(target, font, scale, HudText.Throttle(art.Strings, state.ThrottlePercent, state.Afterburner),
@@ -158,7 +158,7 @@ public sealed class HudRenderer
             texts++;
         }
 
-        // §4 VERTICAL SPEED — image@0x0C763; the prefix chooses the x offset (0x38 / 0x28).
+        // VERTICAL SPEED — image@0x0C763; the prefix chooses the x offset (0x38 / 0x28).
         if (mask.HasFlag(HudWidget.VerticalSpeed))
         {
             (string line, int offset) = HudText.VerticalSpeedLine(art.Strings, state.VerticalSpeed, state.LandingReady);
@@ -166,7 +166,7 @@ public sealed class HudRenderer
             texts++;
         }
 
-        // §5 HEADING — image@0x0C7F8, centred by glyph_blit_dispatch_2's own rule.
+        // HEADING — image@0x0C7F8, centred by glyph_blit_dispatch_2's own rule.
         if (mask.HasFlag(HudWidget.Heading))
         {
             string heading = HudText.Heading(state.HeadingBam);
@@ -175,7 +175,7 @@ public sealed class HudRenderer
             texts++;
         }
 
-        // §7 WEAPON + AMMO — image@0x0C871: (row = wptY − 5, x = wptX).
+        // WEAPON + AMMO — image@0x0C871: (row = wptY − 5, x = wptX).
         if (mask.HasFlag(HudWidget.WeaponAmmo))
         {
             Text(
@@ -185,8 +185,8 @@ public sealed class HudRenderer
             texts++;
         }
 
-        // §8 the status stack — image@0x0C902: one column, three rows six scanlines apart; the three
-        //   words are DGROUP [0x3058] / [0x305E] / [0x3064] (P4-R2: from the tree).
+        // The status stack — image@0x0C902: one column, three rows six scanlines apart; the three
+        //   words are DGROUP [0x3058] / [0x305E] / [0x3064].
         if (mask.HasFlag(HudWidget.StatusText))
         {
             if (state.FlapsDown)
@@ -208,7 +208,7 @@ public sealed class HudRenderer
             }
         }
 
-        // §9 ZOOM, and TIME above it while the clock is compressed — image@0x0C956.
+        // ZOOM, and TIME above it while the clock is compressed — image@0x0C956.
         if (mask.HasFlag(HudWidget.Zoom))
         {
             Text(target, font, scale, HudText.Zoom(art.Strings, state.ZoomLevel),
@@ -223,7 +223,7 @@ public sealed class HudRenderer
             }
         }
 
-        // §11 THE MARKER BLOCK — image@0x0C9E8.  Forward view only, and the waterline lives inside it.
+        // THE MARKER BLOCK — image@0x0C9E8.  Forward view only, and the waterline lives inside it.
         if (mask.HasFlag(HudWidget.Marker))
         {
             // The original's own gate makes these two EXCLUSIVE — `test byte [[0xED1E]+0x24], 0x10`
@@ -265,9 +265,9 @@ public sealed class HudRenderer
     /// </remarks>
     /// <param name="filter">
     /// The panel's reconstruction filter: under <see cref="CockpitFilter.Smooth"/> the runs take a
-    /// fractional edge instead of snapping to whole window pixels (audit row 14). The CLASSIC marks
-    /// are one-design-pixel runs, so at 1080p each is a ~6-pixel-wide slab whose hard edge sat next
-    /// to a coverage-ramped panel; the REFINED strokes were already analytic.
+    /// fractional edge instead of snapping to whole window pixels. The CLASSIC marks
+    /// are one-design-pixel runs, so at 1080p each is a ~6-pixel-wide slab whose hard edge would sit
+    /// next to a coverage-ramped panel; the REFINED strokes are analytic.
     /// </param>
     private static int DrawWaterline(
         PixelTarget target, CockpitScale scale, int centreX, int centreY, Rgb24 ink,
@@ -287,9 +287,8 @@ public sealed class HudRenderer
     /// <c>image@0x0CA38..0x0CAF2</c>.  <c>gfx_rect_outline_draw @image@0x108BD</c> takes
     /// <c>(color, height, width, x_left, y_top)</c> in bp-ascending order — read off its own four
     /// edge calls — so the pushes make <c>x_left = [0xF1B2] − 7</c> and <c>y_top = [0xF1B4] − 7</c>,
-    /// i.e. <b><c>[0xF1B2]</c> is X and <c>[0xF1B4]</c> is Y</b>, the order the projection
-    /// settled.  The four lock lines then run <c>(X−9,Y) → (X,Y−9) → (X+9,Y) → (X,Y+9) → (X−9,Y)</c>:
-    /// a DIAMOND, not the axis-aligned square the decoded file's comments describe.
+    /// i.e. <b><c>[0xF1B2]</c> is X and <c>[0xF1B4]</c> is Y</b>.  The four lock lines then run <c>(X−9,Y) → (X,Y−9) → (X+9,Y) → (X,Y+9) → (X−9,Y)</c>:
+    /// a DIAMOND, not an axis-aligned square.
     /// </remarks>
     /// <param name="filter">the panel's reconstruction filter (see <see cref="DrawWaterline"/>).</param>
     private static int DrawTargetBox(
@@ -576,8 +575,8 @@ public sealed class HudRenderer
     /// <para>
     /// The colour is the label's own, not the HUD's: <c>image@0x0CE2F..0x0CE6C</c> sets
     /// <c>g_text_color</c> to palette <b>12</b> when the object is engaging the player and palette
-    /// <b>0</b> otherwise, for the shipped <c>g_cfg_sub_mode</c>.  Measured: the atlas' label is
-    /// <c>(0,0,0)</c> and its target's <c>block[+0x1B]</c> is not the player.
+    /// <b>0</b> otherwise, for the shipped <c>g_cfg_sub_mode</c>.  In a captured frame of the original, a label whose
+    /// object's <c>block[+0x1B]</c> is not the player is <c>(0,0,0)</c>.
     /// </para>
     /// </remarks>
     /// <param name="target">The frame.</param>
@@ -647,7 +646,7 @@ public sealed class HudRenderer
             // A PORT ADDITION — the two label rows are drawn at a FIXED number of host pixels per
             // font pixel (1:1 in pixel terms; the port is not recreating 320×200 at 4K), with an
             // opacity, and can be switched off entirely.  The ANCHOR is still the design-space
-            // projection, so a label rides its target exactly as before; only the glyph layout
+            // projection, so a label rides its target exactly as in the original; only the glyph layout
             // changes.  The original's own left-align term `x − (2·len + 1)` (image@0x0CEE8) is a
             // CENTRING in disguise — 2·len is half of the 4·len the string occupies — so the
             // host-pixel rows are centred on the same point, and the second row is stacked one
@@ -662,10 +661,9 @@ public sealed class HudRenderer
             double anchorX = scale.ToWindowX(x + 0.5);
 
             // The rows hang from the BOX's lower edge, a couple of host pixels under it, instead of
-            // at the original's design offset (+9 rows, image@0x0CE74), which reads as confusingly
-            // far below the aeroplane it belongs to.  At 320×200
-            // the +9 row is half a box under a 9-pixel box; at 1080p it was 27 host pixels of
-            // nothing between a 1:1 label and its target.  The design constant stays as the record
+            // at the original's design offset (+9 rows, image@0x0CE74).  At 320×200 the +9 row is
+            // half a box under a 9-pixel box; at 1080p it would leave 27 host pixels of nothing
+            // between a 1:1 label and its target.  The design constant stays as the record
             // of the original's placement.
             double rowY = DesignatorLabelTop(scale, y);
             int rowStep = (font.Height * labelScale) + 1;
@@ -741,7 +739,7 @@ public sealed class HudRenderer
     /// </summary>
     /// <remarks>
     /// A six-pixel-thick filled box reads as too heavy beside the HUD and the guided-weapon target
-    /// selection, so it is drawn thinner.  The guided weapon's 15 × 15 box (<see cref="DrawTargetBoxRefined"/>) was already a capsule stroke
+    /// selection, so it is drawn thinner.  The guided weapon's 15 × 15 box (<see cref="DrawTargetBoxRefined"/>) is a capsule stroke
     /// of <see cref="RefinedHalfStroke"/>; this is the same treatment for the 9 × 9 one.
     /// </remarks>
     private static void DrawDesignatorBoxRefined(

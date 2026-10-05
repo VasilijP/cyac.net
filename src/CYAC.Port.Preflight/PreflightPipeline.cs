@@ -83,6 +83,11 @@ public sealed class PreflightResult
     /// <summary>What the drop zones held, when they were searched.</summary>
     public InputSet? Inputs { get; internal init; }
 
+    /// <summary>
+    /// The Mac edition's forks the drop zones held — optional input, empty when there are none.
+    /// </summary>
+    public MacEditionSet MacEdition { get; internal init; } = MacEditionSet.Empty;
+
     /// <summary>The installed tree's manifest, when there is a usable tree.</summary>
     public TransformManifest? Manifest { get; internal init; }
 
@@ -102,8 +107,8 @@ public sealed class PreflightResult
     public string HomeSource { get; internal init; } = "none";
 
     /// <summary>
-    /// Why <c>preflight.log</c> could not be written, when it could not.  Never a failure: a game
-    /// that will not start because it cannot write its own log would be a poor joke.
+    /// Why <c>preflight.log</c> could not be written, when it could not.  Never a failure: the game
+    /// does not refuse to start because it cannot write its own log.
     /// </summary>
     public string? LogWarning { get; internal init; }
 }
@@ -313,6 +318,7 @@ public sealed class PreflightPipeline
         private string _homeSource = "none";
         private string? _perUserHome;
         private InputSet? _inputs;
+        private MacEditionSet _mac = MacEditionSet.Empty;
         private TreeStatus _installed = TreeStatus.None;
         private Mode _mode;
         private List<string> _rebuildReasons = [];
@@ -342,6 +348,7 @@ public sealed class PreflightPipeline
         {
             Layout = _layout,
             Inputs = _inputs,
+            MacEdition = _mac,
             Manifest = _built ?? _installed.Manifest,
             Tree = _tree,
             Meshes = _enhanced?.Meshes,
@@ -508,7 +515,7 @@ public sealed class PreflightPipeline
             // person cannot work out from the folder itself, and the summary is what both the
             // dashboard row and the console line show without being asked.
             string summary = $"{layout.Home} — {resolution.Source}";
-            List<string> details = new List<string> { $"from {resolution.Source}" };
+            List<string> details = [$"from {resolution.Source}"];
             try
             {
                 if (!Directory.Exists(layout.Home))
@@ -557,7 +564,7 @@ public sealed class PreflightPipeline
         /// <param name="layout">The home that resolved.</param>
         private List<string> NotWritableAdvice(PreflightLayout layout)
         {
-            List<string> lines = new List<string> { $"{layout.Home} came from {_homeSource} and cannot be written to" };
+            List<string> lines = [$"{layout.Home} came from {_homeSource} and cannot be written to"];
             if (_perUserHome is not { Length: > 0 } perUser)
             {
                 lines.Add(
@@ -614,12 +621,37 @@ public sealed class PreflightPipeline
 
             _installed = TreeStatus.Read(Layout.DataDirectory);
 
+            // The Mac edition is OPTIONAL input: its search never fails the step, and finding
+            // nothing is the normal case.
+            List<string> macNotes = [];
+            try
+            {
+                _mac = MacEditionInputs.Scan(zones);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                           or InvalidDataException or NotSupportedException)
+            {
+                _mac = MacEditionSet.Empty;
+                macNotes.Add($"the Mac edition search stopped: {ex.Message}");
+            }
+
             int found = FoundRequired();
-            List<string> details = new List<string>();
+            List<string> details = [];
             foreach (InputFile file in Inputs.Files)
             {
                 details.Add($"{file.Name,-12} {Show(file.Provenance)}");
             }
+
+            details.Add($"Mac edition: {_mac.Describe(Show)}");
+            foreach (MacInput fork in _mac.Inputs)
+            {
+                details.Add($"  {fork.Name,-22} {Show(fork.Provenance)}");
+            }
+
+            details.AddRange(macNotes);
+            details.AddRange(_mac.Diagnostics
+                .Where(d => d.Kind is not MacDiagnosticKind.Duplicate)
+                .Select(d => $"  [mac {d.Kind}] {Show(d.Provenance)} — {d.Message}"));
 
             int duplicates = Inputs.Diagnostics.Count(d => d.Kind == InputDiagnosticKind.Duplicate);
             if (duplicates > 0)
@@ -655,6 +687,11 @@ public sealed class PreflightPipeline
                     .Count();
                 summary = $"{found} of {KnownDistributions.RequiredNames.Count} files" +
                           (archives > 0 ? $" in {archives} zip{(archives == 1 ? string.Empty : "s")}" : string.Empty);
+            }
+
+            if (!_mac.IsEmpty)
+            {
+                summary += $" · Mac {string.Join(" + ", _mac.Graphics.Select(g => g.DisplayClass!.Label))}";
             }
 
             StepState state = found == KnownDistributions.RequiredNames.Count && notes.Count == 0
@@ -701,7 +738,7 @@ public sealed class PreflightPipeline
                 return;
             }
 
-            List<string> failure = new List<string>();
+            List<string> failure = [];
             if (found == 0 && GameLocation is { } given)
             {
                 failure.Add($"--game {given} holds no game files (folders and zips inside it are searched)");
@@ -730,15 +767,19 @@ public sealed class PreflightPipeline
         }
 
         // What the search met but could not use: archives it cannot open, broken zips, unreadable files.
+        // A disk image the Mac-edition search DID open is not something to extract: its note goes.
         private List<InputDiagnostic> ArchiveNotes() =>
         [
-            .. Inputs.Diagnostics.Where(d => d.Kind is not (InputDiagnosticKind.Duplicate or InputDiagnosticKind.WrongContent)),
+            .. Inputs.Diagnostics.Where(d =>
+                d.Kind is not (InputDiagnosticKind.Duplicate or InputDiagnosticKind.WrongContent)
+                && !(d.Kind == InputDiagnosticKind.UnsupportedArchive
+                     && _mac.RecognisedContainers.Contains(d.Provenance, StringComparer.Ordinal))),
         ];
 
         // Missing names, wrong-content notes and the hash lines a person can paste into an issue.
         private List<string> Problems(IReadOnlyList<InputDiagnostic> wrong)
         {
-            List<string> lines = new List<string>();
+            List<string> lines = [];
             // With nothing found at all, "put the files here" says it; seven "missing" lines add nothing.
             if (FoundRequired() > 0)
             {
@@ -771,7 +812,7 @@ public sealed class PreflightPipeline
 
         private void DecideBuild()
         {
-            List<string> reasons = new List<string>();
+            List<string> reasons = [];
             if (options.Rebuild)
             {
                 reasons.Add("--rebuild was given");
@@ -799,7 +840,35 @@ public sealed class PreflightPipeline
                 return recorded is null || located is null
                     || !string.Equals(recorded.Sha256, located.Sha256, StringComparison.OrdinalIgnoreCase);
             }),
+            .. DifferingMacInputs(manifest),
         ];
+
+        // A Mac fork dropped in since the build, one taken away, or one whose resources changed (compared by
+        // the build-independent resource digest, so the CD fork and an extracted .sit fork count as the same).
+        private List<string> DifferingMacInputs(TransformManifest manifest)
+        {
+            List<string> differing = [];
+            foreach (MacForkRole role in Enum.GetValues<MacForkRole>())
+            {
+                MacInputRecord? recorded = manifest.MacInputs.FirstOrDefault(m => m.Role == role);
+                MacInput? located = _mac.Find(role);
+                if (recorded is null && located is not null)
+                {
+                    differing.Add($"{located.Name} (new)");
+                }
+                else if (recorded is not null && located is null)
+                {
+                    differing.Add($"{recorded.Name} (gone)");
+                }
+                else if (recorded is not null && located is not null
+                         && !string.Equals(recorded.ResourceDigest, located.ResourceDigest, StringComparison.OrdinalIgnoreCase))
+                {
+                    differing.Add(located.Name);
+                }
+            }
+
+            return differing;
+        }
 
         // ---------------------------------------------------------------------------------- 4 Decode
 
@@ -877,7 +946,7 @@ public sealed class PreflightPipeline
         private void Transform()
         {
             Board.Start(PreflightStep.Transform, "starting");
-            List<string> notes = new List<string>();
+            List<string> notes = [];
             TransformManifest manifest;
             try
             {
@@ -889,7 +958,7 @@ public sealed class PreflightPipeline
                 manifest = TransformPipeline.Run(
                     Inputs,
                     Layout.TemporaryDataDirectory,
-                    new TransformPipelineOptions(),
+                    new TransformPipelineOptions(MacEdition: _mac),
                     unit =>
                     {
                         if (unit.Kind == TransformProgressKind.Note)
@@ -910,18 +979,20 @@ public sealed class PreflightPipeline
             }
 
             _built = manifest;
-            List<string> details = new List<string>
-            {
+            List<string> details =
+            [
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{manifest.Outputs.Count} outputs: {manifest.Count(OutputFidelity.Exact)} exact, " +
                     $"{manifest.Count(OutputFidelity.Canonical)} canonical, {manifest.Count(OutputFidelity.Lossy)} lossy, " +
                     $"{manifest.Count(OutputFidelity.Generated)} generated, {manifest.Count(OutputFidelity.Unverified)} unverified"),
+
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"information: {manifest.UnknownBytes:N0} unknown bytes, {manifest.UnexplainedBytes:N0} unexplained, " +
-                    $"{manifest.CodeBytes:N0} recorded code"),
-            };
+                    $"{manifest.CodeBytes:N0} recorded code")
+
+            ];
             details.AddRange(notes.Select(n => $"note: {n}"));
             Board.End(
                 PreflightStep.Transform,
@@ -938,7 +1009,7 @@ public sealed class PreflightPipeline
             VerifyReport report;
             try
             {
-                report = new TreeVerifier(Layout.TemporaryDataDirectory, _built!, Inputs).Verify();
+                report = new TreeVerifier(Layout.TemporaryDataDirectory, _built!, Inputs, _mac).Verify();
             }
             catch (Exception ex) when (TreeLoader.IsLoadError(ex))
             {
@@ -948,7 +1019,8 @@ public sealed class PreflightPipeline
 
             if (report.Issues.Count == 0)
             {
-                Board.End(PreflightStep.Verify, StepState.Ok, $"{report.Checked} round trips closed");
+                string mac = report.MacResources > 0 ? $" · {report.MacResources} Mac resources" : string.Empty;
+                Board.End(PreflightStep.Verify, StepState.Ok, $"{report.Checked} round trips closed{mac}", report.Lines);
                 return;
             }
 
@@ -995,7 +1067,7 @@ public sealed class PreflightPipeline
                 bool canRebuild = _mode == Mode.Cached && OriginalsUsable && !_rebuilt;
                 if (!canRebuild)
                 {
-                    List<string> details = new List<string> { $"{first.Document}: {first.Reason}" };
+                    List<string> details = [$"{first.Document}: {first.Reason}"];
                     if (_mode == Mode.TreeOnly)
                     {
                         details.Add("the originals are not available, so the tree cannot be rebuilt");
@@ -1038,7 +1110,7 @@ public sealed class PreflightPipeline
             }
 
             _tree = result.Tree;
-            List<string> lines = new List<string>();
+            List<string> lines = [];
             if (rebuildLine is not null)
             {
                 lines.Add(rebuildLine);
@@ -1067,13 +1139,13 @@ public sealed class PreflightPipeline
             int diffs = placements.Count(p => p.Source == MarkingPlacementSource.Diff);
             int fullFiles = placements.Count(p => p.Source == MarkingPlacementSource.FullFile);
             List<MarkingResolution> mismatched = placements.Where(p => !p.BaseMatches).ToList();
-            List<string> details = new List<string>
-            {
+            List<string> details =
+            [
                 $"conditioning: {meshes.Welds.Count} welds, {meshes.Sheets.Count} sheets, {meshes.Decals.Count} decals",
                 $"markings: {markings.Names.Count} pictures, font {(markings.Font is null ? "missing" : "loaded")}",
-                // That count included the full files; the three numbers are now separate.
-                $"markings: {diffs} classes placed from diffs, {fullFiles} full-file overrides, {mismatched.Count} base mismatches",
-            };
+                // Diffs, full-file overrides and base mismatches are counted separately.
+                $"markings: {diffs} classes placed from diffs, {fullFiles} full-file overrides, {mismatched.Count} base mismatches"
+            ];
             details.AddRange(mismatched.Select(p => $"base mismatch: {p.Class}: {p.BaseMismatch}"));
 
             // A diff made against an older base still resolved; the look may have drifted, so it is a warning.
@@ -1096,8 +1168,8 @@ public sealed class PreflightPipeline
             }
 
             StepState state = StepState.Ok;
-            List<string> parts = new List<string>();
-            List<string> details = new List<string>();
+            List<string> parts = [];
+            List<string> details = [];
             foreach (IUserStateCheck check in options.UserStateChecks)
             {
                 UserStateOutcome outcome;

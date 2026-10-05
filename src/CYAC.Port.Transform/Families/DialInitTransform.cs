@@ -12,7 +12,7 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 6 aircraft × 10 instruments × 72 bytes (<see cref="DialInitDecoder"/>).  only its authored half
+/// 6 aircraft × 10 instruments × 72 bytes (<see cref="DialInitDecoder"/>).  Only its authored half
 /// is in the file — the engine-filled half (needle rects, backing-buffer descriptor, draw callback,
 /// time accumulator) is zero in all 60 shipped records and is emitted only if a file ever carries
 /// something there.

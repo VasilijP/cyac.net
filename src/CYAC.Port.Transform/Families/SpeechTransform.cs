@@ -13,7 +13,7 @@ namespace CYAC.Port.Transform.Families;
 /// <para>
 /// The asset is an 8-byte BIG-ENDIAN header <c>{u16 mode, u32 len, u16 rate}</c> followed by the
 /// sample stream — read from its consumer, <c>BLASTER.SP</c>'s <c>play</c> export
-/// (<see cref="SndSpeech"/>; Every shipped clip is mode 0 (unsigned 8-bit PCM) at 7,168 Hz, and its
+/// (<see cref="SndSpeech"/>).  Every shipped clip is mode 0 (unsigned 8-bit PCM) at 7,168 Hz, and its
 /// body is exactly the declared length — so the WAV carries the samples losslessly and the JSON
 /// carries mode, rate and the declared length, which together re-emit the asset byte for byte.
 /// </para>

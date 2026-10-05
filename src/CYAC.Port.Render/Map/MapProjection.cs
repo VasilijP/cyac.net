@@ -5,16 +5,15 @@ namespace CYAC.Port.Render.Map;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The original's own projection is <c>gfx_viewport_world_to_screen @image@0x1EB74</c> (P320:
-/// "2D orthographic, no perspective divide"), and it is the map's ONLY projector — the briefing-map
+/// The original's own projection is <c>gfx_viewport_world_to_screen @image@0x1EB74</c> (2-D
+/// orthographic, no perspective divide), and it is the map's ONLY projector — the briefing-map
 /// cluster's four call sites are its whole world:
 /// <c>briefing_map_mesh_and_symbol_draw @image@0x1E823</c> (the player's heading cross),
 /// <c>briefing_map_screen_label_draw_iter @image@0x1E955</c> (the waypoint dots) and
 /// <c>briefing_map_screen_obj_line_draw @image@0x1EA8D</c> twice (a course line's two ends).
 /// </para>
 /// <para><b>The law, byte for byte.</b> With <c>hi(v)</c> the HIGH word of an <c>i32</c> world coordinate
-/// — the arena keeps <c>world &lt;&lt; 8</c>, so one hi unit is <b>256 world units</b> (
-/// "the 2D map works in world»16 units"):
+/// — the arena keeps <c>world &lt;&lt; 8</c>, so one hi unit is <b>256 world units</b>:
 /// </para>
 /// <code>
 ///   sx = [0xE634] + ((hi(x) − [0xE824]) · 4 · 125/100) &gt;&gt; (10 − zoomShift)   image@0x1EB79..0x1EBF5
@@ -31,7 +30,7 @@ namespace CYAC.Port.Render.Map;
 /// <para>
 /// The port keeps the SPAN and drops the pixel grid: at zoom level <c>N</c> the window shows the same
 /// world rectangle the 1991 screen showed, so a 1920-wide window is the same map at six times the sampling
-/// (<see cref="ForZoomLevel"/>).  Geometry is <c>double</c> (the anti-shimmer law).
+/// (<see cref="ForZoomLevel"/>).  Geometry is <c>double</c>.
 /// </para>
 /// </remarks>
 /// <param name="OriginX">The world X the map is centred on.</param>
@@ -85,8 +84,8 @@ public readonly record struct MapProjection(
     /// <param name="height">Its height.</param>
     /// <remarks>
     /// The window shows the world rectangle the 320-column screen showed, whatever its size: the
-    /// scale is multiplied by <c>width / 320</c>.  Representing, not reproducing — the same choice
-    /// the cockpit layer makes with its design space (<c>CockpitScale</c>).
+    /// scale is multiplied by <c>width / 320</c> — the same choice the cockpit layer makes with its
+    /// design space (<c>CockpitScale</c>).
     /// </remarks>
     public static MapProjection ForZoomLevel(
         double originX, double originZ, int zoomLevel, int width, int height)
@@ -111,7 +110,7 @@ public readonly record struct MapProjection(
     /// The original has no "fit": its map is always the player's own position at one of six zoom
     /// levels, clamped to the scene's bounds (<c>image@0x1E55D..0x1E721</c>).  Framing the mission is
     /// the mission EDITOR's idea (<c>MapCanvas.FitToContent</c>), and it is what a player opening the
-    /// map first wants to see.  Labelled deviation D2.
+    /// map first wants to see.
     /// </remarks>
     public static MapProjection Fit(
         double minX, double minZ, double maxX, double maxZ, int width, int height,

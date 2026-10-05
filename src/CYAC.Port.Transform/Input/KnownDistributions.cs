@@ -8,14 +8,14 @@ namespace CYAC.Port.Transform.Input;
 public sealed record KnownFile(long Size, string Sha256);
 
 /// <summary>
-/// A recognised set of shipping originals — the P0 "hash manifest" gate.
+/// A recognised set of shipping originals — the hash-manifest gate.
 /// </summary>
 /// <param name="Id">A stable identifier written into <c>manifest.json</c>.</param>
 /// <param name="Description">A human sentence naming the release this set came from.</param>
 /// <param name="Files">Required files, keyed by lower-case file name.</param>
 /// <param name="L1ImageSha256">
 /// The SHA-256 of the layer-1 program image the static unpacker must produce from this set's
-/// <c>yeager.exe</c> at load segment 0x1000 — the project's reference artefact.
+/// <c>yeager.exe</c> at load segment 0x1000.
 /// </param>
 /// <param name="L1ExeSha256">
 /// The SHA-256 of the reconstructed loadable executable for the same image.  Checking it proves the
@@ -37,10 +37,8 @@ public sealed record KnownDistribution(
 /// shipping game bytes, and a hash is neither reversible nor a copy.
 /// </para>
 /// <para>
-/// The project's own copy is CYAC v1.0 (project memory "CYAC has 3 DOS versions; ours is most
-/// likely v1.0"; the second independent copy checked hashes identically for every file
-/// except <c>yeager.cfg</c>, which is a save — project memory ".lib + yeager.exe verified intact").
-/// Adding a version means adding an entry here, never relaxing the check.
+/// The recognised set is CYAC v1.0 for DOS; two independent copies hash identically for every
+/// file except <c>yeager.cfg</c>, which is a save.  Adding a version means adding an entry here, never relaxing the check.
 /// </para>
 /// </remarks>
 public static class KnownDistributions
@@ -64,7 +62,7 @@ public static class KnownDistributions
     [
         new KnownDistribution(
             "cyac-1.0-project-reference",
-            "Chuck Yeager's Air Combat (EA, 1991), DOS v1.0 — this project's reference copy.",
+            "Chuck Yeager's Air Combat (EA, 1991), DOS v1.0 — the reference copy.",
             new Dictionary<string, KnownFile>(StringComparer.OrdinalIgnoreCase)
             {
                 ["yeager.exe"] = new(184_310, "a97e65866f30abfc90513e1724fd8185341dd1a9430f6a62862fa9e9f294f83a"),

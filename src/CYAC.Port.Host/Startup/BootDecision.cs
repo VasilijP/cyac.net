@@ -16,13 +16,13 @@ internal readonly record struct BootPlan(bool ShowsDashboard, PreflightLayout? L
 /// </summary>
 /// <remarks>
 /// The dashboard belongs to the WINDOWED DEFAULT path alone.  A run that names its own data tree, a
-/// headless run, a replay, a scene re-render and the console check are what they were; so is a run
-/// for which no home folder resolves at all, where <c>DataLocator</c>'s own search still finds a
-/// tree.  Direct mode (<c>--mission</c>, <c>--test-flight</c>, <c>--custom</c>) does go through the
+/// headless run, a replay or movie export, a scene re-render and the console check are what they
+/// were; so is a run for which no home folder resolves at all, where <c>DataLocator</c>'s own search
+/// still finds a tree.  Direct mode (<c>--mission</c>, <c>--test-flight</c>, <c>--custom</c>) does go through the
 /// dashboard: the sortie simply starts after Ready instead of the menu.
 /// </remarks>
 /// <remarks>
-/// "no home folder resolves" is now the rare case it should be: the rules end at the executable's
+/// "No home folder resolves" is the rare case: the rules end at the executable's
 /// own folder and the per-user folder, so a released game always has a home.  It remains reachable
 /// — a platform that says nothing about where a user's files live, and a read-only executable
 /// folder, leave nothing to resolve.
@@ -42,6 +42,16 @@ internal static class BootDecision
         if (options.Headless)
         {
             return "--headless renders frames, not a window";
+        }
+
+        if (options.Movie is not null)
+        {
+            return "--movie renders a recorded sortie offline";
+        }
+
+        if (options.ReplayLog is not null)
+        {
+            return "--replay-log replays a recorded sortie";
         }
 
         if (options.Replay)

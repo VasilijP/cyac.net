@@ -44,12 +44,11 @@ public enum CreateMissionPicker
 /// <para>
 /// <b>The screen IS the form.</b>  It owns the original's own state — the stride-2 value array
 /// <c>g_create_mission_value_array [0xC2E4]</c> and its pair count <c>[0xC2E2]</c> — and every
-/// transition below is one the bytes state.  <see cref="Picks"/> inverts the array into C1's
+/// transition below is one the bytes state.  <see cref="Picks"/> inverts the array into a
 /// <see cref="CustomMissionPicks"/> once the cascade reaches <see cref="CreateMissionPicker.Done"/>.
 /// </para>
 /// <para>
-/// <b>Every number here was measured off captured frames of the original</b>, which the rules
-/// below rebuild and diff at 1×.
+/// <b>Every number here agrees with captured frames of the original</b> at 1×.
 /// </para>
 /// <para>
 /// <b>The port commits a row at once.</b> The original runs two more frames after a commit (<c>SI =
@@ -104,7 +103,7 @@ public sealed class CreateMissionScreen : FrontEndScreen
 
     /// <summary>
     /// Its right edge (<c>push 0xF0</c> @<c>image@0x27E61</c>): the usable width is
-    /// <c>SentenceRight − SentenceX</c> = 219, which the atlas brackets to 213..220.
+    /// <c>SentenceRight − SentenceX</c> = 219 (captured frames of the original bracket it to 213..220).
     /// </summary>
     public const int SentenceRight = 0xF0;
 
@@ -141,8 +140,8 @@ public sealed class CreateMissionScreen : FrontEndScreen
     /// </summary>
     /// <remarks>
     /// Its X is the ARGUMENT of <c>panel_divider_stripe_draw(0x96)</c> (<c>image@0x276FF</c>):
-    /// <c>0x96</c> is 150, exactly where the frames put the stripe.  The decoded file reads that
-    /// word as a <c>colour_idx</c>; it is a column (reported).
+    /// <c>0x96</c> is 150, exactly where the frames put the stripe — the word is a column, not a
+    /// colour index.
     /// </remarks>
     public static readonly (int X, int Y, int Height) Divider = (0x96, 168, 19);
 
@@ -464,8 +463,8 @@ public sealed class CreateMissionScreen : FrontEndScreen
 
     /// <summary>Esc is <c>Exit</c>: back to CHOOSE ACTIVITY with nothing remembered.</summary>
     /// <remarks>
-    /// Widget 1's accelerator byte is <c>0x1B</c> (<c>image@0x40976</c>), and
-    /// a captured frame of the original is CHOOSE ACTIVITY.
+    /// Widget 1's accelerator byte is <c>0x1B</c> (<c>image@0x40976</c>), and in the original it
+    /// returns to CHOOSE ACTIVITY.
     /// </remarks>
     protected override FrontEndCommand Back() => FrontEndCommand.Ok;
 
@@ -742,11 +741,11 @@ public sealed class CreateMissionScreen : FrontEndScreen
     /// Left / Right move by a whole COLUMN and wrap through the grid's empty corner.
     /// </summary>
     /// <remarks>
-    /// Measured: from Yak-9 (row 16 = column 3, slot 1) <c>Right</c> lands on B-29 (row 1 = column
+    /// From Yak-9 (row 16 = column 3, slot 1) <c>Right</c> lands on B-29 (row 1 = column
     /// 0, slot 1) and <c>Left</c> on MiG-15 (row 11); from MiG-17 (row 12 = column 2, slot 2)
     /// <c>Right</c> lands on B-52 (row 2) because column 3 has no slot 2 — i.e. the step is
     /// <c>(row ± items_per_col) mod (columns × items_per_col)</c>, repeated until it lands on a row
-    /// that exists (verified on the original's screen).
+    /// that exists (as on the original's screen).
     /// </remarks>
     /// <param name="by">−1 for Left, +1 for Right.</param>
     private void StepColumn(int by)

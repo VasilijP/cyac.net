@@ -16,8 +16,8 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Structure of record: the LOD-faithful decode in <c>CYAC.Formats.Mesh.MeshDecoder</c>,
-/// oracle-verified against the engine's own boot dumps for all 110 LODs of all 64 slots;
+/// The structures follow the LOD-faithful decode in <c>CYAC.Formats.Mesh.MeshDecoder</c>, which
+/// matches the engine's own loaded state for all 110 LODs of all 64 slots.
 /// </para>
 /// <para>
 /// <b>What this codec adds over the decoders.</b> The decoders answer "what does this mesh look
@@ -85,9 +85,9 @@ internal static class ExeMeshCodec
     /// which three later sites in the same cluster read back.
     /// </para>
     /// <para>
-    /// The always-word reading put ELEVEN of the tree's 23 inline LODs outside their own class box,
-    /// and H8 §11 traced the ejected canopy's screen-filling cyan polygon to exactly that.  Decoding
-    /// the eleven at stride 3 makes all 23 equal the oracle-verified <c>.PNT</c> block, 23/23.
+    /// An always-word reading puts ELEVEN of the tree's 23 inline LODs outside their own class box
+    /// (it shows as the ejected canopy's screen-filling cyan polygon).  Decoding the eleven at
+    /// stride 3 makes all 23 equal the matching <c>.PNT</c> block.
     /// </para>
     /// </remarks>
     public const int InlineVertexByteFlag = 0x0400;
@@ -203,7 +203,7 @@ internal static class ExeMeshCodec
 
         // A DGROUP-resident object embeds its LOD-0 descriptor in the record itself, so the record's
         // length is where that descriptor starts: +0x50, or +0x60 for the two mountain classes whose
-        // +0x48 block displaces it (T5 §"class records", B3 §4).
+        // +0x48 block displaces it.
         int slotBytes = SlotBytes;
         if (geometrySegment == 0 && lodPointers[0] - dgroup is 0x50 or 0x60)
         {
@@ -272,8 +272,8 @@ internal static class ExeMeshCodec
         // its mesh may go, so an extracted vertex outside it is a DECODE FAULT, not a datum.  This
         // is the transform-side twin of MeshLibrary's load-time clamp and it is a THROW, not a
         // census: the transform reads one fixed input, so a violation can only mean the extraction
-        // is wrong — which is exactly what the always-word inline-vertex stride was (11 LODs, 905
-        // out-of-box components, before an earlier pass read the stride from the flags word).
+        // is wrong — as an always-word inline-vertex stride would be (11 LODs, 905 out-of-box
+        // components).
         foreach (string fault in InlineVertexBoxFaults(basename, slot, lods))
         {
             throw new InvalidDataException(fault);
@@ -283,7 +283,7 @@ internal static class ExeMeshCodec
         ExeMeshDto dto = Document(basename, index, slot, lods, unknown);
         byte[] document = Serialise(dto);
 
-        // Law L4, measured: re-encode every structure and keep whatever does not come back.
+        // Every byte is accounted for: re-encode every structure and keep whatever does not come back.
         List<ExeSlice> slices = BuildSlices(dto);
         foreach (ExeSlice slice in slices)
         {
@@ -467,7 +467,7 @@ internal static class ExeMeshCodec
     /// The image offset of a LOD's face descriptor, or -1 when the slot has no such LOD.
     /// </summary>
     /// <remarks>
-    /// The presence rule is B3's, validated against the engine for all 64 slots / 110 LODs
+    /// The presence rule, which matches the engine for all 64 slots / 110 LODs
     /// (<c>MeshDecoder.LodHeaderImageOff</c>): a non-zero pointer is always live; pointer 0 means
     /// "no LOD", EXCEPT a blob-resident object's LOD-0, which legitimately sits at blob offset 0 and
     /// is told apart by the ground descriptor's zero pad at +0x02..+0x05.
@@ -503,7 +503,7 @@ internal static class ExeMeshCodec
     }
 
     // The six shape primitives the engine dispatches on (poly[0] & 7) through the [0x7C0] jump
-    // table;
+    // table.
     private static bool TryReadRecord(
         byte[] image, int at, out ExeMeshRecordDto record, out int stride)
     {
@@ -625,8 +625,10 @@ internal static class ExeMeshCodec
                 return;
             }
 
-            // bit2 = "this leaf owns a 9-byte ARTICULATION BLOCK", which follows its face list. 16
-            // blocks, 144 B, all six flyable aircraft).
+            // bit2 = "this leaf owns a 9-byte ARTICULATION BLOCK", which follows its face list.
+            // The prepare callback writes the landing-gear angle into one of the block's three Euler
+            // words and the mesh JIT rotates the named vertex run about the pivot (16 blocks, 144 B,
+            // all six flyable aircraft).
             int block = at + 2 + (count * 2);
             ExeMeshArticulationDto? articulation = null;
             if ((tag & 4) != 0 && block + ArticulationBytes <= image.Length)
@@ -990,7 +992,7 @@ internal static class ExeMeshCodec
                 "come from the object's .PNT (meshes/<name>.json) except where the descriptor's +0x06 " +
                 "far pointer names an inline array, which is then given here. `unknown` holds every " +
                 "byte inside these structures the model does not name, keyed by image offset - the " +
-                "law-L4 burn-down, measured by re-encoding and diffing, never asserted.",
+                "unknown-byte count, measured by re-encoding and diffing, never asserted.",
             Basename = basename,
             RegistryIndex = index,
             Slot = slot,

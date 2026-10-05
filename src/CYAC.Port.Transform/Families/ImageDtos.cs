@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace CYAC.Port.Transform.Families;
 
 // Wire formats of the image side-cars.  In every one of them the sibling .png holds the PIXEL
-// INDICES (transform-plan L5) and this document holds everything else the inverse needs, so the two
+// INDICES and this document holds everything else the inverse needs, so the two
 // files together reproduce the stored asset byte for byte.
 
 /// <summary>Where an image's palette came from (see <see cref="ImagePalettes"/>).</summary>

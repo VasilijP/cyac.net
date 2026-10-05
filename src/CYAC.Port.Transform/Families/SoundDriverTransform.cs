@@ -13,7 +13,7 @@ namespace CYAC.Port.Transform.Families;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Law L6 — code is not data.</b> These modules are 8086 machine code that the engine loads from
+/// <b>Code is not data.</b> These modules are 8086 machine code that the engine loads from
 /// the archive and far-calls blind. The transform does not convert them: it records the body and
 /// publishes the ABI, which is what the port consumes (the port re-implements the drivers; it never
 /// runs these bytes). Their bytes are counted as <c>code</c>, not as unknown and not as unexplained —
@@ -46,7 +46,7 @@ public sealed class SoundDriverTransform : IFamilyTransform
     /// <inheritdoc/>
     public string TreeDescription =>
         "`audio/drivers/<name>.json` — a loadable .DRV music driver or .SP speech backend: its " +
-        "container header, its export/command ABI and what the project knows about it. The body is " +
+        "container header, its export/command ABI and what is known about it. The body is " +
         "8086 MACHINE CODE and is recorded verbatim in `<name>.code.bin`, never converted; " +
         "the port re-implements these drivers rather than running them.";
 
@@ -275,7 +275,7 @@ public sealed class SoundDriverTransform : IFamilyTransform
                      "overwritten by init's arguments when those are non-zero",
         "adlib" => "param0 = the OPL2 register port (0x388)",
         _ => "the two words init overwrites with its arguments when those are non-zero; this device's " +
-             "use of them is not documented in the project",
+             "use of them is not documented",
     };
 
     private static string MusicDriverDevice(string stem) => stem.ToLowerInvariant() switch

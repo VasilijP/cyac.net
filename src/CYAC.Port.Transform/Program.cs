@@ -2,7 +2,7 @@ using CYAC.Port.Transform;
 using CYAC.Port.Transform.Cli;
 
 // cyac-transform — thin console shell.  All behaviour lives in TransformRunner so it is reachable
-// from CYAC.Port.Transform.Tests without a process.  Plan.
+// without a process.
 
 if (!CommandLine.TryParse(args, out TransformOptions? options, out string? error))
 {

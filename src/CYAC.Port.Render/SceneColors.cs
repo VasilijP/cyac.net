@@ -5,7 +5,7 @@ namespace CYAC.Port.Render;
 /// <param name="G">Green.</param>
 /// <param name="B">Blue.</param>
 /// <remarks>
-/// The port renders in true colour (D2), so a colour is an RGB triple, not a palette index.  Where
+/// The port renders in true colour, so a colour is an RGB triple, not a palette index.  Where
 /// a colour comes from the game's own VGA palette its 6-bit DAC components are widened by
 /// <see cref="FromVga6"/>.
 /// </remarks>
@@ -29,7 +29,7 @@ public readonly record struct Rgb24(byte R, byte G, byte B)
 }
 
 /// <summary>
-/// The two colours the scaffold horizon fills, and where they come from.
+/// The two colours the horizon fills, and where they come from.
 /// </summary>
 /// <param name="Sky">Everything above the horizon line.</param>
 /// <param name="Ground">Everything below it.</param>
@@ -40,14 +40,14 @@ public readonly record struct Rgb24(byte R, byte G, byte B)
 /// to cite.
 /// </para>
 /// <para>
-/// The two values come from PRIMARY runtime evidence instead: in captured frames of the original
+/// The two values come from captured frames of the original instead: in them
 /// the sky pixels are all exactly <c>#008EE7</c> and the grass-green ground is <c>#71B600</c>; both are exact 6→8 widenings of entries in the shipped VGA palette
 /// (<c>asset:1a/palette</c> → <c>data/palettes/palette.json</c>): <b>index 120</b> (and its duplicate
 /// 224) = <c>(0, 35, 57)</c> = sky, <b>index 254</b> = <c>(28, 45, 0)</c> = ground.
 /// </para>
 /// <para>
-/// <b>(open)</b> The ground colour is theatre-dependent — the Edwards desert of
-/// a captured frame of the original shows a pale sand instead
+/// <b>(open)</b> The ground colour is theatre-dependent — a captured frame of the original over
+/// the Edwards desert shows a pale sand instead
 /// (<c>#D7DBCB</c> / <c>#C7D3A6</c>), and which mesh or theatre datum selects it is still open.
 /// </para>
 /// </remarks>
@@ -75,18 +75,17 @@ public readonly record struct SceneColors(
     /// segment <c>0x4493</c> offset 0 = <c>image@0x34930</c>:
     /// <c>00 FE FE FD FD FC FC … E1 E1 E0 E0 00</c> — indices <c>0xFE</c> (254) down to <c>0xE0</c>
     /// (224), each repeated twice.  Its only reference image-wide is <c>image@0x18C7C</c>
-    /// (<c>mov cx,0x4493</c>) inside the <c>g_dithered_horizon_flag [0x781]</c> arm (§3b,
-    /// <c>image@0x18C10</c>) of <c>mesh_billboard_bbox_fill @image@0x1892C</c>, which hands it to
+    /// (<c>mov cx,0x4493</c>) inside the <c>g_dithered_horizon_flag [0x781]</c> arm
+    /// (<c>image@0x18C10</c>) of <c>mesh_billboard_bbox_fill @image@0x1892C</c>, which hands it to
     /// <c>gfx_scaled_span_dispatch @image@0x18EA6</c> → the twin rasterisers
     /// <c>gfx_span_fill_ega_scaled @image@0x17D1A</c> / <c>gfx_sprite_blit_scanline_ega
-    /// @image@0x1799E</c> that:1841 already calls "the SKY/GROUND HORIZON
-    /// GRADIENT".
+    /// @image@0x1799E</c> — the sky/ground horizon gradient.
     /// </para>
     /// <para>
     /// The anchors are exact: palette <b>224</b> is byte-identical to palette 120 (the pinned sky) and
     /// palette <b>254</b> is the pinned ground, so the ramp runs sky → near-white → grass with no
     /// discontinuity at either end.  In true colour the port interpolates the same 31 anchors instead
-    /// of stepping them (represent, don't reproduce).
+    /// of stepping them.
     /// </para>
     /// </remarks>
     public const int RampFirstPaletteIndex = 224;

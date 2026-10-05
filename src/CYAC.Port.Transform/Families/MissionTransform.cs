@@ -15,7 +15,7 @@ namespace CYAC.Port.Transform.Families;
 /// interpreter <c>wld_or_s_asset_parser @image@0x096F2</c>); the authoring model on top of it is
 /// <see cref="SDataModel"/>, whose synthesizer derives every framing field from content, so the
 /// document holds mission CONTENT and can never carry a stale offset.  Both halves are proven
-/// byte-exact over all 54 shipping containers by their own self-tests, and this transform re-proves
+/// byte-exact over all 54 shipping containers, and this transform re-proves
 /// it per asset before it writes anything (<c>Forward</c> rebuilds from the document it just wrote
 /// and compares).
 /// </para>
@@ -28,7 +28,7 @@ namespace CYAC.Port.Transform.Families;
 /// <c>hex</c> and it is taken verbatim, so a document the model itself produced is still accepted.
 /// </para>
 /// <para>
-/// <b>Law L6 — code is not data.</b>  The trailer module is native x86 (the mission's win rules,
+/// <b>Code is not data.</b>  The trailer module is native x86 (the mission's win rules,
 /// briefing and debrief text).  It stays in <c>data.trailer[].module_hex</c> exactly as it ships;
 /// what this transform adds is its SEMANTIC form: the five exports, the briefing text, the win-rule
 /// rule lines, the named editable immediates (which the inverse writes back into the code, so
@@ -140,7 +140,7 @@ public sealed class MissionTransform : IFamilyTransform
 
         byte[] json = System.Text.Encoding.UTF8.GetBytes(document.ToJsonString(SDataModel.JsonOptions));
 
-        // Law L3, per asset and before anything is written: rebuild from the document just composed
+        // Every transform proves its inverse — per asset and before anything is written: rebuild from the document just composed
         // and demand the original bytes back.  A family that cannot prove itself here declines, and
         // the runner carries the asset raw rather than shipping an unverifiable claim.
         byte[] rebuilt = ToBytes(json);

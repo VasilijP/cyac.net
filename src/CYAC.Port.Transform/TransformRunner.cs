@@ -12,7 +12,7 @@ namespace CYAC.Port.Transform;
 /// class prints it.
 /// </summary>
 /// <remarks>
-/// Plan of record: (the data tree) and §4 (the tool).  every read goes through the located
+/// The originals may be a directory or a zip, found by content; every read goes through the located
 /// <see cref="InputFile"/>s, never a path.
 /// </remarks>
 public sealed class TransformRunner
@@ -56,7 +56,7 @@ public sealed class TransformRunner
         }
     }
 
-    /// <summary>Prints the input hash manifest for the originals at a location (the P0 deliverable).</summary>
+    /// <summary>Prints the input hash manifest for the originals at a location.</summary>
     /// <param name="originalDirectory">A directory or a <c>.zip</c>, searched recursively.</param>
     public int RunHashes(string originalDirectory)
     {
@@ -100,7 +100,10 @@ public sealed class TransformRunner
     {
         ArgumentNullException.ThrowIfNull(options);
         InputSet inputs = InputSet.Scan(options.OriginalDirectory!);
-        PrintDiagnostics(inputs);
+        MacEditionSet mac = options.NoMac
+            ? MacEditionSet.Empty
+            : MacEditionInputs.Scan([options.OriginalDirectory!]);
+        PrintDiagnostics(inputs, mac.RecognisedContainers);
 
         if (!inputs.IsComplete)
         {
@@ -141,6 +144,17 @@ public sealed class TransformRunner
             _out.WriteLine($"    {file.Name,-12} ← {file.Provenance}");
         }
 
+        _out.WriteLine($"  mac       : {(options.NoMac ? "not searched (--no-mac)" : mac.Describe())}");
+        foreach (MacInput fork in mac.Inputs)
+        {
+            _out.WriteLine($"    {fork.Name,-22} ← {fork.Provenance}");
+        }
+
+        foreach (MacDiagnostic diagnostic in mac.Diagnostics)
+        {
+            _out.WriteLine($"  note      : [mac {diagnostic.Kind}] {diagnostic.Provenance} — {diagnostic.Message}");
+        }
+
         _out.WriteLine($"  data tree : {dataDirectory}");
         _out.WriteLine($"  distribution: {inputs.Distribution?.Id ?? "UNRECOGNISED (--allow-unknown-version)"}");
         _out.WriteLine($"  families  : {string.Join(", ", registry.SelectedNames)}");
@@ -148,7 +162,7 @@ public sealed class TransformRunner
         TransformManifest manifest = TransformPipeline.Run(
             inputs,
             dataDirectory,
-            new TransformPipelineOptions(options.Only, options.AllowUnknownVersion),
+            new TransformPipelineOptions(options.Only, options.AllowUnknownVersion, mac),
             progress =>
             {
                 // A declined family has already been reported by its note; it gets no line of its own.
@@ -169,7 +183,7 @@ public sealed class TransformRunner
         }
 
         _out.WriteLine();
-        return RunVerifyTree(dataDirectory, inputs);
+        return RunVerifyTree(dataDirectory, inputs, mac);
     }
 
     /// <summary>Re-encodes an existing data tree and diffs it against the originals its manifest names.</summary>
@@ -182,7 +196,16 @@ public sealed class TransformRunner
     /// The originals, when the caller already located them; <see langword="null"/> searches the
     /// manifest's recorded source again.
     /// </param>
-    public int RunVerifyTree(string dataDirectory, InputSet? originals)
+    public int RunVerifyTree(string dataDirectory, InputSet? originals) => RunVerifyTree(dataDirectory, originals, null);
+
+    /// <summary>Re-encodes an existing data tree and diffs it against the originals.</summary>
+    /// <param name="dataDirectory">The tree to verify.</param>
+    /// <param name="originals">
+    /// The originals, when the caller already located them; <see langword="null"/> searches the
+    /// manifest's recorded source again.
+    /// </param>
+    /// <param name="macEdition">The Mac edition's located forks, or null to search again when the tree has any.</param>
+    public int RunVerifyTree(string dataDirectory, InputSet? originals, MacEditionSet? macEdition)
     {
         string full = Path.GetFullPath(dataDirectory);
         string manifestPath = Path.Combine(full, TransformManifest.FileName);
@@ -193,7 +216,7 @@ public sealed class TransformRunner
         }
 
         TransformManifest manifest = TransformManifest.FromJson(File.ReadAllBytes(manifestPath));
-        VerifyReport report = new TreeVerifier(full, manifest, originals).Verify();
+        VerifyReport report = new TreeVerifier(full, manifest, originals, macEdition).Verify();
 
         foreach (string line in report.Lines)
         {
@@ -251,7 +274,7 @@ public sealed class TransformRunner
         return ExitOk;
     }
 
-    /// <summary>Prints the per-family fidelity table the plan's advisory gate line reads.</summary>
+    /// <summary>Prints the per-family fidelity table.</summary>
     /// <param name="manifest">The manifest to summarise.</param>
     public void PrintSummary(TransformManifest manifest)
     {
@@ -299,11 +322,18 @@ public sealed class TransformRunner
 
     // Duplicates are expected (a folder holding both the files and the zip they came in), so they are
     // counted in one line; everything else the search noticed is printed as it was met.
-    private void PrintDiagnostics(InputSet inputs)
+    // A disk image the Mac-edition search opened is not "an archive the port cannot open": its note goes.
+    private void PrintDiagnostics(InputSet inputs, IReadOnlyList<string>? macContainers = null)
     {
         int duplicates = 0;
         foreach (InputDiagnostic diagnostic in inputs.Diagnostics)
         {
+            if (diagnostic.Kind == InputDiagnosticKind.UnsupportedArchive
+                && macContainers is not null && macContainers.Contains(diagnostic.Provenance, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
             if (diagnostic.Kind == InputDiagnosticKind.Duplicate)
             {
                 duplicates++;

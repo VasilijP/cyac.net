@@ -183,9 +183,8 @@ public static class TargetPanel
     /// The suffix compares the two objects' <c>[+0x0B]</c> WORDS — an odd-offset read of the Y <c>i32</c>, i.e. the
     /// altitude in whole FEET — and appends the low suffix (DGROUP <c>[0x100C]</c>) above 2000 and the high one
     /// (<c>[0x1010]</c>) below −2000 (<c>image@0x0AB22..0x0AB41</c>).  The hour is printed with the format at
-    /// <c>[0x1000]</c>; all three come from the tree.  So <b>Y is up-positive</b> and the decoded file's "ALTITUDE
-    /// CONVENTION NOTE (hypothesis): higher value = LOWER altitude" is refuted: the observer being 2000 ft higher in
-    /// raw Y is exactly when the subject reads LO.
+    /// <c>[0x1000]</c>; all three come from the tree.  So <b>Y is up-positive</b>: the observer being 2000 ft
+    /// higher in raw Y is exactly when the subject reads LO.
     /// </para>
     /// <para>
     /// Measured on three atlas instants: <c>11 O'CLOCK</c>, <c>11 O'CLOCK</c>, <c>6 O'CLOCK</c> — all
@@ -193,31 +192,10 @@ public static class TargetPanel
     /// </para>
     /// </remarks>
     public static string ClockBearing(
-        InFlightStrings strings, CombatPosition observer, int observerHeadingUnits, CombatPosition subject)
-    {
-        ArgumentNullException.ThrowIfNull(strings);
-        int world = CombatGeometry.Bearing2d(observer, subject);          // image@0x0AAD0
-        int relative = ((world - observerHeadingUnits) % FullTurnUnits + FullTurnUnits)
-            % FullTurnUnits;                                              // image@0x0AAD8/0x0AADC
-        int mirrored = relative == 0 ? 0 : FullTurnUnits - relative;      // image@0x0AAE3..0x0AAFA
-        int clock = (mirrored * 12) / FullTurnUnits;                      // image@0x0AB04
-        if (clock == 0)
-        {
-            clock = 12;                                                   // image@0x0AB0F
-        }
+        InFlightStrings strings, CombatPosition observer, int observerHeadingUnits, CombatPosition subject) =>
+        Core.Model.Cockpit.ClockBearing.Format(strings, observer, observerHeadingUnits, subject);
 
-        // [+0x0B] is a WORD read at an ODD offset inside the Y i32 — the altitude in feet.
-        short observerFeet = unchecked((short)(observer.Y >> 8));         // image@0x0AB22
-        short subjectFeet = unchecked((short)(subject.Y >> 8));
-        int delta = observerFeet - subjectFeet;                           // image@0x0AB2C
-        string suffix = delta > AltitudeSuffixFeet
-            ? strings.LowSuffix                                           // image@0x0AB36
-            : delta < -AltitudeSuffixFeet ? strings.HighSuffix : string.Empty;  // image@0x0AB41
-
-        return PrintfFormat.Format(strings.ClockFormat, clock) + suffix;
-    }
-
-    /// <summary>The altitude difference the HI / LO suffix needs: <c>0x7D0</c> = 2000 feet.</summary>
+    /// <summary>The ±2,000 ft band (<see cref="Core.Model.Cockpit.ClockBearing.AltitudeSuffixFeet"/>).</summary>
     public const int AltitudeSuffixFeet = 0x07D0;
 
     /// <summary>
@@ -230,9 +208,9 @@ public static class TargetPanel
     /// <c>image@0x0EE9B..0x0EEC9</c> pushes <c>0xF8</c> (the CONTENT's own left column, 248), then
     /// <c>g_cockpit_hud_row + 0x43 − 2·(block[+5] &amp; 3)</c>, then <c>g_cockpit_hud_row + 0x43</c>,
     /// then the colour <c>0xF00F</c> — palette 15 with the stipple key <c>0xF0</c>, which is why the
-    /// original's run comes out as alternate lit rows.  (The decoded file reads the colour as
-    /// <c>0xFF00</c>/<c>0xFF0F</c>; the bytes are <c>sbb ax,ax / and al,0xF1 / add ax,0xF00F</c>, so
-    /// it is <c>0xF00F</c> for <c>g_cfg_sub_mode &gt;= 1</c> and <c>0xF000</c> below it.)
+    /// original's run comes out as alternate lit rows.  The bytes are
+    /// <c>sbb ax,ax / and al,0xF1 / add ax,0xF00F</c>, so the colour is <c>0xF00F</c> for
+    /// <c>g_cfg_sub_mode &gt;= 1</c> and <c>0xF000</c> below it.
     /// </para>
     /// <para>
     /// Measured: the MiG-21's target has <c>block[+5] &amp; 3 = 3</c> and the atlas lights rows
@@ -257,9 +235,8 @@ public static class TargetPanel
     /// <returns>The distance in world units, or 0 when the class takes the extent-derived branch.</returns>
     /// <remarks>
     /// <para>
-    /// <c>radar_closest_approach_compute @image@0x0A4D3</c> is the reader
-    /// <c>ClassRecordDto.Unknown0x0D</c>'s doc comment says does not exist: <c>al = class[+0x0D]; if (al!=
-    /// 0) g_radar_range = (u32)(al &lt;&lt; 4) &lt;&lt; 8</c> (<c>image@0x0A4EF..0x0A509</c>) — a distance
+    /// <c>radar_closest_approach_compute @image@0x0A4D3</c> reads this byte:
+    /// <c>al = class[+0x0D]; if (al != 0) g_radar_range = (u32)(al &lt;&lt; 4) &lt;&lt; 8</c> (<c>image@0x0A4EF..0x0A509</c>) — a distance
     /// in 4096-world-unit, i.e. SIXTEEN-FOOT, steps. The six fighters and the two other aeroplanes carry
     /// <c>0x19</c> = 400 ft, the B-17 <c>0x32</c> = 800 ft and the two ejection-seat classes <c>0x0C</c> =
     /// 192 ft.
@@ -269,9 +246,8 @@ public static class TargetPanel
     /// MiG-21MF target whose class byte is <c>0x19</c>. ✔
     /// </para>
     /// <para>
-    /// The arm is decoded in the three-argument overload; and the byte is NOT a registry-only fact: every
-    /// fighter SLOT carries <c>0x19</c>, the P-47D and Yak-9 included, which the port's lookup over the 23
-    /// <c>exe/classes.json</c> records missed, so their window stayed black.
+    /// The zero-byte arm is decoded in the three-argument overload.  The byte is not only a class-registry
+    /// fact: every fighter SLOT carries <c>0x19</c>, the P-47D and Yak-9 included.
     /// </para>
     /// </remarks>
     public static int SilhouetteCameraDistance(int classDistanceSteps) =>

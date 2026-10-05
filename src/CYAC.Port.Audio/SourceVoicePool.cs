@@ -39,7 +39,7 @@ public sealed class SourceVoicePool : IStereoAudioSource
     /// The default "heard through the air" cutoff, in hertz — the port's outside colour.
     /// </summary>
     /// <remarks>
-    /// DEVIATION, and a deliberately small one (H13: "keep it small").  The original has no filter
+    /// DEVIATION, and a deliberately small one.  The original has no filter
     /// of any kind: the driver writes OPL registers and that is the whole signal path. This one pole
     /// is what makes the player's own engine change "a bit" when the camera leaves the cockpit, and
     /// it applies to every voice heard from outside.  <c>--engine-lowpass 0</c> removes it entirely.
@@ -302,8 +302,8 @@ public sealed class SourceVoicePool : IStereoAudioSource
     {
         if (listener.CockpitInterior)
         {
-            // Inside your own aeroplane: centred, unattenuated, unfiltered — bit-for-bit the level
-            // H11 rendered, because the pan is 0 and the range is 0.
+            // Inside your own aeroplane: centred, unattenuated, unfiltered — bit-for-bit the original's
+            // level, because the pan is 0 and the range is 0.
             _player.Place(1.0, 0.0, 0.0, 0);
             return;
         }

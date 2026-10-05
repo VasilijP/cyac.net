@@ -14,19 +14,19 @@ namespace CYAC.Port.Host.FrontEnd;
 /// at the right; their two side-view silhouettes sit under them, <b>the ALLY mirrored</b> so the two
 /// face each other; five stat rows print both aeroplanes' numbers from the shipped printf templates
 /// with a <c>←</c> or <c>→</c> between the columns for whoever is ahead; and a paragraph at the
-/// bottom gives the matchup's hint or the decoded five-axis advice (<see cref="TacticsAdvice"/>).
+/// bottom gives the matchup's hint or the five-axis advice (<see cref="TacticsAdvice"/>).
 /// <c>←</c> <c>→</c> cycle the ally over the six flyables, <c>↑</c> <c>↓</c> the enemy over all
 /// fourteen, both wrapping; <c>Ok</c> (or Esc) returns to the description with nothing changed —
 /// the manual, p. 22: "this does not select airplanes for the mission".
 /// </para>
 /// <para>
-/// <b>Every layout number was measured off the original's screen and then confirmed against the
-/// bytes.</b>  The five button boxes are not even a measurement any more: the five-widget array at
+/// <b>Every layout number agrees with both the original's screen and its bytes.</b>  The five
+/// button boxes come straight from the five-widget array at
 /// <c>g_cmp_widget_arr [0x3AEC]</c> (installed at <c>image@0x26D11</c>) is IN the data tree, and its
 /// <c>rect_x/rect_y/rect_w</c> fields are (12,172,36), (−1,172,36), (110,172,36), (−1,172,36) and
 /// (208,172,40) — the widget rectangle is the caption area inside the 2-pixel bevel, so the boxes
 /// are those inset by two, and the two <c>−1</c>s are <c>widget_one_init</c>'s horizontal
-/// auto-layout sentinel (<c>prev.x + prev.w + 8</c>, <c>widget-ui-synthesis.md</c> §2).  The same
+/// auto-layout sentinel (<c>prev.x + prev.w + 8</c>).  The same
 /// records carry the accelerators, which is where this screen's key bindings come from.
 /// </para>
 /// <para>
@@ -41,7 +41,7 @@ public sealed class TacticsScreen : FrontEndScreen
     /// <summary>The backdrop every panel screen shares.</summary>
     public const string BackdropDocument = "images/smallv.json";
 
-    /// <summary>The two side-view sheet documents, by variant (F4's).</summary>
+    /// <summary>The two side-view sheet documents, by variant.</summary>
     public static readonly string[] SheetDocuments = HangarScreen.SheetDocuments;
 
     // ------------------------------------------------------------------------------ the title bar
@@ -89,7 +89,7 @@ public sealed class TacticsScreen : FrontEndScreen
     /// <summary>Where an enemy-ahead <c>→</c> is (<c>image@0x27087: mov ax,0x94</c>).</summary>
     private const int EnemyArrowX = 0x94;
 
-    /// <summary>Every row's ink: the panel teal, as F4's hangar values.</summary>
+    /// <summary>Every row's ink: the panel teal, as the hangar's values.</summary>
     private const int BodyInk = 189;
 
     /// <summary>Its emboss.</summary>
@@ -102,7 +102,7 @@ public sealed class TacticsScreen : FrontEndScreen
     /// </summary>
     private const int BandY = 0x7E;
 
-    /// <summary>A band's left edge — the panel's own interior, as F3's and F4's.</summary>
+    /// <summary>A band's left edge — the panel's own interior, as on the stats and hangar screens.</summary>
     private const int BandX = 10;
 
     /// <summary>Its width.</summary>
@@ -114,7 +114,7 @@ public sealed class TacticsScreen : FrontEndScreen
     /// <summary>
     /// The two button-row grooves (<c>image@0x26D62</c>/<c>0x26D6A</c>:
     /// <c>panel_divider_stripe_draw(0x64)</c> and <c>(0xC6)</c> — that routine takes an X and
-    /// draws a VERTICAL groove, the same correction F4 made to <c>panel_title_bar_paint</c>).
+    /// draws a VERTICAL groove, as <c>panel_title_bar_paint</c> does).
     /// </summary>
     private static readonly int[] GrooveColumns = [0x64, 0xC6];
 
@@ -246,7 +246,7 @@ public sealed class TacticsScreen : FrontEndScreen
     /// <remarks>
     /// Resolved to a PAGE INDEX when the slot changes rather than looked up per frame:
     /// <see cref="AircraftEncyclopedia.ByFlyableSlot"/> walks an <c>IReadOnlyList</c>, whose
-    /// enumerator boxes, and a steady front-end frame must allocate nothing (protocol §8).
+    /// enumerator boxes, and a steady front-end frame must allocate nothing.
     /// </remarks>
     public EncyclopediaPlane Ally => _encyclopedia.Planes[_allyPage];
 

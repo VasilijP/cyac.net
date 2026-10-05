@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace CYAC.Port.Transform.Ealib;
 
 // Wire format of <data>/libs/<lib>/_directory.json — the EALIB container's own record, and the key
-// that makes an archive rebuildable from the tree (transform-, T1).
+// that makes an archive rebuildable from the tree.
 
 internal sealed class ArchiveDirectoryDto
 {

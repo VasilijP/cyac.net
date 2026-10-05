@@ -5,6 +5,7 @@ using CYAC.Port.Core.Model.Combat;
 using CYAC.Port.Core.Model.Flight;
 using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Core.Model.World;
+using CYAC.Port.Core.Sim.Flight.Float;
 using CYAC.Port.Core.Sim;
 using CYAC.Port.Core.Sim.Combat;
 using CYAC.Port.Core.Sim.Combat.Effects;
@@ -39,7 +40,7 @@ namespace CYAC.Port.Host;
 /// <para>
 /// Runs on mode-13hx's rasterizer thread (<c>EngineWindow.RenderThreadMain</c>), which is also the
 /// only thread that touches <see cref="FlightSession"/> — the window thread only writes the
-/// <c>Control</c> table.  The simulation's rate is fixed and the render rate is free (step 1):
+/// <c>Control</c> table.  The simulation's rate is fixed and the render rate is free:
 /// <see cref="StepPresenter"/> converts the frame's seconds into whole steps and carries the
 /// remainder, so a 144 Hz host and a 30 Hz host run the same steps in the same order.
 /// </para>
@@ -78,7 +79,10 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
 {
     private FlightSession _session;
 
-    private readonly CameraLens _lens;
+    // The lens this frame is drawn with: _baseLens (--fov), narrowed in an external view that follows the model
+    //   size (ChaseScaleFollow); every projection of the frame (scene, horizon, HUD marks, the F12 dump) reads it.
+    private readonly CameraLens _baseLens;
+    private CameraLens _lens;
 
     private readonly SceneRenderer _scene = new();
 
@@ -149,14 +153,120 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// <summary><c>--wreck-mesh on</c>: keep the aircraft mesh after it has come to rest.</summary>
     private readonly bool _wreckMesh;
 
+    /// <summary>
+    /// The entity sampler: every pool object and grey round sampled at the presenter's remainder along the
+    /// forward ramp, from the session's pool motion ledger and the rounds' own law.  Presentation only; never writes
+    /// sim state, and holds no per-frame history.
+    /// </summary>
+    private readonly EntitySampler _sampler = new();
+
+    /// <summary>
+    /// Every pool object's DRAWN pose this frame (the entity sampler's ramp, else the smoother, else the raw pose),
+    /// so a camera anchored to an object and the object's own mesh, label, map glyph and scope blip use one pose.
+    /// </summary>
+    private readonly Dictionary<ushort, PoseSmoother.Pose> _framePoses = [];
+
+    /// <summary>The grey rounds drawn in the last frame (<see cref="DrawnRounds"/>).</summary>
+    private readonly List<(long Key, double X, double Y, double Z)> _drawnRounds = [];
+
+    private bool _motionExtrapolation;
+
+    /// <summary>
+    /// <c>--motion-smoothing extrapolate</c> (alias <c>ramp</c>): sample every moving pose into the step along the
+    /// forward ramp (<see cref="EntitySampler"/>; the float engines' player sample too); off draws the newest sim
+    /// state as it is.  Live: the settings row writes it.  The sampler keeps no history, so switching needs no reset.
+    /// </summary>
+    public bool MotionExtrapolation
+    {
+        get => _motionExtrapolation;
+        set => _motionExtrapolation = value;
+    }
+
+    /// <summary>
+    /// The <c>motion-ramp</c> row (<c>--motion-ramp frozen|rate-ramp</c>): true (opt-in; frozen is the default)
+    /// ramps each ramp's SLOPE from the previous step's increment to this step's — the player's float sample and
+    /// every pool object; false holds the increment frozen.  Live.
+    /// </summary>
+    public bool RateRamp
+    {
+        get => _sampler.RateRamp;
+        set => _sampler.RateRamp = value;
+    }
+
+    private ActiveKernel _physics;
+
+    /// <summary>Whether a watched replay's end has been announced.</summary>
+    private bool _replayEndAnnounced;
+
+    /// <summary>
+    /// The "Physics engine" choice (<c>--physics</c>, the Port Settings row, the J key): the kernel the player
+    /// asked for.  Setting it REQUESTS the switch on the live session — it takes effect at the next simulation step
+    /// boundary — and a restarted sortie opens in it.  Reading it returns what the session will fly (pending
+    /// switch included).
+    /// </summary>
+    public ActiveKernel Physics
+    {
+        get => _session.Kernel.Requested;
+        set
+        {
+            _physics = value;
+            _session.RequestKernel(value);
+        }
+    }
+
+    /// <summary>How many physics-engine key presses / script words this run saw.</summary>
+    public int PhysicsKeyPresses { get; private set; }
+
+    /// <summary>The entity sampler's state, for the readout.</summary>
+    public EntitySampler Sampler => _sampler;
+
+    /// <summary>The camera pose the last presented frame was drawn from.</summary>
+    public CameraPose LastCamera => _lastCamera;
+
     /// <summary>How many pool objects were drawn interpolated on the last frame.</summary>
     private int _smoothedObjects;
 
     /// <summary>Shadow objects whose slot names no owner this frame (never drawn).</summary>
     private readonly HashSet<ushort> _orphanShadows = [];
 
+    /// <summary>This frame's shadow objects whose owner is a model-scaled aircraft class.</summary>
+    private readonly HashSet<ushort> _scaledShadows = [];
+
+    // Per frame, every scaled instance's (snapshot index, pool object, world shift down): proves the drawn shift
+    //   is the mission module's (what is drawn is what is hit).
+    private readonly List<(int Index, ushort ObjectRef, double Down)> _groundShifts = [];
+
+    /// <summary>The last frame's scaled instances: (index into <c>LastDynamicInstances</c>, pool object, the world-space
+    /// shift down it was drawn with — presented Y minus drawn Y).</summary>
+    internal IReadOnlyList<(int Index, ushort ObjectRef, double Down)> LastGroundShifts => _groundShifts;
+
     /// <summary>The eighteen view keys' camera placements.</summary>
     private readonly ViewCamera _rig;
+
+    /// <summary>
+    /// Whether the external views follow the <c>model-scale</c> size (the live <c>chase-scale-follow</c> row): the
+    /// rig's stand-off distances × the factor (<see cref="ViewCamera.SubjectScale"/>) and the field of view ×
+    /// factor^<see cref="ChaseFovExponent"/>.  Never a camera track or preset (<see cref="CameraSource"/>), never a
+    /// pinned <c>--camera</c>.  Presentation only.
+    /// </summary>
+    public bool ChaseScaleFollow { get; set; } = true;
+
+    /// <summary>The field-of-view exponent of <see cref="ChaseScaleFollow"/> (the live <c>chase-fov-exponent</c> row).</summary>
+    public double ChaseFovExponent { get; set; } = DefaultChaseFovExponent;
+
+    /// <summary><see cref="ChaseFovExponent"/>'s default: <b>0.2</b>.</summary>
+    /// <remarks>Presentation only: never recorded, never in a hash.</remarks>
+    public const double DefaultChaseFovExponent = 0.2;
+
+    /// <summary>A followed field of view never opens past this (a size above 4× WIDENS it: at 8× and exponent 1 the
+    /// product would pass 180°).</summary>
+    internal const double MaxFollowedFovDegrees = 160.0;
+
+    /// <summary>The lens the last frame was drawn with (diagnostics).</summary>
+    internal CameraLens FrameLens => _lens;
+
+    /// <summary>The rig's stand-off distance scale on the last frame (diagnostics).</summary>
+    internal double FrameSubjectScale => _rig.SubjectScale;
 
     /// <summary>
     /// The pool object the camera is INSIDE this frame, which the scene must not draw.
@@ -169,7 +279,8 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// </remarks>
     private ushort _suppressObjectRef;
 
-    private readonly CockpitArt? _cockpitArt;
+    // Not readonly: the Port Settings "Cockpit art" row swaps it live (ApplyCockpitEdition).
+    private CockpitArt? _cockpitArt;
 
     /// <summary>The game's palette, kept for the ESC menu bar's own colours.</summary>
     private readonly IReadOnlyList<Rgb24>? _palette;
@@ -285,7 +396,7 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// <param name="readout">Draw the text readout (needs mode-13hx's font assets).</param>
     /// <param name="scene">
     /// The frame's scene — the theatre's static scenery plus the room for this frame's objects.  Null
-    /// leaves the H1 scaffold behaviour: horizon only.
+    /// draws the horizon only.
     /// </param>
     /// <param name="palette">The game's 256-colour VGA palette, already widened to 8 bits.</param>
     /// <param name="playerMesh">The player's own aircraft mesh, drawn in the external views.</param>
@@ -304,7 +415,7 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// <param name="reopen">
     /// Builds a FRESH session — what <c>--respawn</c> and the <c>r</c> key call after the flight
     /// ends.  The original goes to the debrief screen instead (<c>flight_session_end
-    /// @image@0x30328</c>); the PoC has no front end, so it restarts the sortie.
+    /// @image@0x30328</c>); direct mode has no front end, so it restarts the sortie.
     /// </param>
     /// <param name="classMeshes">
     /// DGROUP class-record offset → mesh, for the combat pool's objects (aircraft, bullets,
@@ -357,6 +468,8 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         _reopen = reopen;
         ArgumentNullException.ThrowIfNull(options);
         _cockpitArt = cockpitArt;
+        CockpitEdition = cockpitArt?.Edition ?? CockpitArt.DosEdition;
+        CockpitEditionAvailable = cockpitArt is not null;
         _cockpitFont = cockpitFont;
         _weapons = weapons;
         _hitDecal = hitDecal;
@@ -371,6 +484,9 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         // g_flight_info_visible [0xB0], the Ctrl-F toggle: on unless --flight-info off.
         _flightInfoVisible =
             !string.Equals(options.FlightInfo?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
+        // The `overlay` row (external views): on unless --overlay off.
+        ExternalOverlay =
+            !string.Equals(options.Overlay?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
         _cockpitOptions = new CockpitOptions(
             Enabled: cockpitArt is not null
                 && !string.Equals(options.Cockpit?.Trim(), "off", StringComparison.OrdinalIgnoreCase),
@@ -417,7 +533,7 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         //   the caller resolves out of the data tree (GameConfig.Overlays = Target | Map); the
         //   `--windows` word overrides it for a photograph or a test.
         // The four --window-* words (the ESC menu rows' twins) are the start state;
-        //   an explicit --windows word overrides all four (probes and tests); `cfg` is the tree's byte.
+        //   an explicit --windows word overrides all four (probes and scripted runs); `cfg` is the tree's byte.
         _overlays = string.IsNullOrWhiteSpace(options.Windows)
             || string.Equals(options.Windows.Trim(), "cfg", StringComparison.OrdinalIgnoreCase)
             ? Settings.PortSettings.WindowsFromWords(options)
@@ -427,6 +543,8 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         CockpitViewFullScreen = string.Equals(
             options.CockpitView?.Trim(), "screen", StringComparison.OrdinalIgnoreCase);
         _smoothObjects = !string.Equals(options.SmoothObjects?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
+        _motionExtrapolation = ParseMotionSmoothing(options.MotionSmoothing);
+        _sampler.RateRamp = ParseMotionRamp(options.MotionRamp);
         _wreckMesh = string.Equals(options.WreckMesh?.Trim(), "on", StringComparison.OrdinalIgnoreCase);
 
         // The map's knobs.  Every default is the ORIGINAL's behaviour except the FIT zoom and the
@@ -459,6 +577,10 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
             Blink: !string.Equals(options.MapBlink?.Trim(), "off", StringComparison.OrdinalIgnoreCase));
         _session = session;
 
+        // The session opens in the chosen physics engine (applied at its first step).
+        _physics = ParsePhysics(options.Physics);
+        _session.RequestKernel(_physics);
+
         // The smoke layer bears a wreck's puffs where the wreck is DRAWN (PoseSmoother), not
         // where the engagement queue holds it between its coarse updates.
         if (session.Smoke is { } smokeLayer)
@@ -466,7 +588,18 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
             smokeLayer.PresentedPosition = PresentedFeet;
         }
         _input = input;
-        _lens = new CameraLens(options.Fov);
+
+        // The look stick's snap returns to the view it left, so the source is told which view is on screen.
+        //   Read on the render thread, where Sample also runs.
+        if (input is ControlInputSource live)
+        {
+            live.CurrentView = () => _view;
+        }
+
+        _baseLens = new CameraLens(options.Fov);
+        _lens = _baseLens;
+        ChaseScaleFollow = !string.Equals(options.ChaseScaleFollow, "off", StringComparison.OrdinalIgnoreCase);
+        ChaseFovExponent = options.ChaseFovExponent;
         _readout = readout;
         _snapshot = scene;
         _playerMesh = playerMesh;
@@ -550,10 +683,13 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
             Articulation: !options.NoGearAnimation,
             DrawPaintTreeOrphans: options.TreeOrphans,
             // The smoke class's prepare-callback law (puffs grow 25 → 200 world units over
-            // their life); off = the static 16–20-unit records the PoC drew.
+            // their life); off = the static 16–20-unit records.
             SmokeGrowth: !string.Equals(
                 options.SmokeGrowth?.Trim() ?? "on", "off", StringComparison.OrdinalIgnoreCase),
             SmokeSizeScale: Math.Max(0.0, options.SmokeSize),
+            SmokeProfileExponent: Math.Clamp(options.SmokeProfile, 1, 8),
+            SmokeRender: ParseSmokeRender(options.SmokeRender),
+            SmokeResolution: ParseSmokeResolution(options.SmokeResolution),
             SmokeDensity: Math.Max(0.0, options.SmokeDensity),
             Horizon: ParseHorizon(options.Horizon),
             HorizonBandDegrees: options.HorizonBand,
@@ -579,7 +715,7 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
             WireWidthPixels: Math.Max(0.0, options.WireWidth),
             MaskView: ParseMaskView(options.MaskView),
             // TILES AND THREADS.  Neither can reach the picture (the frame is bit-identical at
-            // every tile size and thread count, TileInvarianceTests); the library defaults to one
+            // every tile size and thread count); the library defaults to one
             // thread and the HOST ships the whole machine.
             TileSize: Math.Clamp(options.Tile, 4, 8192),
             Threads: options.Threads > 0
@@ -641,7 +777,7 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// </summary>
     public SceneCensus? Census { get; }
 
-    /// <summary>H8 addendum — the degenerate-projection watch, when <c>--projection-census</c> is on.</summary>
+    /// <summary>The degenerate-projection watch, when <c>--projection-census</c> is on.</summary>
     public ProjectionWatch? ProjectionCensus { get; }
 
     /// <summary>
@@ -649,10 +785,10 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// </summary>
     public InstrumentCensus? Instruments { get; }
 
-    /// <summary>H8 addendum — the mesh classes whose vertices had to be clamped at load.</summary>
+    /// <summary>The mesh classes whose vertices had to be clamped at load.</summary>
     public IReadOnlyList<(string Class, int Lod, int Components)> MeshClampCensus { get; init; } = [];
 
-    /// <summary>H8 addendum — the LODs whose executable inline vertex block disagrees with the .PNT one.</summary>
+    /// <summary>The LODs whose executable inline vertex block disagrees with the .PNT one.</summary>
     public IReadOnlyList<(string Class, int Lod, int Rows)> MeshVertexDisagreements { get; init; } = [];
 
     /// <summary>How many times the sortie restarted — the flight ended, or the menu's own row.</summary>
@@ -670,8 +806,26 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// </remarks>
     public void Dispose()
     {
+        // The sortie ends with its window / headless run: the recording writes its final document.  A sortie frozen
+        //   behind a front-end watch (LiveSession) is the one that owns the recording.
+        LiveSession.Recording?.Close("session end");
         _scene.Dispose();
         _targetSilhouette?.Dispose();      // The panel's own renderer
+    }
+
+    /// <summary>
+    /// The settings row <c>record</c> changed: OFF closes the flying sortie's recording now (its file is kept); ON
+    /// needs no action here — the next sortie <c>Program.OpenSession</c> opens records.
+    /// </summary>
+    /// <param name="on">The row's new value.</param>
+    public void RecordingSwitched(bool on)
+    {
+        if (!on && _session.Recording is { } recording)
+        {
+            recording.Close("recording turned off in the settings");
+            _session.Recording = null;
+            PostNotice("RECORDING STOPPED");
+        }
     }
 
     /// <summary>What the message strip says for a couple of seconds after a mid-flight restart.</summary>
@@ -720,8 +874,18 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// <summary>
     /// The ONE restart path: the menu's "Restart Mission" ends up here.
     /// </summary>
+    /// <remarks>
+    /// Refused while a front-end watch has a replay on screen: a restart would abandon the REPLAY as the player's
+    /// sortie (<c>Reopen</c> hands <see cref="Session"/> to the recorder) and orphan the frozen one.
+    /// </remarks>
     public void RestartMission()
     {
+        if (Watching)
+        {
+            PostNotice("A REPLAY CANNOT BE RESTARTED - ESC RETURNS");
+            return;
+        }
+
         if (_reopen is not null)
         {
             Reopen(midFlight: true);
@@ -736,9 +900,17 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// The original synthesises Ctrl-Q (<c>image@0x21676</c>), which reaches
     /// <c>flight_session_end @image@0x30328</c> → the debrief.  A Test Flight has no outcome object
     /// and therefore no debrief; there the item does nothing, which is honest.
+    /// Refused while a front-end watch has a replay on screen: it would end the REPLAY's outcome, never the
+    /// player's sortie.  ESC ends the watch; End Mission then ends the sortie.
     /// </remarks>
     public void EndMission()
     {
+        if (Watching)
+        {
+            PostNotice("A REPLAY CANNOT BE ENDED - ESC RETURNS");
+            return;
+        }
+
         if (_session.Outcome is { } outcome)
         {
             outcome.ForceEnd(_session, Core.Sim.Mission.MissionDebriefOutcome.Survived);
@@ -772,9 +944,8 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// <remarks>
     /// The rule: <b>direct mode's behaviour does not change at all</b> — no shell, no
     /// menu, the debrief overlay (ESC for the menu), and the sortie's end does not go anywhere.
-    /// That keeps the headless runs and the recorded replays
-    /// habit exactly what they were.  So every F1 addition to this class is behind this flag,
-    /// which only <see cref="FrontEnd.FlightFactory"/> ever sets.
+    /// That keeps the headless runs and the recorded replays exactly what they were.  So every
+    /// front-end addition to this class is behind this flag, which only <see cref="FrontEnd.FlightFactory"/> ever sets.
     /// </remarks>
     public bool MenuMode { get; set; }
 
@@ -785,7 +956,7 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         _exitAction?.Invoke();
     }
 
-    /// <summary>Puts one line on the host's own message strip (M0's <c>_hostNotice</c>).</summary>
+    /// <summary>Puts one line on the host's own message strip (<c>_hostNotice</c>).</summary>
     /// <param name="text">The line.</param>
     public void PostNotice(string text)
     {
@@ -807,11 +978,6 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     /// </summary>
     private RadarState _lastRadar = RadarState.None;
 
-    /// <summary>
-    /// Gives a session's gunnery trail the hit spheres: each class record's mesh bounding radius in
-    /// world units (the densest LOD's, scaled by the class's own exponent).
-    /// </summary>
-    /// <param name="session">The session whose trail is wired.</param>
     /// <summary>
     /// Opens a FRESH session of the same mission and site, and resets everything the host itself
     /// carries across it.
@@ -850,8 +1016,14 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         // nothing at all when this frame's Observe already counted it.
         Stats?.Abandon(before, midFlight ? "restart mid-flight" : "restarted after the debrief");
 
+        // A restart is a NEW sortie: this recording closes and the reopened session starts its own.
+        before.Recording?.Close(midFlight ? "restart mid-flight" : "restart after the end");
+
         _session = _reopen!();
         Respawns++;
+
+        // The fresh sortie flies the engine the player chose.
+        _session.RequestKernel(_physics);
 
         // …and the fresh sortie is a new PLAY of the same mission.
         Stats?.Begin(_session);
@@ -870,38 +1042,23 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         // first respawn is silent.
         Audio?.NoteSessionReopen(_session);
 
-        // The CANOPY and the gunsight's attitude history.  Both are host-side presentation state
-        // and neither was being reset, so before M0 a respawned sortie began with the
-        // previous one's bullet holes and with a history ring stamped in the OLD accumulator space
-        // — which the new sortie's accumulator, restarting at 0, reads as the future.
-        _hudState.Reset();
-
-        // The MESSAGE STRIP.  _seenHudPosts is a running total of the SESSION's posts, so a fresh
-        // session (whose total restarts at 0) always differs from the remembered one and would
-        // re-post the dead sortie's last warning; the latched text and its accumulator expiry
-        // belong to the old clock too.
-        _seenHudPosts = 0;
-        _hudMessage = null;
-        _hudMessageExpiry = 0;
-
-        // The pose smoother's tracks are keyed by POOL OBJECT REF, and a fresh mission fills the
-        // same slots with different aeroplanes: a surviving track would interpolate the new object
-        // out of the old one's pose for a frame or two (the 20,000-unit jump guard does not catch a
-        // re-spawn a few hundred feet away).  PoseSmoother has a real Reset now — M0 §4.6's
-        // Render-side ask.  Same effect, and it no longer reads like a frame the host draws and
-        // throws away.
-        _smoother.Reset();
-        _smoothedObjects = 0;
-        _orphanShadows.Clear();
-
-        // cockpit_advisor_state_reset @image@0x0EA41: the bitmask, the two timestamps and
-        // the 21 per-event stamps are zeroed when a sortie's assets load, so a restart
-        // gets its one-shot advisories back.  The observers are re-attached on the next
-        // frame (EnsureAdvisorWired compares the mission reference).
-        _advisor?.Reset();
-        _advisorWiredTo = null;
-        _lastAdvisorLines = 0;
-        _suppressObjectRef = 0;
+        // What a reopened session resets on the host side (ResetForNewSession, FlightRasterizer.Watch.cs, which a
+        //   front-end watch runs too, both ways):
+        //   - the CANOPY and the gunsight's attitude history.  Both are host-side presentation state; without the
+        //     reset a respawned sortie begins with the previous one's bullet holes and with a history ring stamped
+        //     in the OLD accumulator space — which the new sortie's accumulator, restarting at 0, reads as the future.
+        //   - the MESSAGE STRIP.  _seenHudPosts is a running total of the SESSION's posts, so a fresh session (whose
+        //     total restarts at 0) always differs from the remembered one and would re-post the dead sortie's last
+        //     warning; the latched text and its accumulator expiry belong to the old clock too.
+        //   - the pose smoother's tracks, keyed by POOL OBJECT REF: a fresh mission fills the same slots with
+        //     different aeroplanes, and a surviving track would interpolate the new object out of the old one's
+        //     pose for a frame or two (the 20,000-unit jump guard does not catch a re-spawn a few hundred feet
+        //     away).  The entity sampler keeps no tracks; the fresh session brings a fresh pool motion ledger, so
+        //     only the frame cache goes.
+        //   - the advisor: cockpit_advisor_state_reset @image@0x0EA41 zeroes the bitmask, the two timestamps and
+        //     the 21 per-event stamps when a sortie's assets load, so a restart gets its one-shot advisories back.
+        //     The observers are re-attached on the next frame (EnsureAdvisorWired compares the mission reference).
+        ResetForNewSession();
 
         if (midFlight)
         {

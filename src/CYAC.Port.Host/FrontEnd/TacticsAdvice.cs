@@ -6,8 +6,7 @@ namespace CYAC.Port.Host.FrontEnd;
 /// <summary>What one comparison axis came to.</summary>
 /// <remarks>
 /// The byte <c>axis_compare_helper @image@0x275BC</c> writes through <c>BX</c>.  Its own encoding —
-/// <c>0</c> = ally wins, <c>1</c> = close, <c>2</c> = enemy wins — corrects an earlier reading of
-/// "0 = equal, 1 = ally better, 2 = enemy better", and it is what makes the counters at
+/// <c>0</c> = ally wins, <c>1</c> = close, <c>2</c> = enemy wins — is what makes the counters at
 /// <c>image@0x275D3</c> / <c>image@0x275E2</c> add up.
 /// </remarks>
 public enum AxisOutcome
@@ -26,7 +25,7 @@ public enum AxisOutcome
 /// <remarks>
 /// This is NOT <see cref="AxisOutcome"/>.  The arrow loop (<c>image@0x27073..0x270B7</c>) is a
 /// plain <c>&gt;</c> / <c>&lt;</c> on the two raw numbers with <b>no threshold at all</b>; the
-/// thresholds belong to the advice scorer alone.  The original's own screen is what settles it: the
+/// thresholds belong to the advice scorer alone.  On the original's own screen the
 /// P-51D's 437 mph against the Me-109E's 390 is a 47-mph gap, three short of the 50-mph advice
 /// threshold — so that axis is <see cref="AxisOutcome.Close"/> for the advice and still draws a
 /// <c>←</c> on the row.
@@ -45,11 +44,11 @@ public enum ArrowDirection
 
 /// <summary>
 /// The TACTICS screen's paragraph: the <c>pi.bin</c> matchup hint when one exists for this pair, and
-/// otherwise the decoded five-axis tactical advice.
+/// otherwise the five-axis tactical advice.
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is a transcription of three decoded functions, not a guess:
+/// It follows three functions of the original:
 /// <c>render_hint_or_axis_advice @image@0x272DE</c> (walk the fifteen-entry hint directory for
 /// <c>(ally class, enemy class)</c>; on a miss fall through),
 /// <c>ui_axis_advice_or_same_plane @image@0x2745D</c> (the same-plane early-out, the five
@@ -63,7 +62,7 @@ public enum ArrowDirection
 /// been running since boot, so the advice differs run to run.  The port draws through the same
 /// primitive (<see cref="Lfsr16.RandBounded"/> — the same covering-power-of-two rejection loop, so
 /// the same distribution and the same draw shape) but from a stream the screen owns and seeds, which
-/// makes the paragraph reproducible for a given matchup and lets a test pin it.
+/// makes the paragraph reproducible for a given matchup.
 /// </para>
 /// </remarks>
 public static class TacticsAdvice
@@ -94,10 +93,10 @@ public static class TacticsAdvice
     /// Axes 1–4 hand <c>axis_compare_helper</c> the ally's value in <c>AX</c> and the enemy's in
     /// <c>DX</c>; <b>axis 5 puts them the other way round</b> — <c>image@0x27509</c> loads the
     /// record <c>AX</c> carried the ALLY's value from on the first four axes with the ENEMY's, and
-    /// <c>image@0x27510</c> the other way.  it is neither — <b>wing loading is a lower-is-better
-    /// stat</b>, and exchanging the operands is how the one symmetric helper scores it.
-    /// The original's own screen settles it: the P-51D's 31 lb/ft² against the Me-109E's 26 draws the
-    /// arrow toward the ENEMY.
+    /// <c>image@0x27510</c> the other way.  This is not a slip — <b>wing loading is a lower-is-better
+    /// stat</b>, and exchanging the operands is how the one symmetric helper scores it.  On the
+    /// original's own screen the P-51D's 31 lb/ft² against the Me-109E's 26 draws the arrow toward
+    /// the ENEMY.
     /// </para>
     /// <para>
     /// The helper itself (<c>image@0x275BC</c>): the outcome byte starts at
@@ -224,7 +223,7 @@ public static class TacticsAdvice
             // image@0x27521/0x27536: the enemy won something ⇒ "a much better plane"; otherwise the
             // "about equal" line.  prng_rand_bounded(1) can only return 0 (its rejection loop
             // rerolls single bits until it draws one), so strings 100, 101 and 104 are UNREACHABLE
-            // in the shipped build — see the report.  The draw is still taken, because it still
+            // in the shipped build.  The draw is still taken, because it still
             // advances the stream.
             if (enemyWins != 0)
             {
@@ -242,9 +241,9 @@ public static class TacticsAdvice
 
         // image@0x27551: the axis-advice path.  The buffer is cleared because the selector STRCATs.
         // The first loop rerolls while the outcome is NOT zero (image@0x27564: `jne` back to
-        // image@0x27556), so the first line is always about an axis the ALLY wins — the decoded
-        // 0x2745D file's prose has this backwards, and the original's own screen proves the bytes: the P-51D
-        // against the Me-163B wins only armament, and armament is the line that comes out first.
+        // image@0x27556), so the first line is always about an axis the ALLY wins: on the original's
+        // own screen the P-51D against the Me-163B wins only armament, and armament is the line that
+        // comes out first.
         int first = Pick(ref rng, outcomes, static o => o == AxisOutcome.AllyWins, -1);
         string text = Line(strings, first, outcomes[first]);
 

@@ -28,7 +28,7 @@ public sealed class HeadlessRunner
     /// <param name="config">The frame geometry (mode-13hx's own options object).</param>
     /// <param name="rasterizer">The rasterizer to drive.</param>
     /// <param name="worldRows">
-    /// How many rows of a frame the 3-D world wrote, for the H12 pixel census; null when the
+    /// How many rows of a frame the 3-D world wrote, for the pixel census; null when the
     /// rasterizer has no world (the front-end shell before it starts a sortie).  The parameter
     /// exists because the runner now drives <see cref="IRasterizer"/> rather than
     /// <see cref="FlightRasterizer"/> — the shell is one too.
@@ -86,6 +86,26 @@ public sealed class HeadlessRunner
         }
     }
 
+    /// <summary>
+    /// Renders one frame and hands the finished frame to <paramref name="consumer"/> before its slot is recycled.
+    /// </summary>
+    /// <param name="elapsedSeconds">The time this frame stands for.</param>
+    /// <param name="consumer">Receives the column-major, blue-high frame; it must copy what it keeps.</param>
+    public void RenderFrameTo(double elapsedSeconds, FrameConsumer consumer)
+    {
+        ArgumentNullException.ThrowIfNull(consumer);
+        _rasterizer.Render(_buffer, elapsedSeconds);
+        FrameDescriptor? descriptor = _buffer.Use();
+        try
+        {
+            consumer(descriptor.Buffer.Data.AsSpan(descriptor.Offset, descriptor.Buffer.FrameSize), _width, _height, _height);
+        }
+        finally
+        {
+            _buffer.ReleaseFrame(descriptor);
+        }
+    }
+
     /// <summary>The conventional file name for frame <paramref name="index"/>.</summary>
     /// <param name="index">The frame ordinal.</param>
     public static string FrameFileName(int index) =>
@@ -94,8 +114,8 @@ public sealed class HeadlessRunner
     private void Save(FrameDescriptor descriptor, string path)
     {
         // The frame is column-major and blue-high (mode-13hx's Func.EncodePixelColor); PngWriter
-        // wants row-major with red high, so the copy transposes AND swaps R with B. through
-        // FrameImage, which the F12 screenshot and --render-scene share.
+        // wants row-major with red high, so the copy transposes AND swaps R with B. The
+        // conversion lives in FrameImage, which the F12 screenshot and --render-scene share.
         uint[] rows = FrameImage.SavePng(
             path,
             descriptor.Buffer.Data.AsSpan(descriptor.Offset, descriptor.Buffer.FrameSize),
@@ -119,7 +139,7 @@ public sealed class HeadlessRunner
     /// <remarks>
     /// Nearest and not bilinear on purpose: the point of a 4× crop is to show the ACTUAL
     /// pixels the renderer produced — a staircase at <c>--edges hard</c> and its graded replacement
-    /// at <c>--edges analytic</c> (retired) — and any smoothing here would put the anti-aliasing in
+    /// at <c>--edges analytic</c> — and any smoothing here would put the anti-aliasing in
     /// the instrument instead of in the renderer.
     /// </remarks>
     private void SaveCrop(uint[] rows, (int X, int Y, int Width, int Height) crop, string path)
@@ -144,3 +164,13 @@ public sealed class HeadlessRunner
         PngWriter.WriteBgra(path, magnified, w * scale, h * scale);
     }
 }
+
+/// <summary>
+/// Receives a finished frame: column-major (pixel (x, y) at <c>x · columnStride + y</c>) and blue-high
+/// (mode-13hx's <c>Func.EncodePixelColor</c>).  The span is only valid for the duration of the call.
+/// </summary>
+/// <param name="frame">The pixels.</param>
+/// <param name="width">Columns.</param>
+/// <param name="height">Rows.</param>
+/// <param name="columnStride">Pixels per column.</param>
+public delegate void FrameConsumer(ReadOnlySpan<uint> frame, int width, int height, int columnStride);

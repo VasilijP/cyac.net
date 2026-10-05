@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace CYAC.Port.Transform.Families;
 
-// Wire format of <data>/palettes/<name>.json.  The RAW 6-bit DAC values are the source of truth
-// (transform-plan L5); the sibling .png is a human swatch rendered from them.
+// Wire format of <data>/palettes/<name>.json.  The RAW 6-bit DAC values are the source of truth;
+// the sibling .png is a human swatch rendered from them.
 
 internal sealed class PaletteDto
 {
@@ -27,7 +27,7 @@ internal sealed class PaletteDto
     [JsonConverter(typeof(PaletteColorsConverter))]
     public List<int[]>? Colors { get; init; }
 
-    // Law L4: a byte tail that is not a whole RGB triple has no meaning yet, so it is named and
+    // A byte tail that is not a whole RGB triple has no meaning yet, so it is named and
     // counted rather than dropped.  (No shipping .pal has one — every one decodes to 768 bytes.)
     [JsonPropertyName("unknown_trailing")]
     public string? UnknownTrailing { get; init; }

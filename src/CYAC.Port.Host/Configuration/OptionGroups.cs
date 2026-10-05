@@ -38,9 +38,9 @@ public enum OptionGroup
 /// <para>
 /// CommandLineParser has no notion of a group, so the port keeps its own table rather than an
 /// attribute on each of the 196 options: one file says what a player needs and what a developer
-/// needs, and it can be read end to end.  <c>OptionGroupTests</c> holds it exhaustive — every
-/// option of <see cref="FlyOptions"/> and of the base it extends appears exactly once, and no
-/// name in the table is missing from the options.
+/// needs, and it can be read end to end.  It is exhaustive — every option of
+/// <see cref="FlyOptions"/> and of the base it extends appears exactly once, and no name in the
+/// table is missing from the options.
 /// </para>
 /// <para>
 /// The order inside a group is the order <c>--help</c> prints it in, so it is curated for the
@@ -61,14 +61,14 @@ public static class OptionGroups
     /// <summary>The <see cref="OptionGroup.Startup"/> options, in the order <c>--help</c> prints them.</summary>
     private static readonly string[] StartupNames =
     [
-        "home", "game", "data", "settings", "stats", "preflight", "rebuild", "startup-check",
+        "home", "game", "data", "settings", "controls", "stats", "preflight", "rebuild", "startup-check",
     ];
 
     /// <summary>The <see cref="OptionGroup.Flying"/> options, in the order <c>--help</c> prints them.</summary>
     private static readonly string[] FlyingNames =
     [
         "mission", "custom", "test-flight", "site", "difficulty", "respawn", "stick-latch",
-        "debrief", "fate", "ai-admitter-cold-start",
+        "debrief", "fate", "ai-admitter-cold-start", "physics", "record", "replay-log", "watch",
     ];
 
     /// <summary>The <see cref="OptionGroup.Display"/> options, in the order <c>--help</c> prints them.</summary>
@@ -90,36 +90,39 @@ public static class OptionGroups
         "pursue", "shot", "shot-at", "seed-trace", "seed-step", "headless", "frame-count",
         "save-every", "out", "cold-start", "replay", "frame-seconds", "script", "effect-probe",
         "effect-probe-range", "effect-probe-count", "mission-kills", "debrief-at", "mask-view",
-        "shot-dir", "render-scene", "foe-hp", "kill-burst", "target-cycle", "projection-census",
+        "shot-dir", "render-scene", "render-repeat", "foe-hp", "kill-burst", "target-cycle", "projection-census",
         "projection-from", "instrument-census", "pose-census", "ai-census", "kill-census",
         "effect-age", "effect-fork", "eject-at", "player-death-at", "readout", "no-readout", "gear-angle",
         "camera", "camera-step", "near-census", "ground-census", "line-census", "pixel-census",
         "census-rect", "crop", "crop-scale", "hud-demo", "frontend", "settings-census",
-        "stats-census", "menu-wiring", "wav", "wav-seconds", "tone-log",
+        "stats-census", "menu-wiring", "wav", "wav-seconds", "tone-log", "record-dir", "strict",
+        "movie", "profile", "fps", "speed", "from", "to", "camera-track", "pipe", "mux", "audio-only",
+        "present-player", "movie-threads", "camera-preset", "dump-track", "mux-retime", "events",
+        "leash-ctr", "session", "sortie", "movie-scene",
     ];
 
     /// <summary>The <see cref="OptionGroup.Developer"/> options, in the order <c>--help</c> prints them.</summary>
     private static readonly string[] DeveloperNames =
     [
         "fullscreen", "vsync", "dofps", "frames", "drop-frames", "fast", "no-fast", "frame-compression", "compressor",
-        "compression-threads", "no-scenery", "chase-distance", "chase-elevation", "draw-distance",
+        "compression-threads", "no-scenery", "chase-distance", "chase-elevation", "chase-scale-follow", "chase-fov-exponent", "draw-distance",
         "classic-cull", "alpha", "edges", "lod", "cloud-tiles", "ground-balls",
         "ground-ball-tiles", "hard-effects", "smoke-growth", "smoke-size", "smoke-trail",
         "smoke-life", "smoke-ramp", "smoke-fade", "wreck-smoke", "wreck-smoke-interval",
         "wreck-smoke-color", "wreck-smoke-size", "nav-readout", "map-zoom", "map-scenery",
-        "map-units", "map-rings", "map-blink", "map-labels", "map-hud", "smoke-density",
+        "map-units", "map-rings", "map-blink", "map-labels", "map-hud", "smoke-density", "smoke-profile", "smoke-render", "smoke-resolution", "chimneys", "chimney-interval", "chimney-radius",
         "seam-mask", "backface-cull", "wireframe", "wire-color", "wire-width", "weld",
         "face-colors", "face-color-seed", "bitmap-explosions", "no-effect-debris",
-        "designator-labels", "designator-label-scale", "designator-opacity", "window-scale",
+        "designator-labels", "designator-label-scale", "designator-opacity", "window-scale", "overlay",
         "no-player-mesh", "fate-hold", "no-sun", "horizon", "horizon-band", "hit-marker-alpha",
         "needle-nudge", "needles", "instrument-window", "hud-stroke", "decal-lift",
         "no-sheet-inflate", "sheet-thickness", "markings-dir", "tracer-floor", "window-envelope",
-        "window-target", "window-map", "window-yeager", "smooth-objects", "ai-sleep-cap",
+        "window-target", "window-map", "window-yeager", "smooth-objects", "motion-smoothing", "motion-ramp", "ai-sleep-cap", "ai-dt-carry",
         "wreck-mesh", "no-gear-animation", "tree-orphans", "no-ejection-parts", "near-exempt",
         "no-aa", "tile", "threads", "line-width", "line-floor", "line-thread", "tracer-halo",
         "tracer-halo-radius", "tracer-halo-alpha", "tracer-halo-floor", "tracer-glow",
         "tracer-color", "rounds", "round-length", "round-width", "round-floor", "round-color",
-        "round-hit-scale", "round-ground-hits", "round-spacing", "cockpit-view", "cockpit-filter",
+        "round-hit-scale", "round-ground-hits", "round-spacing", "gunnery", "bullet-radius", "bullet-power", "armour-kappa", "gunnery-regions", "ai-ammo-factor", "prop-toughness", "collision", "collision-scenery", "collision-ai-ai", "ai-aim", "ai-aim-scale-exponent", "ai-aim-sigma", "ai-aim-sigma-easy", "ai-aim-sigma-normal", "ai-aim-sigma-hard", "ai-aim-sigma-expert", "ai-lead-fraction", "ai-lead-fraction-easy", "ai-lead-fraction-normal", "ai-lead-fraction-hard", "ai-lead-fraction-expert", "gunner", "gunner-target", "gunner-gun", "gunner-range", "gunner-limit", "gunner-period", "gunner-seconds", "gunner-out", "gunner-reach", "gunner-invincible", "gunner-aim-error", "gunner-hit-model", "gunner-pitch-gain", "gunner-roll-gain", "model-scale", "cockpit-view", "cockpit-filter", "cockpit-art",
         "sound-mask", "menu-opacity", "menu-scale", "frontend-scale", "engine-views",
         "sound-sources", "sound-radius", "engine-lowpass", "audio-reset",
     ];

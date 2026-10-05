@@ -22,7 +22,7 @@ public static class TreeInstaller
     public static IReadOnlyList<string> Recover(PreflightLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
-        List<string> actions = new List<string>();
+        List<string> actions = [];
         if (!Directory.Exists(layout.DataDirectory) && Directory.Exists(layout.PreviousDataDirectory))
         {
             Directory.Move(layout.PreviousDataDirectory, layout.DataDirectory);
@@ -56,7 +56,7 @@ public static class TreeInstaller
             throw new DirectoryNotFoundException($"{layout.TemporaryDataDirectory} does not exist; nothing to install");
         }
 
-        List<string> lines = new List<string>();
+        List<string> lines = [];
         if (Directory.Exists(layout.PreviousDataDirectory))
         {
             Directory.Delete(layout.PreviousDataDirectory, recursive: true);

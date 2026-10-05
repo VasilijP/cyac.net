@@ -39,6 +39,18 @@ namespace CYAC.Port.Host;
 /// <c>FlightRasterizer.cs</c>.</remarks>
 public sealed partial class FlightRasterizer
 {
+    /// <summary>
+    /// The counter the two presentation blinks read (the map cross's 3-of-4 gate, the envelope marker's
+    /// parity): the presented-frame counter, or, with <see cref="BlinkOnSteps"/>, the simulation's step count.
+    /// </summary>
+    /// <remarks>The original advances its counter once per scene render (<c>[0xC332]</c>), which in flight is
+    /// once per simulation frame; a movie rendered at a high frame rate would otherwise blink faster and differ
+    /// between frames that stand at the same simulated time.</remarks>
+    private long BlinkCounter => BlinkOnSteps ? _session.StepsRun : _hostFrames;
+
+    /// <summary>Blink on the simulation's steps instead of presented frames (the movie loop sets it).</summary>
+    public bool BlinkOnSteps { get; set; }
+
     /// <summary>What the MAP window plotted in the frame just rendered.</summary>
     public int MapDotsLastFrame => _lastMapDots;
 
@@ -74,17 +86,16 @@ public sealed partial class FlightRasterizer
     public int AdvisorLinesDrawn => _lastAdvisorLines;
 
     /// <summary>
-    /// The frame's OVERLAY WINDOW state: which windows are up, and the band strings another part of the port owns.  The
-    /// window CONTENTS are their own slices (W1..W5) and extend <see cref="OverlayWindowState"/> as
-    /// they land.
+    /// The frame's OVERLAY WINDOW state: which windows are up, the band strings, and each window's
+    /// contents.
     /// </summary>
     /// <param name="view">The frame's sim snapshot — the envelope window's marker reads it.</param>
     /// <returns>What the chrome layer draws this frame.</returns>
     /// <remarks>
     /// The TARGET window's second gate is <see cref="OverlayTargetPresent"/> — the original's
-    /// <c>target_in_range_view_check</c> through the <c>lcall</c> at <c>image@0x0EAB1</c>.  W0
+    /// <c>target_in_range_view_check</c> through the <c>lcall</c> at <c>image@0x0EAB1</c>.  The port
     /// answers it with "the lock-on has a target", which is the necessary half; the range and view
-    /// terms of that check are <b>(open)</b> until W2 decodes them.
+    /// terms of that check are <b>(open)</b>.
     /// </remarks>
     /// <summary>
     /// <c>prng_rand8</c>'s stand-in for the advisory message gate at <c>image@0x0F03F</c>, drawn
@@ -264,7 +275,7 @@ public sealed partial class FlightRasterizer
             aircraft.EnvelopeCornerY,
             aircraft.CurrentAirspeedFps,
             view.Y,
-            unchecked((int)_hostFrames));
+            unchecked((int)BlinkCounter));
     }
 
     /// <summary>
@@ -289,9 +300,8 @@ public sealed partial class FlightRasterizer
     /// render list.  <b>(open)</b> — the original's slot table holds at most TEN contacts at a time
     /// (<c>[0x31E4]</c>, 10 × 8 B) and its REGISTER pass runs one frame in four
     /// (<c>pixel_render_tick @image@0x0D4FE</c>), so a very busy sky may plot fewer blips than this
-    /// walk offers.  What would settle it: an emulator run in a crowded engagement dumping
-    /// <c>[0x31E4..0x3233]</c> frame by frame beside the screenshot — the harness for it is +
-    /// <c>W1_state.py</c>, which already prints the slot table.
+    /// walk offers.  What would settle it: a run in a crowded engagement dumping
+    /// <c>[0x31E4..0x3233]</c> frame by frame beside the screenshot.
     /// </para>
     /// </remarks>
     private IReadOnlyList<ScopeContact>? ScopeContacts(in FlightSnapshot view)
@@ -331,15 +341,28 @@ public sealed partial class FlightRasterizer
             CombatPosition position = pool.Position;
 
             // The arena keeps world units, 1/256 of a foot each, and so does the
-            // flight snapshot; the scopes' own scale is in feet. a contact is plotted where the
-            // object is DRAWN (PoseSmoother), so a far blip slides instead of holding for ~2 s and
-            // jumping.
+            // flight snapshot; the scopes' own scale is in feet.  A contact is plotted where the
+            // object is DRAWN, so a far blip slides instead of holding for ~2 s and jumping.
             double dx = (position.X - view.X) / 256.0;
             double dz = (position.Z - view.Z) / 256.0;
-            if (PresentedFeet(objectRef, out double px, out _, out double pz))
+
+            // The contact is presented this frame before it is read: the scopes are built before the scene
+            // presents the pool objects, so reading the smoother alone would lag one presented frame.
+            // PresentPool is idempotent within a frame and takes the same raw pose the scene and the camera
+            // build, so it changes nothing else.
+            if (_smoothObjects || _motionExtrapolation)
             {
-                dx = px - (view.X / 256.0);
-                dz = pz - (view.Z / 256.0);
+                const double unit = Core.Sim.Session.CombatSceneObjects.DegreesPerUnit;
+                PoseSmoother.Pose raw = new PoseSmoother.Pose(
+                    position.X / 256.0,
+                    position.Y / 256.0,
+                    position.Z / 256.0,
+                    unchecked((ushort)pool.Heading) * unit,
+                    unchecked((ushort)pool.Elevation) * unit,
+                    arena.Word((ushort)(objectRef + 0x16)) * unit);
+                PoseSmoother.Pose shown = PresentPool(objectRef, pool.ClassRef, in raw, _session.SimulatedSeconds);
+                dx = shown.X - (view.X / 256.0);
+                dz = shown.Z - (view.Z / 256.0);
             }
 
             _scopeContacts.Add(new ScopeContact(
@@ -388,7 +411,7 @@ public sealed partial class FlightRasterizer
     /// (<c>data/exe/classes.json</c> — every <c>poolFilterWord</c> is 0x0000/0x0200/0x0204/0x0214/
     /// 0x1110), and in twelve paired dumps it was set on every live AI aeroplane and on nothing else
     /// — not on the player, not on scenery, not on a bullet or a missile.  The two spawn colours are
-    /// therefore modelled and unreachable; see the report's <b>(open)</b> on the bit's writer.
+    /// therefore modelled and unreachable; the bit's writer is <b>(open)</b>.
     /// </para>
     /// </remarks>
     private static MapDotColour MapDotOf(
@@ -406,7 +429,7 @@ public sealed partial class FlightRasterizer
         }
 
         // image@0x0D2D5 — `test word es:[si+5],0x40`, the HOSTILE bit the Ctrl-Z advisory also asks
-        // for (EngagementStateFlags.CountsAsEnemyKill, W2 §8).
+        // for (EngagementStateFlags.CountsAsEnemyKill).
         return (arena.Byte((ushort)(block + 0x05)) & 0x40) != 0
             ? MapDotColour.Hostile
             : MapDotColour.Friendly;
@@ -455,7 +478,7 @@ public sealed partial class FlightRasterizer
     /// </para>
     /// <para>
     /// Against the manual ("Radar Warning Receiver"): the shipped code has ONE blink law, on state 3 —
-    /// FIRING does not blink, and there is no slow "searching" flash.  Ported as measured.
+    /// FIRING does not blink, and there is no slow "searching" flash.  Ported as the code has it.
     /// </para>
     /// <para>
     /// The callback reads <c>[si + 0x18]</c> unconditionally, where the port's
@@ -678,7 +701,7 @@ public sealed partial class FlightRasterizer
         {
             PlayerX = playerX,
             PlayerZ = playerZ,
-            BlinkPhase = (int)(_hostFrames & 3),
+            BlinkPhase = (int)(BlinkCounter & 3),
             TheatreName = _snapshot?.World.Name ?? string.Empty,
             MissionName = _session.Mission is { } named ? named.Combat.Mission.AssetName : string.Empty,
             FitBounds = (minX - padX, minZ - padZ, maxX + padX, maxZ + padZ),
@@ -721,7 +744,7 @@ public sealed partial class FlightRasterizer
     /// <remarks>
     /// <see cref="SunDisc"/>: <c>scene_or_mission_state_reset @image@0x0C461</c> spawns it and
     /// <c>alloc_slot_a_camera_pos_update @image@0x2DC9D</c> pins it to the anchor's X and Z with <c>Y + 0x6400</c>
-    /// position units.  It was decoded and deliberately left out at first; it is drawn now.
+    /// position units.
     /// </remarks>
     /// <summary><c>--needle-nudge "dx,dy"</c> in design pixels; default (0.5, 0.5) = the pivot pixel's
     /// centre.</summary>
@@ -796,7 +819,7 @@ public sealed partial class FlightRasterizer
     /// <param name="width">The target's width.</param>
     /// <param name="worldRows">How many rows the 3-D world filled — the cockpit starts below them.</param>
     /// <remarks>
-    /// It is drawn with the host's own text layer, exactly where H9's fate banner and H25's debrief
+    /// It is drawn with the host's own text layer, exactly where the fate banner and the debrief
     /// are drawn, because it is a DEVIATION and not one of the original's eleven HUD widgets: the
     /// 1991 HUD has no nav block (<see cref="NavReadout"/>).  Top-RIGHT, so it never collides with
     /// the flight-info readout at top-left.
@@ -833,7 +856,7 @@ public sealed partial class FlightRasterizer
 
         // Below the HUD's own top-right group (the altitude / speed / G stack, which the layout
         // scales with the window), and above the panel: the cockpit owns every row from worldRows
-        // down.  A fifth of the world's rows clears the stack at every window size the PoC runs.
+        // down.  A fifth of the world's rows clears the stack at every window size the port runs.
         int y = Math.Max(16, worldRows / 5);
         if (y + (lines.Count * 20) > worldRows)
         {

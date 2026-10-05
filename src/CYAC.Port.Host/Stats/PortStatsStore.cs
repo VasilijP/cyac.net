@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
+using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Host.Settings;
 
 namespace CYAC.Port.Host.Stats;
 
 /// <summary>
 /// The port's own <c>stats.json</c>: a SIBLING of <c>settings.json</c> that accumulates what the
-/// port keeps instead of a progression — number of plays, count of completions, kills/deaths
-/// in that mission, also shots fired and time played" (/08).
+/// port keeps per mission — number of plays, count of completions, kills/deaths in that mission,
+/// shots fired and time played — together with the original's own campaign bytes.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,7 +54,13 @@ public sealed class PortStatsStore
             + "mission too and keeps its own record under free.s (slot -1). `totals` is DERIVED — the "
             + "sum of every mission record — and is recomputed on every write, so it can never "
             + "disagree with the parts. Times are simulated seconds (a paused menu counts for "
-            + "nothing); timestamps are ISO-8601 local. There is no reset button: delete this file.";
+            + "nothing); timestamps are ISO-8601 local. `progression` is the original's own campaign "
+            + "byte per scenario record (its g_mission_unlock_array, yeager.cfg@0x24): +1 on every "
+            + "sortie the pilot survives, whatever the verdict, up to 2; a death leaves it. 3 is the "
+            + "Ace's Challenge check mark (`aces` counts the sorties that earned it): an accomplished "
+            + "sortie flown on Hard or Expert, ended on the wheels inside the home box, not ejected; once "
+            + "earned it stays. The port "
+            + "keeps every mission open regardless. There is no reset button: delete this file.";
 
     private readonly Dictionary<string, MissionStatsRecord> _records = new(StringComparer.Ordinal);
     private readonly List<string> _warnings = [];
@@ -94,6 +101,27 @@ public sealed class PortStatsStore
         [.. _records.Values
             .OrderBy(r => r.Mission.Slot < 0 ? int.MaxValue : r.Mission.Slot)
             .ThenBy(r => r.Mission.Key, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The original's campaign bytes, <c>g_mission_unlock_array [0xEF50]</c>, one per scenario
+    /// record: the file's <c>progression</c> array.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The original's writer is <c>ui_post_death_message</c>'s survivor arm: after the module's debrief,
+    /// <c>inc byte [0xEF50+record]</c> clamped at 2 (<c>image@0x25C85..0x25C94</c>), for ANY verdict, and
+    /// nothing on a death.  <see cref="SortieRecorder"/> applies it
+    /// (<see cref="MissionProgression.RecordMissionEnd"/>) when it counts a survived sortie.
+    /// </para>
+    /// <para>
+    /// A RECORD, not a gate: the port opens every mission (<c>port.json</c>'s <c>missions = all</c>),
+    /// so nothing reads these bytes to lock anything.  They live here, in the player's own record,
+    /// because the data tree's <c>config.json</c> is the original's saved state and is never written.
+    /// A file without the array starts from the original's own fresh-install defaults
+    /// (<see cref="MissionProgression.FreshInstall"/>, <c>image@0x2D809</c>).
+    /// </para>
+    /// </remarks>
+    public MissionProgression Progression { get; private set; } = MissionProgression.FreshInstall();
 
     /// <summary>The sum of every mission record — what the file's <c>totals</c> object holds.</summary>
     public MissionStatsRecord Totals
@@ -239,6 +267,13 @@ public sealed class PortStatsStore
         }
 
         writer.WriteEndObject();
+        writer.WriteStartArray("progression");
+        foreach (byte value in Progression.ToBytes())
+        {
+            writer.WriteNumberValue(value);
+        }
+
+        writer.WriteEndArray();
         writer.WriteEndObject();
     });
 
@@ -308,6 +343,7 @@ public sealed class PortStatsStore
         writer.WriteNumber("ejected", record.DeathsEjected);
         writer.WriteEndObject();
         writer.WriteNumber("landings", record.Landings);
+        writer.WriteNumber("aces", record.Aces);
         writer.WriteNumber("roundsFired", record.RoundsFired);
         writer.WriteNumber("roundsOnTarget", record.RoundsOnTarget);
         writer.WriteNumber("secondsPlayed", Math.Round(record.SecondsPlayed, 1));
@@ -362,6 +398,7 @@ public sealed class PortStatsStore
             }
 
             FileLoaded = true;
+            ReadProgression(document.RootElement);
             if (!document.RootElement.TryGetProperty("missions", out JsonElement missions)
                 || missions.ValueKind != JsonValueKind.Object)
             {
@@ -391,6 +428,7 @@ public sealed class PortStatsStore
                     Abandoned = (int)Number(property.Value, "abandoned", 0),
                     Kills = (int)Number(property.Value, "kills", 0),
                     Landings = (int)Number(property.Value, "landings", 0),
+                    Aces = (int)Number(property.Value, "aces", 0),
                     RoundsFired = (long)Number(property.Value, "roundsFired", 0),
                     RoundsOnTarget = (long)Number(property.Value, "roundsOnTarget", 0),
                     SecondsPlayed = Number(property.Value, "secondsPlayed", 0),
@@ -432,4 +470,33 @@ public sealed class PortStatsStore
                 : fallback;
 
     private void Warn(string message) => _warnings.Add(message);
+
+    private void ReadProgression(JsonElement root)
+    {
+        if (!root.TryGetProperty("progression", out JsonElement array))
+        {
+            return;
+        }
+
+        byte[] bytes = new byte[MissionProgression.SlotCount];
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() != bytes.Length)
+        {
+            Warn($"{Path}: 'progression' is not a list of {bytes.Length} numbers; the fresh-install defaults are used");
+            return;
+        }
+
+        int i = 0;
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out int value) || value is < 0 or > 255)
+            {
+                Warn($"{Path}: 'progression'[{i}] is not a byte; the fresh-install defaults are used");
+                return;
+            }
+
+            bytes[i++] = (byte)value;
+        }
+
+        Progression = MissionProgression.FromBytes(bytes);
+    }
 }

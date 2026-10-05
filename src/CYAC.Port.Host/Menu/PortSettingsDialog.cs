@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using CYAC.Port.Host.Settings;
@@ -57,7 +58,25 @@ public sealed class PortSettingsDialog
     public const int ColumnGap = 12;
 
     /// <summary>How many host-frames a direction must be held before it starts repeating.</summary>
-    public const int HoldDelayFrames = 14;
+    /// <summary>
+    /// The hold is time-based: a NUMBER row starts stepping <see cref="HoldDelaySeconds"/> after the
+    /// arrow went down, at <see cref="HoldStepsPerSecond"/>, and <see cref="HoldFastAfterSeconds"/>
+    /// later at <see cref="HoldFastStepsPerSecond"/>; a CHOICE, toggle, colour or bit row never
+    /// repeats — it changes once per press and waits for the key to be lifted.
+    /// </summary>
+    public const double HoldDelaySeconds = 0.35;
+
+    /// <summary>Steps per second once a number row's hold has started.</summary>
+    public const double HoldStepsPerSecond = 8.0;
+
+    /// <summary>After this much stepping the fast rate takes over.</summary>
+    public const double HoldFastAfterSeconds = 1.5;
+
+    /// <summary>The fast rate, steps per second.</summary>
+    public const double HoldFastStepsPerSecond = 40.0;
+
+    /// <summary>The most steps one frame may deliver, so a stall does not dump a burst.</summary>
+    public const int HoldMaxStepsPerFrame = 4;
 
     /// <summary>The narrowest the panel is ever drawn.</summary>
     public const int MinimumWidth = 240;
@@ -69,17 +88,27 @@ public sealed class PortSettingsDialog
     private readonly FlightMenuRenderer _renderer = new();
     private readonly List<SettingsRow> _rows = [];
 
+    private readonly Func<double> _clock;
+    private static readonly long Epoch = Stopwatch.GetTimestamp();
     private int _selected;
     private int _top;
-    private int _heldFrames;
     private int _heldDirection;
+    private double _heldSince;
+    private int _heldSteps;
 
     /// <summary>Builds the dialog over a settings store.</summary>
     /// <param name="store">The store whose values it shows and changes.</param>
     public PortSettingsDialog(PortSettingsStore store)
+        : this(store, null)
+    {
+    }
+
+    /// <summary>With a clock (seconds) for the hold timing.</summary>
+    public PortSettingsDialog(PortSettingsStore store, Func<double>? clock)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
+        _clock = clock ?? (() => Stopwatch.GetElapsedTime(Epoch).TotalSeconds);
         foreach (string section in PortSettings.Sections)
         {
             List<PortSetting> members = PortSettings.All.Where(s => s.Section == section && !s.Hidden).ToList();
@@ -122,8 +151,7 @@ public sealed class PortSettingsDialog
 
     /// <summary>The panel's design-space rectangle as the last frame drew it.</summary>
     /// <remarks>
-    /// The M1b lesson: a design-centre sampler proves the colours and never the GEOMETRY.  This is
-    /// what the geometry guard reads — the panel's design units must be the same at every scale.
+    /// What the geometry guard reads — the panel's design units must be the same at every scale.
     /// </remarks>
     public (int X, int Y, int Width, int Height) LastPanel { get; private set; }
 
@@ -134,8 +162,8 @@ public sealed class PortSettingsDialog
     public void Open()
     {
         IsOpen = true;
-        _heldFrames = 0;
         _heldDirection = 0;
+        _heldSteps = 0;
     }
 
     /// <summary>Closes it.</summary>
@@ -206,23 +234,34 @@ public sealed class PortSettingsDialog
             ResetRow();
         }
 
-        // The ACCELERATION.  The port's keyboard is polled as strict edges (one press = one edge,
-        // ControlInputSource §arming), so a hold cannot be read off the edge stream — it is read
-        // off the arrows' HELD state, which is the same state the stick reads when the bar is down.
-        // After HoldDelayFrames the row steps every frame, and PortSetting.Advance grows the step
-        // with the count.
+        // The ACCELERATION.  The port's keyboard is polled as strict edges (one press = one edge),
+        // so a hold cannot be read off the edge stream — it is read off the arrows' HELD state, which
+        // is the same state the stick reads when the bar is down.  The hold is a function of TIME, not
+        // of frames (see HoldDelaySeconds), and only a NUMBER row repeats: everything discrete
+        // changes once per press, so a choice can be picked at any frame rate.
         int direction = (heldRight ? 1 : 0) - (heldLeft ? 1 : 0);
+        double now = _clock();
         if (direction == 0 || direction != _heldDirection)
         {
-            _heldFrames = 0;
             _heldDirection = direction;
+            _heldSince = now;
+            _heldSteps = 0;
         }
-        else
+        else if (SelectedRowRepeats)
         {
-            _heldFrames++;
-            if (_heldFrames > HoldDelayFrames)
+            double held = now - _heldSince - HoldDelaySeconds;
+            if (held > 0.0)
             {
-                Change(direction, _heldFrames - HoldDelayFrames);
+                double due = held <= HoldFastAfterSeconds
+                    ? held * HoldStepsPerSecond
+                    : (HoldFastAfterSeconds * HoldStepsPerSecond) + ((held - HoldFastAfterSeconds) * HoldFastStepsPerSecond);
+                int delivered = 0;
+                while (_heldSteps < (int)due && delivered < HoldMaxStepsPerFrame)
+                {
+                    _heldSteps++;
+                    delivered++;
+                    Change(direction, _heldSteps);
+                }
             }
         }
 
@@ -374,10 +413,13 @@ public sealed class PortSettingsDialog
 
     private string RowLabel(SettingsRow row) => row.Bit >= 0 ? "  " + row.Label : row.Label;
 
+    // A row's live note follows its value ("mac-13 (not installed)").
     private string ValueText(SettingsRow row, PortSetting setting) =>
         row.Bit >= 0
             ? (((int)_store.Value(setting).Number & (1 << row.Bit)) != 0 ? "ON" : "OFF")
-            : setting.Format(_store.Value(setting));
+            : _store.Annotation(setting) is { } note
+                ? setting.Format(_store.Value(setting)) + " " + note
+                : setting.Format(_store.Value(setting));
 
     private int ValueRowCount => _rows.Count(r => !r.IsHeading);
 
@@ -590,6 +632,11 @@ public sealed class PortSettingsDialog
 
         _top = Math.Clamp(_top, 0, Math.Max(0, _rows.Count - visible));
     }
+
+    /// <summary>Whether the selected row is a NUMBER row — the only kind a held arrow repeats on.</summary>
+    private bool SelectedRowRepeats =>
+        _rows[Math.Clamp(_selected, 0, _rows.Count - 1)] is { Setting: { } setting, Bit: < 0 }
+            && setting.Kind == PortSettingKind.Number;
 
     private void Change(int direction, int acceleration)
     {

@@ -33,7 +33,7 @@ public static class PortSettings
 {
     /// <summary>The dialog's sections, in the order they are drawn.</summary>
     public static readonly IReadOnlyList<string> Sections =
-        ["Look", "Effects", "Cockpit & HUD", "Sound", "Menu", "Developer"];
+        ["Flight", "Look", "Effects", "AI aim", "Cockpit & HUD", "Sound", "Menu", "Developer"];
 
     /// <summary>The five bits of <c>g_audio_mute_mask [0xE483]</c>, low bit first.</summary>
     public static readonly IReadOnlyList<string> SoundBits =
@@ -166,7 +166,7 @@ public static class PortSettings
 
     /// <summary>
     /// The shipped <c>yeager.cfg@0x1D</c> byte's four bits — TARGET and MAP up
-    /// (<c>data/config.json</c>'s <c>overlays</c>, W0) — which is what the four <c>--window-*</c>
+    /// (<c>data/config.json</c>'s <c>overlays</c>) — which is what the four <c>--window-*</c>
     /// words default to.
     /// </summary>
     internal const CockpitOverlayFlags ShippedOverlays = CockpitOverlayFlags.Target | CockpitOverlayFlags.Map;
@@ -216,7 +216,7 @@ public static class PortSettings
 
     /// <summary>
     /// One overlay window's toggle: a <see cref="Word"/> over its own <c>--window-*</c> option.  An
-    /// EXPLICIT <c>--windows</c> word (probes, tests, a scripted capture) speaks for all four rows until
+    /// EXPLICIT <c>--windows</c> word (probes, a scripted capture) speaks for all four rows until
     /// the dialog changes one, which hands the word back to <c>cfg</c> so the four rows rule again.
     /// </summary>
     private static PortSetting WindowRow(
@@ -283,13 +283,15 @@ public static class PortSettings
         Func<FlyOptions, string?> get,
         Action<FlyOptions, string> set,
         Action<FlightRasterizer, SettingValue>? apply,
-        bool liveWithoutApply = false) => new()
+        bool liveWithoutApply = false,
+        IReadOnlyDictionary<string, string>? aliases = null) => new()
         {
             Name = name,
             Section = section,
             Label = label,
             Kind = PortSettingKind.Choice,
             Choices = choices,
+            Aliases = aliases ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             Help = help,
             Default = SettingValue.Choice(@default),
             Read = o => SettingValue.Choice(get(o) ?? @default),
@@ -361,18 +363,172 @@ public static class PortSettings
     private static TracerHalo Halo(FlightRasterizer r) =>
         r.SceneOptions.Tracer ?? new TracerHalo();
 
+    private static Core.Sim.Gunnery.GunneryKnobs Knobs(FlightRasterizer r) =>
+        r.Session.Mission?.GunneryKnobs ?? Core.Sim.Gunnery.GunneryKnobs.Default;
+
+    /// <summary>The eight per-level AI-aim rows: σ_AI (mrad) then λ, Easy..Expert.</summary>
+    private static IEnumerable<PortSetting> AiAimRows()
+    {
+        string[] words = ["easy", "normal", "hard", "expert"];
+        double[] sigmas = [8.0, 4.0, 3.0, 2.0];
+        double[] leads = [0.4, 0.65, 0.85, 1.0];
+        for (int i = 0; i < Core.Sim.Gunnery.DifficultyTable.LevelCount; i++)
+        {
+            int level = i;
+            string name = Core.Sim.Gunnery.DifficultyTable.LevelNames[level];
+            yield return Number(
+                $"ai-aim-sigma-{words[level]}", "AI aim", $"AI aim error: {name}", sigmas[level], 0.0,
+                Core.Sim.Gunnery.DifficultyTable.MaxAiAimSigmaMrad, 0.5, 3, "mrad",
+                $"Precise gunnery: the AI shooter's aim error (sigma, mrad) at difficulty {name}, added in quadrature to the "
+                    + "gun's own dispersion. At the default 2.5 x real model size the effective error is x 0.625 (it scales "
+                    + "with the model size). Below ~5 mrad the AI's target-prediction error dominates; see also 'AI lead'.",
+                o => o.AiAimSigmaLevel(level), (o, v) => o.SetAiAimSigmaLevel(level, v),
+                (r, v) => r.Session.SetGunneryKnobs(Knobs(r) with
+                {
+                    AiAimSigmaMilliMrad = Knobs(r).AiAimSigmaMilliMrad.With(
+                        level, Core.Sim.Gunnery.DifficultyTable.Quantize(v.Number, Core.Sim.Gunnery.DifficultyTable.MaxAiAimSigmaMrad)),
+                }));
+        }
+
+        for (int i = 0; i < Core.Sim.Gunnery.DifficultyTable.LevelCount; i++)
+        {
+            int level = i;
+            string name = Core.Sim.Gunnery.DifficultyTable.LevelNames[level];
+            yield return Number(
+                $"ai-lead-fraction-{words[level]}", "AI aim", $"AI lead: {name}", leads[level], 0.0,
+                Core.Sim.Gunnery.DifficultyTable.MaxAiLeadFraction, 0.05, 3, "",
+                $"Precise gunnery (AI aim 'lead'): how much of the ballistic lead the AI pilot applies at difficulty {name}. "
+                    + "1 = the full lead solution (the deadliest); 0 = the kernel's own straight-shot aim (the AI "
+                    + "under-leads and most rounds pass behind you); in between, that fraction of the way.",
+                o => o.AiLeadFractionLevel(level), (o, v) => o.SetAiLeadFractionLevel(level, v),
+                (r, v) => r.Session.SetGunneryKnobs(Knobs(r) with
+                {
+                    AiLeadFractionMilli = Knobs(r).AiLeadFractionMilli.With(
+                        level, Core.Sim.Gunnery.DifficultyTable.Quantize(v.Number, Core.Sim.Gunnery.DifficultyTable.MaxAiLeadFraction)),
+                }));
+        }
+    }
+
     private static PortSetting[] Build() =>
     [
+        // ---------------------------------------------------------------- Flight
+        // The physics-engine switch.  Live: the row REQUESTS the switch on the flying session and it
+        // lands at the next step boundary; the J key cycles this same row (FlyControls.PhysicsToggle),
+        // so the key and the dialog can never disagree.  The words are classic / classic.float /
+        // free-float (older words stay readable as aliases); the default is classic.float.
+        Choice(
+            "physics", "Flight", "Physics engine", FlightRasterizer.PhysicsWords,
+            FlightRasterizer.PhysicsWord(FlightRasterizer.DefaultPhysics),
+            "CLASSIC is the verified integer flight kernel - the original's own law, 51.2 steps a "
+                + "second, attitude drawn from 1/8 degree words, drawn exactly as the simulation "
+                + "holds it, so a gentle turn judders at high frame rates. CLASSIC.FLOAT (the default) "
+                + "is the SAME aeroplane, step for step (the simulation is byte-identical to CLASSIC), "
+                + "drawn from its 1/256 degree state and moved smoothly through each step at the rate "
+                + "the original law gives it. FREE-FLOAT runs the laws in continuous time without the "
+                + "original's truncations: a different aeroplane (it turns and sinks differently); the "
+                + "AI, damage and the instruments read its projection every step. Switch mid-flight "
+                + "with J (classic, classic.float, free-float) to compare.",
+            o => o.Physics, (o, v) => o.Physics = v,
+            (r, v) => r.Physics = FlightRasterizer.ParsePhysics(v.Word),
+            aliases: FlightRasterizer.PhysicsAliases),
+
+        // The gunnery-law switch, on the physics row's pattern: live, applied between steps, recorded in
+        // a session log; default PRECISE.  A replay ignores it (the log decides).
+        Choice(
+            "gunnery", "Flight", "Gunnery", ["precise", "classic"], "precise",
+            "PRECISE (the default): every round is a bullet - the real guns at their real cyclic rates and magazines, a "
+                + "scatter per round, gravity, drag and the shooter's own velocity, and a hit is a crossing of the "
+                + "aircraft's shipped model, with deterministic damage. CLASSIC: the original's law - one tracer per "
+                + "64-tick burst scored on the class box, the grey rounds for show. Switch mid-flight to compare.",
+            o => o.Gunnery, (o, v) => o.Gunnery = v,
+            (r, v) => r.Session.SetGunneryMode(string.Equals(v.Word, "classic", StringComparison.Ordinal)
+                ? Core.Sim.Gunnery.GunneryMode.Classic
+                : Core.Sim.Gunnery.GunneryMode.Precise)),
+
+        // Every aircraft drawn AND hit at one scale; live, applied between steps, recorded; a replay
+        // ignores it (the log decides).  The row reads in multiples of REAL size; the session and the
+        // log header keep the relative ‰ (value / 4 × 1000).
+        Number(
+            "model-scale", "Flight", "Model size (x real)", Core.Model.World.ModelScale.DefaultTimesReal,
+            Core.Model.World.ModelScale.MinTimesReal, Core.Model.World.ModelScale.MaxTimesReal, 0.25, 2, "x",
+            "How big every aircraft (and the truck) is, in multiples of the real aeroplane: 4.0 = the game's own drawn size "
+                + "(the 1991 artists drew them about 4x life size so they read at 320x200); 2.5 is the default (the tuned "
+                + "size); 1.0 = real size; up to 8 for fun. Each one rotates about its own centre; on the ground it is lowered so its wheels stay on the "
+                + "runway (fading out two ground clearances up). Its shadow follows, and in PRECISE gunnery it is HIT at that "
+                + "size too, its guns firing from the scaled gun ports, so what you see is what is hit. The external camera "
+                + "comes closer and narrows its view with it (Camera follows size). Positions, speeds, bullets, scenery, "
+                + "clouds, smoke and explosions keep their size. CLASSIC gunnery ignores it for hits: a shrunken plane there "
+                + "still takes hits on the original's full-size class box.",
+            o => o.ModelScale, (o, v) => o.ModelScale = v,
+            (r, v) => r.Session.SetModelScale(v.Number)),
+
+        // The external camera follows the model size: closer, and a partly narrowed field of view.
+        // Presentation only, never recorded.
+        Choice(
+            "chase-scale-follow", "Flight", "Camera follows size", ["on", "off"], "on",
+            "ON (the default): with a model size other than the game's own 4x, the external views stand off the aeroplane "
+                + "by the chase distance times (size / 4) - the fly-by point and the circling view too - and narrow the "
+                + "field of view by (size / 4) to the power Camera FOV exponent, so a smaller aeroplane still fills the frame. "
+                + "OFF keeps the camera where the game puts it. The cockpit views, a movie's camera preset or track, and "
+                + "the missile view are never changed. Presentation only.",
+            o => o.ChaseScaleFollow, (o, v) => o.ChaseScaleFollow = v,
+            (r, v) => r.ChaseScaleFollow = string.Equals(v.Word, "on", StringComparison.Ordinal)),
+        Number(
+            "chase-fov-exponent", "Flight", "Camera FOV exponent", FlightRasterizer.DefaultChaseFovExponent, 0.0, 1.0, 0.05, 2, "",
+            "With Camera follows size ON: the external views' field of view is multiplied by (size / 4) to this power. 0 "
+                + "keeps the field of view; 1 narrows it fully with the size (the aeroplane then fills the frame as at 4x, "
+                + "from the closer camera it would look twice as big); 0.2 (the default) narrows it a little. Presentation only.",
+            o => o.ChaseFovExponent, (o, v) => o.ChaseFovExponent = v,
+            (r, v) => r.ChaseFovExponent = v.Number),
+
+        // The SESSION FLIGHT RECORDER.  OFF is live (the flying sortie's recording closes at once,
+        // keeping what it wrote); ON cannot be — a replay has to start at step 0 — so it records from the
+        // next time a sortie opens (a mission, a restart).  A headless run ignores the row and records
+        // only with an explicit --record on (FlyOptions.RecordsSessions).
+        Choice(
+            "record", "Flight", "Record sorties", ["on", "off"], "on",
+            "The SESSION FLIGHT RECORDER. ON (the default) writes every sortie's inputs, step by step, "
+                + "to recordings/session_<date>_<time>.cyaclog beside settings.json - well under a MB "
+                + "for a 20-minute sortie - so it can be replayed exactly (fly --replay-log <file>, add "
+                + "--watch to see it). Recording only observes: it never changes a step, and nothing is "
+                + "ever deleted for you. OFF stops the flying sortie's recording at once (what was written "
+                + "is kept); ON starts with the next mission or restart, because a replay begins at take-off.",
+            o => o.Record, (o, v) => o.Record = v,
+            (r, v) => r.RecordingSwitched(string.Equals(v.Word, "on", StringComparison.Ordinal))),
+
         // ------------------------------------------------------------------ Look
         Choice(
             "alpha", "Look", "Translucency", ["on", "off", "dither"], "on",
             "How stippled records are composited: ON blends the record's measured coverage, DITHER "
                 + "quantises it through an 8x8 ordered matrix at the HOST pixel (the retro look), "
-                + "OFF draws them solid.",
+                + "OFF draws them solid (smoke included).",
             o => o.Alpha, (o, v) => o.Alpha = v,
             (r, v) => r.SceneOptions = r.SceneOptions with
             {
                 Alpha = FlightRasterizer.ParseAlpha(v.Word),
+            }),
+        Choice(
+            "smoke-render", "Look", "Smoke", ["splat", "volumetric", "disc"], "splat",
+            "How smoke puffs are drawn: VOLUMETRIC treats the puffs as balls of participating "
+                + "medium - each pixel's ray accumulates optical depth front to back, no fragments "
+                + "are stored; SPLAT accumulates the same balls as sprites into a reduced-resolution "
+                + "buffer (Smoke resolution) and upsamples with a depth fade - the fast path for "
+                + "smoke filling the screen; DISC is a soft translucent disc per record (a fragment "
+                + "per pixel).",
+            o => o.SmokeRender, (o, v) => o.SmokeRender = v,
+            (r, v) => r.SceneOptions = r.SceneOptions with
+            {
+                SmokeRender = FlightRasterizer.ParseSmokeRender(v.Word),
+            }),
+        Choice(
+            "smoke-resolution", "Look", "Smoke resolution", ["full", "half", "quarter"], "half",
+            "SPLAT smoke only: the accumulation buffer's resolution - FULL a cell per pixel, HALF "
+                + "2x2 pixels per cell (a quarter of the work), QUARTER 4x4 (a sixteenth). Smoke is "
+                + "low-frequency; half is hard to tell from full.",
+            o => o.SmokeResolution, (o, v) => o.SmokeResolution = v,
+            (r, v) => r.SceneOptions = r.SceneOptions with
+            {
+                SmokeResolution = FlightRasterizer.ParseSmokeResolution(v.Word),
             }),
         Choice(
             "edges", "Look", "Polygon edges", ["analytic", "hard"], "analytic",
@@ -432,6 +588,28 @@ public static class PortSettings
                 + "anti-shimmer hysteresis. The Graphics menu's High/Medium Detail rows.",
             o => o.Lod, (o, v) => o.Lod = v,
             (r, v) => r.Lod = FlightRasterizer.ParseLod(v.Word)),
+        // Presentation-side motion smoothing: a forward ramp from the newest simulation step.
+        Choice(
+            "motion-smoothing", "Look", "Motion smoothing", ["extrapolate", "off"], "extrapolate",
+            "EXTRAPOLATE moves every other object, the rounds and - with the CLASSIC.FLOAT / FREE-FLOAT "
+                + "engines - your aeroplane (and the camera) smoothly THROUGH each simulation step, forward "
+                + "from the newest step along each one's own motion, so the fixed 51.2 Hz simulation looks "
+                + "smooth at high frame rates. OFF repeats the newest simulation state until the next step "
+                + "(the terrain judders at 120 Hz). CLASSIC always draws your aeroplane raw, as the original "
+                + "does. Presentation only.",
+            o => o.MotionSmoothing, (o, v) => o.MotionSmoothing = v,
+            (r, v) => r.MotionExtrapolation = FlightRasterizer.ParseMotionSmoothing(v.Word),
+            aliases: FlightRasterizer.MotionSmoothingAliases),
+        // The ramp's slope: FROZEN by default in every mode; the rate ramp is opt-in.
+        Choice(
+            "motion-ramp", "Look", "Motion ramp", ["frozen", "rate-ramp"], "frozen",
+            "How MOTION SMOOTHING moves things through a step. FROZEN (the default) moves at each step's "
+                + "own constant rate. RATE-RAMP also lets the rate change smoothly from one step's to the "
+                + "next; it measured no better in play (the simulation changes a turn's rate in whole-unit "
+                + "jumps, which a trend overshoots). Both reach the same point at the end of the step. "
+                + "Presentation only.",
+            o => o.MotionRamp, (o, v) => o.MotionRamp = v,
+            (r, v) => r.RateRamp = FlightRasterizer.ParseMotionRamp(v.Word)),
 
         Word(
             "bitmap-explosions", "Look", "Bitmap explosions", true,
@@ -451,13 +629,13 @@ public static class PortSettings
             o => o.SmokeGrowth, (o, v) => o.SmokeGrowth = v,
             (r, v) => r.SceneOptions = r.SceneOptions with { SmokeGrowth = v.Flag }),
         Number(
-            "smoke-size", "Effects", "Smoke size", 1.3, 0.1, 5.0, 0.05, 2, "x",
-            "A multiplier on the grown smoke disc radii. 1 is the original's own law; 1.3 is the "
-                + "default (a little bigger than the original's).",
+            "smoke-size", "Effects", "Smoke size", 0.83, 0.1, 5.0, 0.05, 2, "x",
+            "A multiplier on the grown smoke disc radii. 1 is the original's own law; 0.83 is the "
+                + "default (a little smaller than the original's).",
             o => o.SmokeSize, (o, v) => o.SmokeSize = v,
             (r, v) => r.SceneOptions = r.SceneOptions with { SmokeSizeScale = v.Number }),
         Number(
-            "smoke-density", "Effects", "Smoke density", 1.0, 0.0, 6.0, 0.1, 2, "x",
+            "smoke-density", "Effects", "Smoke density", 0.9, 0.0, 6.0, 0.1, 2, "x",
             "A multiplier on a grown smoke disc's coverage. 1 is the record's own 25 % under the "
                 + "soft falloff; the original's three masks are DISJOINT, so its overlapped core is "
                 + "75 % solid - try 2..3 to match it.",
@@ -465,13 +643,13 @@ public static class PortSettings
             (r, v) => r.SceneOptions = r.SceneOptions with { SmokeDensity = v.Number }),
         Word(
             "smoke-trail", "Effects", "Smoke layer", true,
-            "Bear a PRESENTATION puff for every puff spawn and let it live longer, so a "
+            "Bear a PRESENTATION puff for every puff the simulation spawns and let it live longer, so a "
                 + "wreck trails a real column (an authorised deviation). Switching it off in "
                 + "flight stops new puffs; the ones in the air expire in their own time.",
             o => o.SmokeTrail, (o, v) => o.SmokeTrail = v,
             (r, v) => r.Smoke.Enabled = v.Flag),
         Number(
-            "smoke-life", "Effects", "Smoke life", 3.0, 0.25, 12.0, 0.25, 2, "x",
+            "smoke-life", "Effects", "Smoke life", 4.0, 0.25, 12.0, 0.25, 2, "x",
             "How much longer a presentation puff lives than the original's (5 s damage trail / "
                 + "25 s wreck column / 45 s stationary). A puff keeps the life it was born with, so "
                 + "a change in flight is seen on the next puffs.",
@@ -508,7 +686,7 @@ public static class PortSettings
             (r, v) => r.Smoke.WreckColorIndex = Math.Clamp(
                 (int)Math.Round(v.Number), 0, CYAC.Port.Core.Sim.Session.SmokeTrail.WreckTrailMaxColor)),
         Number(
-            // The twin is FlyOptions.WreckSmokeSize, which carries the strikethrough note.
+            // The twin is FlyOptions.WreckSmokeSize.
             "wreck-smoke-size", "Effects", "Wreck trail size", 0.68, 0.25, 4.0, 0.05, 2, "x",
             "A multiplier on a WRECK-TRAIL puff's grown radii only. It is read when the puff is "
                 + "DRAWN, so the whole live column changes size at once.",
@@ -554,7 +732,7 @@ public static class PortSettings
                 Tracer = Halo(r) with { Glow = v.Number },
             }),
         Colour(
-            // The twin is FlyOptions.TracerColor, which carries the strikethrough note.
+            // The twin is FlyOptions.TracerColor.
             "tracer-color", "Effects", "Halo colour", 32, -1, 255,
             "The palette index the halo's glow is drawn in. 32 is the palest red of the tracer "
                 + "ramp - RGB (255,158,158) - which is also what the .PNT bullet record carries; "
@@ -566,13 +744,13 @@ public static class PortSettings
             }),
         Word(
             "rounds", "Effects", "Per-round gunnery", true,
-            "The weapon table's ammoPerShot is the rounds per burst: the ported bullet stays the "
+            "The weapon table's ammoPerShot is the rounds per burst: the integer kernel's bullet stays the "
                 + "one tracer and the sole damage authority, and N-1 GREY rounds trail it. "
                 + "Switching it off in flight bears no more rounds; the ones in the air fly on.",
             o => o.Rounds, (o, v) => o.Rounds = v,
             (r, v) => r.Gunnery.Enabled = v.Flag),
         Number(
-            // The twin is FlyOptions.RoundLength, which carries the strikethrough note.
+            // The twin is FlyOptions.RoundLength.
             "round-length", "Effects", "Round length", 113.0, 1.0, 500.0, 5.0, 0, "ft",
             "The grey round's streak LENGTH in feet (the shipped tracer is a 64-foot line).",
             o => o.RoundLength, (o, v) => o.RoundLength = v,
@@ -594,7 +772,7 @@ public static class PortSettings
             o => o.RoundColor, (o, v) => o.RoundColor = v,
             (r, v) => r.SetRoundColor((int)Math.Round(v.Number))),
         Number(
-            // The twin is FlyOptions.RoundSpacing, which carries the strikethrough note.
+            // The twin is FlyOptions.RoundSpacing.
             "round-spacing", "Effects", "Round spacing", 202.0, 0.0, 2_000.0, 10.0, 0, "ft",
             "The spacing between consecutive rounds of a belt, in feet; 0 uses the cyclic law "
                 + "(speed x 64 ticks / N, which is 220 ft for a 5-round .50-calibre burst). It is "
@@ -604,10 +782,62 @@ public static class PortSettings
         Number(
             "round-hit-scale", "Effects", "Round hit scale", 1.0, 0.05, 4.0, 0.05, 2, "x",
             "A proportional scale on every hit BOX a grey round is tested against - 1 is the "
-                + "verified kernel's own class-record box to the foot. Presentation only: it moves "
+                + "integer kernel's own class-record box to the foot. Presentation only: it moves "
                 + "flashes, never damage. A round in flight is tested at the scale in force now.",
             o => o.RoundHitScale, (o, v) => o.RoundHitScale = v,
             (r, v) => r.Gunnery.HitBoxScale = Math.Max(0.0, v.Number)),
+
+        // Precise-gunnery calibration knobs: live, recorded, precise gunnery only.
+        Number(
+            "bullet-radius", "Effects", "Bullet radius", 0.5, 0.0, 5.0, 0.05, 2, "ft",
+            "Precise gunnery: a bullet is a capsule of this radius - a path within it of a polygon counts as a hit.",
+            o => o.BulletRadius, (o, v) => o.BulletRadius = v,
+            (r, v) => r.Session.SetGunneryKnobs(Knobs(r) with { BulletRadiusMilliFeet = (int)Math.Round(Math.Max(0.0, v.Number) * 1000.0) })),
+        Number(
+            "bullet-power", "Effects", "Bullet power", 1.0, 0.0, 10.0, 0.05, 2, "x",
+            "Precise gunnery: a multiplier on every bullet's damage (damageScale x damageMultiplier x (1 - armour/kappa) / N).",
+            o => o.BulletPower, (o, v) => o.BulletPower = v,
+            (r, v) => r.Session.SetGunneryKnobs(Knobs(r) with { BulletPowerPermille = (int)Math.Round(Math.Max(0.0, v.Number) * 1000.0) })),
+        Number(
+            "armour-kappa", "Effects", "Armour kappa", 16.0, 0.0, 64.0, 0.5, 1, "",
+            "Precise gunnery: kappa of the armour factor 1 - armour/kappa on a bullet's final damage; 0 disables armour.",
+            o => o.ArmourKappa, (o, v) => o.ArmourKappa = v,
+            (r, v) => r.Session.SetGunneryKnobs(Knobs(r) with { ArmourKappaMilli = (int)Math.Round(v.Number * 1000.0) })),
+        Number(
+            "ai-ammo-factor", "Effects", "AI ammunition", 3.0, 0.0, 10.0, 0.5, 1, "x",
+            "Precise gunnery: every AI aircraft's real per-gun magazines are multiplied by this (always from the full real "
+                + "belt); a change rescales what the AI still carries. 1 = the real belts. The player's are never scaled.",
+            o => o.AiAmmoFactor, (o, v) => o.AiAmmoFactor = v,
+            (r, v) => r.Session.SetAiAmmoFactor(v.Number)),
+        Number(
+            "prop-toughness", "Effects", "Prop toughness", Core.Sim.Gunnery.GunneryModule.DefaultPropToughnessPermille / 1000.0,
+            0.0, 2.0, 0.05, 2, "x",
+            "Precise gunnery: a factor on every bullet's damage dealt TO the WW2 propeller aircraft (P-47, P-51, FW-190, "
+                + "Me-109, Me-110, Yak-9, B-17, B-29, L-5), AI and player alike. 0.5 (the default) = twice the health; 1 = "
+                + "the jets' law. The jets (the Me-163 and Me-262 included) are never changed.",
+            o => o.PropToughness, (o, v) => o.PropToughness = v,
+            (r, v) => r.Session.SetPropToughness(v.Number)),
+        Choice(
+            "collision-scenery", "Effects", "Scenery collision", ["on", "off"], "on",
+            "Precise gunnery: ON (the default) - an aircraft (yours or the AI's) that flies into solid scenery - a "
+                + "mountain, a hill, a building, a hangar, a control tower, a bridge, a SAM site, a city block - is "
+                + "destroyed as if shot down. Runways, roads, rivers, fields and trees never collide. OFF - scenery is "
+                + "passable, as in the original. Aircraft collide with each other in precise gunnery (both die) - AI "
+                + "with AI only while 'AI-AI collision' is on.",
+            o => o.CollisionScenery, (o, v) => o.CollisionScenery = v,
+            (r, v) => r.Session.SetSceneryCollisions(!string.Equals(v.Word, "off", StringComparison.Ordinal))),
+        Choice(
+            "collision-ai-ai", "Effects", "AI-AI collision", ["on", "off"], "on",
+            "Precise gunnery: ON (the default) - two AI aircraft that collide both die (an attacker can ram the bomber you "
+                + "escort). OFF - AI aircraft pass through each other unharmed (the collision is still counted). A "
+                + "collision with YOUR aircraft, and an AI flying into scenery, are unchanged.",
+            o => o.CollisionAiAi, (o, v) => o.CollisionAiAi = v,
+            (r, v) => r.Session.SetAiAiCollisions(!string.Equals(v.Word, "off", StringComparison.Ordinal))),
+
+        // ------------------------------------------------------------- AI aim
+        // The AI's aim error σ_AI and lead fraction λ per difficulty level; live, recorded (one event
+        // per changed level), precise gunnery only.
+        .. AiAimRows(),
 
         // ------------------------------------------------------------- Cockpit & HUD
         Word(
@@ -631,6 +861,25 @@ public static class PortSettings
                     ? CockpitFilter.Nearest
                     : CockpitFilter.Smooth,
             }),
+        // The 1993 Macintosh cockpits, when the player's Mac edition was
+        // located (data/mac/cockpits/).  Live: the rasterizer swaps its art through its factory.
+        Choice(
+            "cockpit-art", "Cockpit & HUD", "Cockpit art", ["dos", "mac-13", "mac-12"], "dos",
+            "Which cockpit art is drawn: DOS is the 1991 320x200 art; MAC-13 is the 1993 Macintosh "
+                + "640x460 redraw (needs the Mac edition's 13\" Color Graphics located at startup); "
+                + "MAC-12 is the 512x360 one (12\" file, on the Mac CD only). Instruments, lamps and the "
+                + "HUD are the same in all three. An edition that is not installed shows as such and "
+                + "the DOS art stays.",
+            o => o.CockpitArt, (o, v) => o.CockpitArt = v,
+            (r, v) => r.ApplyCockpitEdition(v.Word)) with
+        {
+            Annotate = (r, v) =>
+                r.HasCockpitArt
+                && string.Equals(r.CockpitEdition, v.Word, StringComparison.Ordinal)
+                && !r.CockpitEditionAvailable
+                    ? "(not installed)"
+                    : null,
+        },
         Choice(
             "cockpit-view", "Cockpit & HUD", "View centre", ["viewport", "screen"], "viewport",
             "Where the 3-D world's own centre falls. VIEWPORT is the ORIGINAL: the world fills the "
@@ -756,6 +1005,17 @@ public static class PortSettings
                 + "target marker, exactly as image@0x0C633's si=0x500 mask does.",
             o => o.FlightInfo, (o, v) => o.FlightInfo = v,
             (r, v) => r.FlightInfoVisible = v.Flag),
+
+        // The cinematic switch: clean external shots for footage.
+        Word(
+            "overlay", "Cockpit & HUD", "External-view overlay", true,
+            "In EXTERNAL views (chase, fly-by, circling, the target views...) draw the overlays over the "
+                + "world: the HUD text and marks, the target labels, the overlay windows, the NAV line and "
+                + "the fate banner - as the original's external views do. OFF gives a clean shot for "
+                + "cinematic footage. The six cockpit views (F1..F6) are "
+                + "never affected.",
+            o => o.Overlay, (o, v) => o.Overlay = v,
+            (r, v) => r.ExternalOverlay = v.Flag),
 
         // ------------------------------------------------------------------ Sound
         Number(

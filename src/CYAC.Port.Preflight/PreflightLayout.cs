@@ -52,7 +52,7 @@ public sealed record HomeRules
 /// the same five rules serve a checkout and a released game.
 /// </para>
 /// <para>
-/// The release rules landed: the executable's own folder when it is writable (a portable install:
+/// For a released game: the executable's own folder when it is writable (a portable install:
 /// the game unzipped anywhere), and the per-user folder as the last resort.
 /// </para>
 /// </remarks>
@@ -133,7 +133,7 @@ public sealed record PreflightLayout
     /// <summary>
     /// The port's OWN configuration, with authored defaults.  Not the data tree's
     /// <c>config.json</c>, which is the original's <c>yeager.cfg</c> transformed and which the
-    /// runtime no longer reads.
+    /// runtime does not read.
     /// </summary>
     public string PortConfigPath => Path.Combine(Home, PortConfigFileName);
 

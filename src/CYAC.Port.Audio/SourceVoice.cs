@@ -11,7 +11,7 @@ namespace CYAC.Port.Audio;
 /// squeeze them through four slots without stealing them from each other, so each source gets its
 /// OWN <see cref="AdlToneEngine"/> over its own copy of the driver image — the generator is a pure
 /// function of (image, calls, cadence), so N instances are N independent FM synths and nothing about
-/// any one of them differs from the ported single one (H11's sample-exact proof applies to each).
+/// any one of them differs from the ported single one.
 /// The deviation this makes is precisely that: the driver's four-slot pre-emption can no longer
 /// steal one aeroplane's engine for another's.
 /// </para>

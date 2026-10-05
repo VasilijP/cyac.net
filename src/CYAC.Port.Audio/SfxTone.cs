@@ -41,9 +41,8 @@ public static class SfxTone
     /// arm pushes <c>(tone 0x0C, pitch 5, volume = weapon[+0x2B])</c>.
     /// </summary>
     /// <remarks>
-    /// This confirms the reading (218 of 330 catalogued SFX events in a recorded session were
-    /// tone 0x0C, "gunfire (hypothesis)") and explains its constant <c>(5, 82)</c> argument pair:
-    /// 82 = 0x52 is the firing weapon record's own <c>+0x2B</c> byte.  Its state block carries
+    /// The most frequent SFX event in a sortie (218 of 330 in a sample flight), always with the
+    /// constant <c>(5, 82)</c> argument pair: 82 = 0x52 is the firing weapon record's own <c>+0x2B</c> byte.  Its state block carries
     /// <c>retrig_a = 1, loop = 6</c> — a six-times-re-attacked burst.
     /// </remarks>
     public const int Gun = 0x0C;

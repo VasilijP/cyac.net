@@ -8,12 +8,11 @@ namespace CYAC.Port.Host.Settings;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What it replaces.</b>  Until P5 the runtime read two values out of the data tree's
-/// <c>config.json</c> — the original's <c>yeager.cfg</c>, transformed.  That file is a SAVED STATE:
-/// whatever the last person to play the original left behind, joystick calibration and all.  A port
-/// has no business starting from a stranger's saved state, so it now starts from choices it made
-/// itself, written here on first run and editable by hand.  The transform still produces the tree's
-/// <c>config.json</c>; nothing in the runtime reads it any more.
+/// <b>What it replaces.</b>  The data tree's <c>config.json</c> — the original's <c>yeager.cfg</c>,
+/// transformed — is a SAVED STATE: whatever the last person to play the original left behind,
+/// joystick calibration and all.  The port does not start from a stranger's saved state; it starts
+/// from its own choices, written here on first run and editable by hand.  The transform still
+/// produces the tree's <c>config.json</c>; nothing in the runtime reads it.
 /// </para>
 /// <para>
 /// <b>Not to be confused with.</b>  <c>data/config.json</c> is the original's state (read-only, owned
@@ -24,8 +23,7 @@ namespace CYAC.Port.Host.Settings;
 /// <para>
 /// <b>What is deliberately absent.</b> The joystick calibration.  The port has no joystick: the
 /// flight kernel uses <c>FlightColdStart.DefaultConfigCalibration</c>, the ±105 the original's
-/// <c>input_mode_set</c> installs when nothing is calibrated.  When joystick support lands it can add
-/// its own entry here.
+/// <c>input_mode_set</c> installs when nothing is calibrated.
 /// </para>
 /// <para>
 /// <b>Reading only.</b>  <see cref="Open"/> never writes: a run that names a data tree directly
@@ -77,9 +75,8 @@ public sealed class PortConfigStore
     /// The port's default overlay windows: TARGET and MAP up, the envelope and Yeager windows down.
     /// </summary>
     /// <remarks>
-    /// A PORT CHOICE, documented as one — but the same four bits the shipped <c>yeager.cfg@0x1D</c>
-    /// carries, and the same four <see cref="PortSettings.ShippedOverlays"/> has always defaulted the
-    /// <c>--window-*</c> words to, so dropping the tree's byte changes nothing anybody can see.
+    /// A PORT CHOICE — but the same four bits the shipped <c>yeager.cfg@0x1D</c> carries, and the same
+    /// four <see cref="PortSettings.ShippedOverlays"/> defaults the <c>--window-*</c> words to.
     /// </remarks>
     public static CockpitOverlayFlags DefaultWindows => CockpitOverlayFlags.Target | CockpitOverlayFlags.Map;
 

@@ -13,6 +13,38 @@ namespace CYAC.Port.Transform.Manifest;
 /// <param name="Length">The member's stored length, when applicable.</param>
 public sealed record ManifestSource(string File, string? Entry = null, int? Offset = null, int? Length = null);
 
+/// <summary>One resource of a Mac-edition input: its type, id and body digest.</summary>
+/// <param name="Type">The four-character type, trailing spaces kept.</param>
+/// <param name="Id">The resource id.</param>
+/// <param name="Length">The body's length in bytes.</param>
+/// <param name="Sha256">The body's lower-case hex SHA-256.</param>
+public sealed record MacResourceDigest(string Type, short Id, int Length, string Sha256);
+
+/// <summary>
+/// A Mac-edition input as the manifest records it: which fork, where it was found, its
+/// fork and resource digests, and every resource's body digest — what <c>--verify</c> checks the rebuilt
+/// bodies against when the originals are no longer there.
+/// </summary>
+/// <param name="Name">The canonical Mac file name (<c>13" Color Graphics</c>).</param>
+/// <param name="Role">What the port uses the fork for.</param>
+/// <param name="Provenance">Where it was found.</param>
+/// <param name="Size">The fork's length.</param>
+/// <param name="Sha256">The fork bytes' SHA-256 (build-dependent: the CD and .sit forks differ).</param>
+/// <param name="ResourceDigest">The build-independent identity over the sorted resources.</param>
+/// <param name="Resources">Every resource in map order.</param>
+public sealed record MacInputRecord(
+    string Name,
+    MacForkRole Role,
+    string Provenance,
+    long Size,
+    string Sha256,
+    string ResourceDigest,
+    IReadOnlyList<MacResourceDigest> Resources)
+{
+    /// <summary>The manifest's <c>inputs[]</c> row of this fork.</summary>
+    public InputFile ToInputFile() => new(Name, Provenance, Size, Sha256, InputRole.MacEdition);
+}
+
 /// <summary>One row of <c>manifest.json</c>'s <c>outputs[]</c>.</summary>
 /// <param name="Path">The output's path relative to the data root.</param>
 /// <param name="Family">The family that produced it.</param>
@@ -38,10 +70,9 @@ public sealed record ManifestOutput(
 /// <c>&lt;data&gt;/manifest.json</c> — what the tool read, what it wrote, and how faithfully.
 /// </summary>
 /// <remarks>
-/// Shape and intent: (the data tree) and §4 (input recognition).  The manifest is the tree's index
-/// and the input to <c>--verify &lt;data-dir&gt;</c>, which is why it records
-/// <see cref="SourceDirectory"/>: a later verify has to find the originals again, and the plan's
-/// `--verify <![CDATA[<data-dir>]]>` form takes no original directory.
+/// The manifest is the tree's index and the input to <c>--verify &lt;data-dir&gt;</c>, which is why
+/// it records <see cref="SourceDirectory"/>: a later verify has to find the originals again, and the
+/// <c>--verify &lt;data-dir&gt;</c> form takes no original directory.
 /// </remarks>
 public sealed class TransformManifest
 {
@@ -120,6 +151,12 @@ public sealed class TransformManifest
     /// <summary>The inputs, hashed.</summary>
     public required IReadOnlyList<InputFile> Inputs { get; init; }
 
+    /// <summary>
+    /// The Mac-edition inputs (their <see cref="Inputs"/> rows carry role <see cref="InputRole.MacEdition"/>);
+    /// empty when the originals had no Mac edition.
+    /// </summary>
+    public IReadOnlyList<MacInputRecord> MacInputs { get; init; } = [];
+
     /// <summary>Everything written into the tree.</summary>
     public required IReadOnlyList<ManifestOutput> Outputs { get; init; }
 
@@ -127,7 +164,7 @@ public sealed class TransformManifest
     /// <param name="fidelity">The fidelity to count.</param>
     public int Count(OutputFidelity fidelity) => Outputs.Count(o => o.Fidelity == fidelity);
 
-    /// <summary>The law-L4 burn-down: named-but-unknown bytes across the tree.</summary>
+    /// <summary>Named-but-unknown bytes across the tree.</summary>
     public int UnknownBytes => Outputs.Sum(o => o.UnknownBytes);
 
     /// <summary>Bytes carried with no explanation at all — the raw outputs' size.</summary>
@@ -156,13 +193,33 @@ public sealed class TransformManifest
             Families = [.. Families],
             Inputs =
             [
-                .. Inputs.Select(i => new InputDto
+                .. Inputs.Select(i =>
                 {
-                    Name = i.Name,
-                    Size = i.Size,
-                    Sha256 = i.Sha256,
-                    Role = i.Role.ToString().ToLowerInvariant(),
-                    Provenance = string.IsNullOrEmpty(i.Provenance) ? null : i.Provenance,
+                    MacInputRecord? mac = i.Role == InputRole.MacEdition
+                        ? MacInputs.FirstOrDefault(m => string.Equals(m.Name, i.Name, StringComparison.Ordinal))
+                        : null;
+                    return new InputDto
+                    {
+                        Name = i.Name,
+                        Size = i.Size,
+                        Sha256 = i.Sha256,
+                        Role = i.Role.ToString().ToLowerInvariant(),
+                        Provenance = string.IsNullOrEmpty(i.Provenance) ? null : i.Provenance,
+                        MacRole = mac?.Role.ToString().ToLowerInvariant(),
+                        ResourceDigest = mac?.ResourceDigest,
+                        Resources = mac is null
+                            ? null
+                            :
+                            [
+                                .. mac.Resources.Select(r => new MacResourceDigestDto
+                                {
+                                    Type = r.Type,
+                                    Id = r.Id,
+                                    Length = r.Length,
+                                    Sha256 = r.Sha256,
+                                }),
+                            ],
+                    };
                 }),
             ],
             Outputs =
@@ -235,6 +292,22 @@ public sealed class TransformManifest
                     i.Size,
                     i.Sha256 ?? string.Empty,
                     Enum.Parse<InputRole>(i.Role ?? nameof(InputRole.Archive), ignoreCase: true))),
+            ],
+            MacInputs =
+            [
+                .. (dto.Inputs ?? [])
+                    .Where(i => string.Equals(i.Role, nameof(InputRole.MacEdition), StringComparison.OrdinalIgnoreCase))
+                    .Select(i => new MacInputRecord(
+                        i.Name ?? string.Empty,
+                        Enum.Parse<MacForkRole>(i.MacRole ?? nameof(MacForkRole.Palette), ignoreCase: true),
+                        i.Provenance ?? string.Empty,
+                        i.Size,
+                        i.Sha256 ?? string.Empty,
+                        i.ResourceDigest ?? string.Empty,
+                        [
+                            .. (i.Resources ?? []).Select(r => new MacResourceDigest(
+                                r.Type ?? string.Empty, (short)r.Id, r.Length, r.Sha256 ?? string.Empty)),
+                        ])),
             ],
             Outputs =
             [

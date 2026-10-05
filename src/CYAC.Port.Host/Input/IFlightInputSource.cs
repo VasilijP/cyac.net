@@ -48,8 +48,8 @@ namespace CYAC.Port.Host.Input;
 /// +1 when the ZOOM-IN key's press edge landed this frame, −1 for ZOOM-OUT, 0 for neither. The keys are the
 /// original's own: <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c> is reached from <c>+</c> / <c>=</c> /
 /// keypad-<c>+</c> and <c>gauge_zoom_out_keyhandler @image@0x0D8C4</c> from <c>−</c> / <c>_</c> / keypad-<c>−</c>
-/// (1160).  They are the same physical keys the port's H1 throttle uses, so the rasterizer honours the zoom only
-/// while the MAP is the active view and lets them be the throttle everywhere else (H27 deviation D8).
+/// They are the same physical keys the port's throttle uses, so the rasterizer honours the zoom only while the MAP
+/// is the active view and lets them be the throttle everywhere else.
 /// </param>
 /// <param name="MapCentre">
 /// PORT ADDITION — centre the map on the player.  The original's map is always centred on him, so it needs no
@@ -62,8 +62,7 @@ namespace CYAC.Port.Host.Input;
 /// PORT ADDITION — the key is unmapped; the ESC menu's Restart Mission and the <c>restart</c>
 /// script word are what set it: restart the mission AT ONCE, mid-flight included.  The original has no such key — its
 /// only ways out of a sortie are Ctrl-Q and the <c>?</c> menu's "End Mission", both of which go to the debrief
-/// (<c>flight_session_end @image@0x30328</c>) — so this is a port QoL, guarded by the shift so it cannot be hit by
-/// accident.  The shift half is the same <c>FlyControls.ViewShift</c> that Shift-E and Shift-W read.
+/// (<c>flight_session_end @image@0x30328</c>) — so this is a port addition.
 /// </param>
 /// <param name="MenuKeys">
 /// The in-flight ESC menu's own key edges this frame, in order.  They are reported EVERY frame, open or shut: the
@@ -112,14 +111,25 @@ namespace CYAC.Port.Host.Input;
 /// <param name="NearestFriendly">
 /// <b>Ctrl-A</b>'s edge: the nearest FRIENDLY (<c>image@0x012A7</c>).
 /// </param>
+/// <param name="DamageReport">
+/// <b>D</b>'s edge: the damage report (<c>damage_pct_hud_show @image@0x100D0</c>).
+/// </param>
 /// <param name="AdvisorCode">
 /// An ADVISORY ACTION CODE to raise this frame, or -1.  The script word <c>advisor&lt;n&gt;</c> only; there is no key
 /// for it, because in the original nothing but the game itself ever raises one.  It is the port's capture instrument
-/// for the YEAGER window, the same role W1's <c>radar</c> and W2's <c>bogey</c>/<c>friendly</c> words play — and it
+/// for the YEAGER window, the same role the <c>radar</c> and <c>bogey</c>/<c>friendly</c> words play — and it
 /// is byte-inert, because the advisor queue it feeds is presentation state.
 /// </param>
+/// <param name="PhysicsToggle">
+/// <b>J</b>'s edge (and the <c>physics</c> script word): cycle the physics engine classic → classic.float →
+/// free-float through the "Physics engine" settings row; the switch lands at the next step boundary.
+/// </param>
+/// <param name="PhysicsSet">
+/// The <c>physicsclassic</c> / <c>physicsclassicfloat</c> / <c>physicsfreefloat</c> script words (with
+/// <c>physicsfloat</c> / <c>physicsfloatfree</c> as aliases): set the engine outright, or null.
+/// </param>
 /// <param name="RadarToggle">
-/// The manual's <b>R</b> (p.51): switch the aircraft's radar on or off.  Since the key carries nothing else — the
+/// The manual's <b>R</b> (p.51): switch the aircraft's radar on or off.  The key carries nothing else — the
 /// port's restart accelerators are unmapped, leaving the ESC menu's Restart Mission as the one door
 /// (<see cref="Respawn"/> and <see cref="RestartNow"/> stay for <c>--respawn</c> and the <c>respawn</c> /
 /// <c>restart</c> script words).
@@ -127,7 +137,7 @@ namespace CYAC.Port.Host.Input;
 /// <param name="WindowZoomStep">
 /// The MAP WINDOW's zoom keys, <c>.</c> and <c>,</c>: <c>−1</c> steps the shared pixel-obj scale shift
 /// <c>g_stipple_scale_shift [0x3234]</c> DOWN (zoom in, <c>image@0x012B2</c>), <c>+1</c> steps it up (zoom out,
-/// <c>image@0x012C7</c>).  Distinct from <see cref="FlightInputFrame.MapZoomStep"/>, which is H27's port-added zoom
+/// <c>image@0x012C7</c>).  Distinct from <see cref="FlightInputFrame.MapZoomStep"/>, which is the port-added zoom
 /// for the F9 FULL-SCREEN map — the two are different subsystems in the original and neither key touches the other.
 /// </param>
 /// <param name="DebugKeys">
@@ -135,6 +145,27 @@ namespace CYAC.Port.Host.Input;
 /// back-face cull, L cycles the wireframe, I toggles the contrast colours and Shift+I reshuffles them.  Port
 /// additions, presentation only.
 /// </param>
+/// <param name="StickX">
+/// The ANALOG stick's X this frame (−1 left .. +1 right), or null when no analog stick input is present, in which
+/// case the digital <paramref name="Held"/> directions fly the aeroplane.  Reported as a PAIR with
+/// <paramref name="StickY"/>: both are set or neither.
+/// </param>
+/// <param name="StickY">The analog Y (−1 push .. +1 PULL), paired with <paramref name="StickX"/>.</param>
+/// <param name="LookX">
+/// The look axis X (−1 left .. +1 right), or null.  Informational: the source itself turns it into snap-view
+/// requests (<see cref="LookSnap"/>) in <paramref name="RequestedView"/>.
+/// </param>
+/// <param name="LookY">The look axis Y (−1 behind .. +1 up), or null.</param>
+/// <param name="ThrottlePercent">
+/// An absolute throttle setting (0..100) whose CHANGE landed this frame, or null.  Applied through the preset path,
+/// <c>CockpitKeys.SetThrottleTarget</c> (<c>image@0x2A21E</c>).
+/// </param>
+/// <param name="MenuArrowLeft">
+/// Whether a MENU-ONLY left arrow (<c>FlyControls.MenuLeft</c>, the pad's D-pad by default) is held.  The stick
+/// directions in <paramref name="Held"/> never see it (the D-pad does not fly), so the Port Settings dialog's number
+/// acceleration reads <see cref="MenuHeldLeft"/>, which ORs both.
+/// </param>
+/// <param name="MenuArrowRight">The same for right.</param>
 public readonly record struct FlightInputFrame(
     HeldControls Held,
     IReadOnlyList<int> CockpitKeys,
@@ -163,9 +194,26 @@ public readonly record struct FlightInputFrame(
     bool RadarToggle = false,
     bool NearestBogey = false,
     bool NearestFriendly = false,
+    bool DamageReport = false,
     int WindowZoomStep = 0,
     int AdvisorCode = -1,
-    IReadOnlyList<DebugKey>? DebugKeys = null);
+    IReadOnlyList<DebugKey>? DebugKeys = null,
+    float? StickX = null,
+    float? StickY = null,
+    float? LookX = null,
+    float? LookY = null,
+    int? ThrottlePercent = null,
+    bool MenuArrowLeft = false,
+    bool MenuArrowRight = false,
+    bool PhysicsToggle = false,
+    Core.Sim.Flight.Float.ActiveKernel? PhysicsSet = null)
+{
+    /// <summary>LEFT held for the menus: the stick's left or a menu-only left arrow.</summary>
+    public bool MenuHeldLeft => Held.Left || MenuArrowLeft;
+
+    /// <summary>RIGHT held for the menus.</summary>
+    public bool MenuHeldRight => Held.Right || MenuArrowRight;
+}
 
 /// <summary>One RENDER SCRUTINY key edge (<see cref="FlightInputFrame.DebugKeys"/>).</summary>
 public enum DebugKey

@@ -10,16 +10,16 @@ namespace CYAC.Port.Render;
 /// <para>
 /// <b>The opcode-4 record is not a shape, it is a CALLBACK.</b>
 /// <c>mesh_poly_emit_effect_cb @image@0x1B55A</c> projects the record's one vertex and then
-/// <c>lcall [si+3]</c> — a FAR POINTER stored in <c>record[+3..+6]</c>
-/// (1107, P293).  For <c>explosio</c> that record is at
+/// <c>lcall [si+3]</c> — a FAR POINTER stored in <c>record[+3..+6]</c>.  For <c>explosio</c>
+/// that record is at
 /// <c>image@0x417AC</c> and reads <c>04 00 00 38 35 8E 10 00</c>, i.e. the callback is
-/// <c>0x108E:0x3538</c> = <c>image@0x03E18</c> = <c>deferred_effect_render</c>.  H6b published it as
-/// <c>effectCallback</c> in <c>data/exe/meshes/explosio.json</c>.
+/// <c>0x108E:0x3538</c> = <c>image@0x03E18</c> = <c>deferred_effect_render</c>.  The transform
+/// publishes it as <c>effectCallback</c> in <c>data/exe/meshes/explosio.json</c>.
 /// </para>
 /// <para>
 /// <b>The callback FORKS on the record's <c>+0x0C</c> byte</b> (<c>cmp byte [bx+0xc],0 / jne</c>
-/// @<c>image@0x03E30</c>), and H7 plumbed that byte and the record's AGE through to the renderer
-/// (<c>SceneInstance.EffectFork</c> / <c>.EffectAgeFrameTime</c>), so the port now draws BOTH arms:
+/// @<c>image@0x03E30</c>), and the sim hands that byte and the record's AGE to the renderer
+/// (<c>SceneInstance.EffectFork</c> / <c>.EffectAgeFrameTime</c>), so the port draws BOTH arms:
 /// </para>
 /// <list type="bullet">
 ///   <item><description><b><c>+0x0C == 0</c> — <see cref="ParticleDraw"/></b>
@@ -33,12 +33,11 @@ namespace CYAC.Port.Render;
 ///   outward plus SIXTEEN solid palette-12 triangles.</description></item>
 /// </list>
 /// <para>
-/// <b>Transform ask:</b> the six DGROUP tables this type transcribed — <c>[0x0E16]</c>,
-/// <c>[0x0E20]</c>, <c>[0x0E30]</c>, <c>[0x0E3C]</c>, <c>[0x0E48]</c> and <c>[0x0E52]</c>, 76 bytes
-/// at <c>image@0x3CB76..0x3CBD1</c> — the two debris angle tables <c>[0x0E20]</c> and
-/// <c>[0x0E52]</c> are data and now live in the tree's <c>exe/tables/effect_look.json</c>; the
-/// renderer reads them through <see cref="EffectDebrisAngles"/>.  The two fade ramps and the two
-/// drift tables are still carried here, pending the logical sweep.
+/// Of the six DGROUP tables — <c>[0x0E16]</c>, <c>[0x0E20]</c>, <c>[0x0E30]</c>, <c>[0x0E3C]</c>,
+/// <c>[0x0E48]</c> and <c>[0x0E52]</c>, 76 bytes at <c>image@0x3CB76..0x3CBD1</c> — the two debris
+/// angle tables <c>[0x0E20]</c> and <c>[0x0E52]</c> are data and live in the tree's
+/// <c>exe/tables/effect_look.json</c>; the renderer reads them through
+/// <see cref="EffectDebrisAngles"/>.  The two fade ramps and the two drift tables are carried here.
 /// </para>
 /// </remarks>
 public static class EffectLook
@@ -83,7 +82,7 @@ public static class EffectLook
     /// The radius a port draws an explosion anchor at when the sim did not say how old it is.
     /// </summary>
     /// <remarks>
-    /// The age IS plumbed now (<c>SceneInstance.EffectAgeFrameTime</c>); this constant is the
+    /// The sim supplies the age (<c>SceneInstance.EffectAgeFrameTime</c>); this constant is the
     /// fallback for an anchor with no record, e.g. the host's <c>--effect-probe</c>.
     /// </remarks>
     public const double ExplosionRadiusWorldUnits =
@@ -159,7 +158,7 @@ public static class EffectLook
     /// </summary>
     public static ReadOnlySpan<byte> BurstFadeDitherRamp => [0xFF, 0xBE, 0x5A, 0x14, 0x41];
 
-    // / moved into the tree in P4-G2,: g_effect_particle_angle_table [0x0E20] (image@0x3CB80, read
+    // g_effect_particle_angle_table [0x0E20] (image@0x3CB80, read
     // by `push word [bx + 0x0E20]` with bx = 2·((record[+0x0A] + i) & 7) @image@0x03D60..0x03D6C)
     // and the burst arm's [0x0E52] (image@0x3CBB2, `push word [bx + 0x0E52]` @image@0x040DC) are
     // shipped angles, so exe/tables/effect_look.json carries them and SceneRenderer reads
@@ -195,8 +194,7 @@ public static class EffectLook
     }
 
     /// <summary>
-    /// A stipple selector read as a COVERAGE, 0…1 — the port's "represent, don't reproduce" reading
-    /// of the 4+4-bit row masks (the same conversion <c>MeshFace.Coverage</c> makes for a shape
+    /// A stipple selector read as a COVERAGE, 0…1 — the port's reading of the 4+4-bit row masks (the same conversion <c>MeshFace.Coverage</c> makes for a shape
     /// record's <c>+0x04</c>).
     /// </summary>
     /// <param name="selector">The selector byte.</param>
@@ -208,9 +206,9 @@ public static class EffectLook
     /// The classes whose DISC records the port draws with a radial falloff.
     /// </summary>
     /// <remarks>
-    /// <c>smoke</c> is three 25 %-coverage discs 16–20 is only the STATIC image; the class's
-    /// prepare callback grows them 25 → 200/280/240 over the puff's life, <see cref="SmokeLook"/>
-    /// at exponent 0 and <c>chaff</c> is one; drawn hard-edged at 1080p they read as flat coins.
+    /// <c>smoke</c> is three 25 %-coverage discs at exponent 0 (16–20 in the STATIC image; the class's
+    /// prepare callback, <see cref="SmokeLook"/>, grows them 25 → 200/280/240 over the puff's life)
+    /// and <c>chaff</c> is one; drawn hard-edged at 1080p they read as flat coins.
     /// Everything else — clouds, propeller discs, the ground grid's balls — keeps its hard edge.
     /// </remarks>
     /// <param name="basename">The mesh class's basename.</param>
