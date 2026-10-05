@@ -243,9 +243,9 @@ public static class MovieRenderer
             {
                 return Refuse(
                     $"{request.LogPath} carries no session block - it is not a port session recording. An emulator (CYEV) "
-                        + "import carries no sortie either, and the CYEV->session adapter was not built (R5 ruled it out): "
+                        + "import carries no sortie either, and there is no CYEV->session adapter: "
                         + "render the recording's flight trace (.ftr) instead, which replays LEASHED "
-                        + "(doc/port-recording-and-movies.md, \"Rendering an emulator recording\").");
+                        + "(see the Review Film screen).");
             }
 
             recordedViews = log.Views();

@@ -1,6 +1,6 @@
 # cyac.net
 
-.NET 10 / C# port of a legendary CYAC from 1991: *Chuck Yeager's Air Combat* for DOS.
+.NET 10 / C# port of a legendary 1991 flight simulator: *Chuck Yeager's Air Combat* for DOS.
 
 [![CI](https://github.com/VasilijP/cyac.net/actions/workflows/ci.yml/badge.svg)](https://github.com/VasilijP/cyac.net/actions/workflows/ci.yml)
 
@@ -31,7 +31,8 @@ window, `--width`/`--height` to change the size.
 The DOS release, version 1.0. The port identifies the files by content, not by name, and refuses any
 other set. (DOS version 1.1 is read and converted when told to, but the game cannot start on it yet;
 the Macintosh edition is never required — when its files are present beside the DOS ones, the
-start-up check picks up the high-resolution cockpit art from them.)
+start-up check picks up the high-resolution cockpit art from them. Its StuffIt archive (`.sit`) or an
+HFS disc image of it, dropped into `game/` as well, is enough; the graphics files are found by content.)
 
 | File | Size (bytes) | SHA-256 |
 |:--|--:|:--|

@@ -574,8 +574,8 @@ public static class PortSettings
         Number(
             "draw-distance", "Look", "Draw distance",
             0.0, 0.0, 200_000.0, 2_000.0, 0, "ft",
-            "A hard Manhattan draw-distance ceiling in world units. 0 is unlimited, which is the "
-                + "default a play-test asked for; the original's own per-class cull is --classic-cull.",
+            "A hard Manhattan draw-distance ceiling in world units. 0 is unlimited (the default); "
+                + "the original's own per-class cull is --classic-cull.",
             o => o.DrawDistance, (o, v) => o.DrawDistance = v,
             (r, v) => r.SceneOptions = r.SceneOptions with
             {
@@ -767,8 +767,8 @@ public static class PortSettings
             }),
         Colour(
             "round-color", "Effects", "Round colour", 15, 0, 255,
-            "The palette index an ordinary round is drawn in. 15 = white (a play-test finding: "
-                + "white reads most naturally); 19 and 20 are greys.",
+            "The palette index an ordinary round is drawn in. 15 = white (reads most "
+                + "naturally); 19 and 20 are greys.",
             o => o.RoundColor, (o, v) => o.RoundColor = v,
             (r, v) => r.SetRoundColor((int)Math.Round(v.Number))),
         Number(

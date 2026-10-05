@@ -67,8 +67,8 @@ public sealed record EmulatorRecording(string FlightTracePath, string? FactsPath
         if (ftr is null)
         {
             throw new FileNotFoundException(
-                $"no flight trace for {name}: the leashed replay needs {stem}.ftr (cyacemu replay ... --flight-trace; "
-                    + "doc/port-recording-and-movies.md, \"Rendering an emulator recording\").", stem + ".ftr");
+                $"no flight trace for {name}: the leashed replay needs {stem}.ftr beside the recording "
+                    + "(the emulator's flight trace).", stem + ".ftr");
         }
 
         string ftrDirectory = Path.GetDirectoryName(ftr) ?? ".";
@@ -379,7 +379,7 @@ public sealed class LeashedReplay : ISessionPlayback, IDisposable
             leash._notices.AddRange(notices);
             if (combat is null)
             {
-                leash._notices.Add("no combat trace (.leash.ctr): the pool RE-SIMULATES around the pinned player, so the enemies may drift from the recording; the player's trigger is not in the flight trace, so his own shots are not replayed. Regenerate one with --combat-trace-pool (doc/port-recording-and-movies.md).");
+                leash._notices.Add("no combat trace (.leash.ctr): the pool RE-SIMULATES around the pinned player, so the enemies may drift from the recording; the player's trigger is not in the flight trace, so his own shots are not replayed. Regenerate one with --combat-trace-pool.");
             }
 
             if (checkFlight)
@@ -457,7 +457,7 @@ public sealed class LeashedReplay : ISessionPlayback, IDisposable
             {
                 throw new InvalidDataException(
                     "the recording has no .session.json sidecar and no --session names its sortie; without a combat trace the pool "
-                        + "cannot be re-simulated for an unknown mission. Regenerate the trace with this build of cyacemu (it writes "
+                        + "cannot be re-simulated for an unknown mission. Regenerate the trace with a current emulator build (it writes "
                         + "the sidecar) or pass --session mission=N|custom=SPEC|test-flight.");
             }
 

@@ -1525,7 +1525,7 @@ public sealed class FlyOptions : CommonOptions
     public int EffectProbeCount { get; set; }
 
     /// <summary>Draw the effect classes as flat coins and leave the explosion anchor blank.</summary>
-    [Option("hard-effects", Default = false, HelpText = "Draw smoke/chaff discs hard-edged and leave the opcode-4 EXPLOSION anchor blank — what the PoC did before that. The default softens the effect discs and gives the anchor the body deferred_effect_render @image@0x03E18 draws (palette 7, 8..28 world units).")]
+    [Option("hard-effects", Default = false, HelpText = "Draw smoke/chaff discs hard-edged and leave the opcode-4 EXPLOSION anchor blank. The default softens the effect discs and gives the anchor the body deferred_effect_render @image@0x03E18 draws (palette 7, 8..28 world units).")]
     public bool HardEffects { get; set; }
 
     /// <summary>Grow the smoke puffs as the original's prepare callback does.</summary>
@@ -1764,7 +1764,7 @@ public sealed class FlyOptions : CommonOptions
     public bool ProjectionCensus { get; set; }
 
     /// <summary>Do not draw the PLAYER's own aeroplane.</summary>
-    [Option("no-player-mesh", Default = false, HelpText = "Do not draw the player's own aircraft in the external views — the companion to --camera that asked for, and the discriminator that says whether a suspect polygon belongs to the player's mesh or to something else.")]
+    [Option("no-player-mesh", Default = false, HelpText = "Do not draw the player's own aircraft in the external views — the companion to --camera, and the discriminator that says whether a suspect polygon belongs to the player's mesh or to something else.")]
     public bool NoPlayerMesh { get; set; }
 
     /// <summary>Ignore projection-census frames before this one.</summary>
@@ -1802,7 +1802,7 @@ public sealed class FlyOptions : CommonOptions
     public int EffectFork { get; set; }
 
     /// <summary>The PLAYER-FATE machine (an authorised deviation).</summary>
-    [Option("fate", Default = "on", HelpText = "on|off — the port's OWN death/destruction logic (an authorised deviation): when the sortie ends the flight kernel stops, the wreck falls or rests instead of sliding, the kill sequence plays on the player's own object, the camera leaves the cockpit and a banner names the cause. `off` restores the earlier behaviour (the kernel keeps stepping and the wreck slides).")]
+    [Option("fate", Default = "on", HelpText = "on|off — the port's OWN death/destruction logic (a deliberate departure from the original): when the sortie ends the flight kernel stops, the wreck falls or rests instead of sliding, the kill sequence plays on the player's own object, the camera leaves the cockpit and a banner names the cause. `off` restores the earlier behaviour (the kernel keeps stepping and the wreck slides).")]
     public string? Fate { get; set; }
 
     /// <summary>How long the wreck is held before the sortie is over.</summary>
@@ -1902,7 +1902,7 @@ public sealed class FlyOptions : CommonOptions
     public string? HudStyle { get; set; }
 
     /// <summary>The refined HUD marks' stroke width, in 320×200 design pixels.</summary>
-    [Option("hud-stroke", Default = 0.15, HelpText = "Refined HUD style: the stroke width of the pipper ring, lead dots' scale, waterline, target box and lock diamond, in 320x200 design pixels (the 1991 runs are 1.0 wide). 0.15 (the default) is a thin, precise sight a play-test preferred for aiming; 0 = 0.64, the earlier period-looking stroke.")]
+    [Option("hud-stroke", Default = 0.15, HelpText = "Refined HUD style: the stroke width of the pipper ring, lead dots' scale, waterline, target box and lock diamond, in 320x200 design pixels (the 1991 runs are 1.0 wide). 0.15 (the default) is a thin, precise sight for aiming; 0 = 0.64, the earlier period-looking stroke.")]
     public double HudStroke { get; set; }
 
     /// <summary>The decal lift, in model units.</summary>
@@ -1927,7 +1927,7 @@ public sealed class FlyOptions : CommonOptions
     public string? MarkingsDir { get; set; }
 
     /// <summary>The tracer's own on-screen width floor.</summary>
-    [Option("tracer-floor", Default = CYAC.Port.Render.Ground.LineWidthModel.DefaultTracerFloorHostPixels, HelpText = "The smallest width a TRACER core may be drawn at, in host pixels at a 1920-pixel-wide window (the look a play-test kept). --line-floor now governs every OTHER class and defaults to 0, so thin lines shrink naturally with distance.")]
+    [Option("tracer-floor", Default = CYAC.Port.Render.Ground.LineWidthModel.DefaultTracerFloorHostPixels, HelpText = "The smallest width a TRACER core may be drawn at, in host pixels at a 1920-pixel-wide window. --line-floor now governs every OTHER class and defaults to 0, so thin lines shrink naturally with distance.")]
     public double TracerFloor { get; set; }
 
     /// <summary>The ENVELOPE window at start (the ESC menu row's twin).</summary>
@@ -1959,7 +1959,7 @@ public sealed class FlyOptions : CommonOptions
     public string? MotionRamp { get; set; }
 
     /// <summary>The AI node sleep cap (play profile).</summary>
-    [Option("ai-sleep-cap", Default = -2, HelpText = "cap an AI engagement node's sleep at N master-counter SECONDS. 0 = the node runs every frame, so a far bandit is moved every frame instead of once every 2-4 s (the default everywhere: a play-test ruled it harmless after flying it; measured: the AI's decisions land on the same frames and the RNG draws the same count); 1 = at most one second; -1 = the original's law. Unset: 0, except under --replay, which verifies against the original and keeps -1 unless you say otherwise. The script deadlines and the acquisition timers are absolute and untouched; see EngagementNodeContext.SleepCapSeconds.")]
+    [Option("ai-sleep-cap", Default = -2, HelpText = "cap an AI engagement node's sleep at N master-counter SECONDS. 0 = the node runs every frame, so a far bandit is moved every frame instead of once every 2-4 s (the default everywhere: the AI's decisions land on the same frames and the RNG draws the same count); 1 = at most one second; -1 = the original's law. Unset: 0, except under --replay, which verifies against the original and keeps -1 unless you say otherwise. The script deadlines and the acquisition timers are absolute and untouched; see EngagementNodeContext.SleepCapSeconds.")]
     public int AiSleepCap { get; set; }
 
     /// <summary>The admitter's cold start (play profile).</summary>
@@ -2137,7 +2137,7 @@ public sealed class FlyOptions : CommonOptions
     public double TracerHaloFloor { get; set; }
 
     /// <summary>Half B's peak relative lightening.</summary>
-    [Option("tracer-glow", Default = CYAC.Port.Render.TracerHalo.DefaultGlow, HelpText = "half B's peak lightening - a pixel under the centre of the halo moves this fraction of its own distance to white (c += (255-c)*g). 0.10 is a play-test suggested 10%. 0 switches B off.")]
+    [Option("tracer-glow", Default = CYAC.Port.Render.TracerHalo.DefaultGlow, HelpText = "half B's peak lightening - a pixel under the centre of the halo moves this fraction of its own distance to white (c += (255-c)*g). 0.10 = 10%. 0 switches B off.")]
     public double TracerGlow { get; set; }
 
     /// <summary>The palette index the halo is drawn in.</summary>
@@ -2175,7 +2175,7 @@ public sealed class FlyOptions : CommonOptions
     public double RoundFloor { get; set; }
 
     /// <summary>The grey round's palette index.</summary>
-    [Option("round-color", Default = 15, HelpText = "the palette index an ordinary round is drawn in. 15 = white (a play-test finding: white reads most naturally); 19 = a mid grey (46,46,46); 20 = the darker grey of palette 7.")]
+    [Option("round-color", Default = 15, HelpText = "the palette index an ordinary round is drawn in. 15 = white (reads most naturally); 19 = a mid grey (46,46,46); 20 = the darker grey of palette 7.")]
     public int RoundColor { get; set; }
 
     /// <summary>A multiplier on the hit spheres.</summary>

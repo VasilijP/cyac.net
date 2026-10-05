@@ -1282,7 +1282,7 @@ public sealed class MissionSession : ICombatFrameChannels
     /// <remarks>
     /// The ladder's non-combat arms.  <see cref="CombatLadderArm.Cockpit"/> is the flight kernel's
     /// <c>cockpit_key_dispatch_gated @image@0x2257C</c> and reaches the flight master; every other
-    /// arm belongs to a subsystem the PoC has not built (the nav display, the ESC menu, eject).
+    /// arm belongs to a subsystem the port has not built (the nav display, the ESC menu, eject).
     /// </remarks>
     public void DispatchLadderKey(CombatKernelContext context, CombatLadderKey key)
     {
@@ -1454,7 +1454,7 @@ public sealed class EffectTickCensus
     /// <summary>Cockpit keys forwarded to the flight side.</summary>
     public long CockpitKeys { get; internal set; }
 
-    /// <summary>Ladder keys whose arm belongs to a subsystem the PoC has not built.</summary>
+    /// <summary>Ladder keys whose arm belongs to a subsystem the port has not built.</summary>
     public long UnmodelledKeys { get; internal set; }
 
     /// <summary>Target-cycle presses (the lock-on's list mode, <c>image@0x01229</c>).</summary>
@@ -1895,7 +1895,7 @@ public static class CombatSceneObjects
 /// The tripwire <c>UnavailableVmScriptEffects</c> is the right default for a VERIFICATION (an arm
 /// no recording reached must announce itself), but a game cannot throw: an
 /// authored program really does run (<c>0xDF PRINT_STRING</c> fires on four recordings) and the
-/// close-range kill path reaches <c>0xD6 SPAWN_ACTOR</c>.  Every one of these seven opcodes lands in a subsystem the PoC has not built:
+/// close-range kill path reaches <c>0xD6 SPAWN_ACTOR</c>.  Every one of these seven opcodes lands in a subsystem the port has not built:
 /// </para>
 /// <list type="bullet">
 ///   <item><description><c>0xD5 KILL_ACTOR</c> / <c>0xD6 SPAWN_ACTOR</c> —

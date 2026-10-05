@@ -153,7 +153,7 @@ public sealed class SceneryFootprint
     /// <c>mesh_leaf_cam_delta_normalize_and_rotate</c>, whose <c>&lt; 0</c> arm
     /// @<c>image@0x1699B</c> LEFT-shifts the camera→leaf delta — i.e. a mesh unit is SMALLER
     /// than a world unit for a negative exponent. The old clamp silently drew those four classes
-    /// 4× too big; nothing in the PoC path instances them, so this was a latent bug, not a live
+    /// 4× too big; nothing in the port's path instances them, so this was a latent bug, not a live
     /// one.
     /// </para>
     /// </summary>
