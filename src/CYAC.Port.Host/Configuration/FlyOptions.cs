@@ -2256,7 +2256,7 @@ public sealed class FlyOptions : CommonOptions
     /// pixels change; every instrument, lamp, needle and the HUD stay where the DOS tables put them.
     /// An edition the tree does not carry prints one line and flies the DOS art.
     /// </remarks>
-    [Option("cockpit-art", Default = "dos", HelpText = "dos|mac-13|mac-12 — which cockpit art is drawn: the 1991 DOS 320x200 pictures, or the 1993 Macintosh redraw for 13\" (640x460) or 12\" (512x360) screens, read from your Mac edition's graphics files when they were found at startup. Instruments, lamps and the HUD are the same either way. An edition that is not installed says so and the DOS art stays.")]
+    [Option("cockpit-art", Default = "mac-13", HelpText = "dos|mac-13|mac-12 — which cockpit art is drawn (mac-13 is the default): the 1991 DOS 320x200 pictures, or the 1993 Macintosh redraw for 13\" (640x460) or 12\" (512x360) screens, read from your Mac edition's graphics files when they were found at startup. Instruments, lamps and the HUD are the same either way. An edition that is not installed says so and the DOS art stays.")]
     public string? CockpitArt { get; set; }
 
     /// <summary>How the design space maps onto the window.</summary>

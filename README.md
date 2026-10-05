@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/VasilijP/cyac.net/actions/workflows/ci.yml/badge.svg)](https://github.com/VasilijP/cyac.net/actions/workflows/ci.yml)
 
-> **Status: early release (0.1.0).** A Windows (64-bit) download is on the
+> **Status: early release (0.2.0).** A Windows (64-bit) download is on the
 > [Releases](https://github.com/VasilijP/cyac.net/releases) page. **It contains no game data: you must
 > supply your own copy of the original game** (the files, or the zip holding them; see below). Unzip the
 > download, put the originals into its `game/` folder and start `cyac-fly.exe`. Nothing has to be
@@ -119,7 +119,8 @@ dotnet run --project src/CYAC.Port.Host -c Release -- --preflight               
   has **Controls** (bind any action to any key, button, stick or axis half; the file is `controls.json`
   beside `settings.json`) and **Input Devices** (what is connected, with a find-it capture).
 - **Cockpit art.** With the files of the 1993 Macintosh edition present beside the DOS ones, the
-  `cockpit-art` setting draws the hi-res cockpit panels; otherwise the DOS art is used.
+  hi-res cockpit panels are drawn by default; the `cockpit-art` setting switches back to the DOS art.
+  Without the Macintosh files the DOS art is used.
 - **Recording and replay.** `--record` keeps a sortie as a replayable log; the main menu's **Review
   Film** screen lists them, replays them exactly, and exports them as a movie (`--movie`, with the
   camera presets and the `--events` timeline). Press W on the debriefing to watch the sortie just flown.

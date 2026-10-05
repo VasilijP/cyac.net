@@ -9,7 +9,7 @@
     external/mode-13hx sits outside src/ and is not touched: it is vendored as-is.
   -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Peter Truchly</Authors>
     <Product>cyac.net</Product>
     <Copyright>Copyright (c) 2026 Peter Truchly. MIT License.</Copyright>

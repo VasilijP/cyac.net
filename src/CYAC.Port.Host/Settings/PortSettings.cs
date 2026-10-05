@@ -864,8 +864,8 @@ public static class PortSettings
         // The 1993 Macintosh cockpits, when the player's Mac edition was
         // located (data/mac/cockpits/).  Live: the rasterizer swaps its art through its factory.
         Choice(
-            "cockpit-art", "Cockpit & HUD", "Cockpit art", ["dos", "mac-13", "mac-12"], "dos",
-            "Which cockpit art is drawn: DOS is the 1991 320x200 art; MAC-13 is the 1993 Macintosh "
+            "cockpit-art", "Cockpit & HUD", "Cockpit art", ["dos", "mac-13", "mac-12"], "mac-13",
+            "Which cockpit art is drawn: DOS is the 1991 320x200 art; MAC-13 (the default) is the 1993 Macintosh "
                 + "640x460 redraw (needs the Mac edition's 13\" Color Graphics located at startup); "
                 + "MAC-12 is the 512x360 one (12\" file, on the Mac CD only). Instruments, lamps and the "
                 + "HUD are the same in all three. An edition that is not installed shows as such and "
