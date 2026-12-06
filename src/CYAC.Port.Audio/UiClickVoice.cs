@@ -8,13 +8,11 @@ namespace CYAC.Port.Audio;
 /// <para>
 /// <b>Why not the tone engine.</b>  Both clicks are chains of single-segment tones with no ramp: a
 /// patch, one F-Number and octave, one length per stage.  The SFX generators render FM through an
-/// approximation (<see cref="FmVoice"/>: a flat key-scale cost per block, a floor under 20 Hz, a
-/// fixed modulation index) that is close enough for the engine and the guns but not for these two.
-/// The key click (<see cref="SfxTone.MenuClick"/>) is a loud FM pair of about 9.5 and 19 Hz whose
-/// hard on and off edges ARE the sound, and the button click (<see cref="SfxTone.Tone09"/>) lost
-/// 18 dB to the flat key-scale cost.  <see cref="Opl2Chip"/> reproduces the chip's own envelopes,
-/// key scaling and modulation depth, so the register values the driver would write sound as they did
-/// on the card.
+/// approximation (<see cref="FmVoice"/>: a fixed modulation index, a smooth envelope-rate curve) that is
+/// close enough for the engine and the guns, but these two sounds are mostly their own edges: the key
+/// click (<see cref="SfxTone.MenuClick"/>) is a loud FM pair of about 9.5 and 19 Hz whose hard on and
+/// off edges ARE the sound.  <see cref="Opl2Chip"/> reproduces the chip's own envelopes, key scaling and
+/// modulation depth, so the register values the driver would write sound as they did on the card.
 /// </para>
 /// <para>
 /// <b>What is read.</b>  Everything comes from the driver module in the data tree at run time: the
