@@ -1042,6 +1042,18 @@ public static class PortSettings
                 "0x" + ((int)Math.Round(v.Number)).ToString("X2", CultureInfo.InvariantCulture),
             Apply = (r, v) => r.SoundMask = (int)Math.Round(v.Number),
         },
+        Word(
+            "music", "Sound", "Music", true,
+            "The title music (the AdLib arrangement on the driver's own sequencer). It plays over the "
+                + "boot titles only; a change made here takes effect at the next start.",
+            o => o.Music, (o, v) => o.Music = v,
+            (r, v) =>
+            {
+                if (r.Audio is { } audio)
+                {
+                    audio.MusicEnabled = v.Flag;
+                }
+            }),
 
         // ------------------------------------------------------------------- Menu
         Number(
