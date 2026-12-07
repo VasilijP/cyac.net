@@ -19,6 +19,10 @@ internal sealed class ManifestDto
     [JsonPropertyName("tree_format")]
     public int? TreeFormat { get; init; }
 
+    /// <summary>Written only when true.</summary>
+    [JsonPropertyName("mac_intro_awaits_ffmpeg")]
+    public bool? MacIntroAwaitsFfmpeg { get; init; }
+
     [JsonPropertyName("generated_utc")]
     public string? GeneratedUtc { get; init; }
 

@@ -39,6 +39,7 @@ public sealed class HostAudio : IDisposable
     private readonly bool _streamWav;
     private readonly SngPlayer? _music;
     private readonly SpeechPlayer? _speech;
+    private readonly DataTree _tree;
     private StreamingWavWriter? _wavSink;
     private long _frameTime;
     private double _wavCarry;
@@ -55,9 +56,11 @@ public sealed class HostAudio : IDisposable
         bool resetOnReopen,
         bool streamWav,
         SngPlayer? music,
-        SpeechPlayer? speech)
+        SpeechPlayer? speech,
+        DataTree tree)
     {
         _runtime = runtime;
+        _tree = tree;
         _music = music;
         _speech = speech;
         _streamWav = streamWav;
@@ -71,6 +74,16 @@ public sealed class HostAudio : IDisposable
 
     /// <summary>The sound path itself.</summary>
     public AudioRuntime Runtime => _runtime;
+
+    /// <summary>
+    /// The <c>sound-edition</c> setting: <c>dos</c> or <c>mac</c>.  Applies at once; <c>mac</c> without
+    /// Mac sounds in the tree prints one line and stays <c>dos</c>.
+    /// </summary>
+    public string SoundEdition
+    {
+        get => _runtime.MacEdition ? MacSoundBank.Mac : MacSoundBank.Dos;
+        set => MacSoundBank.Apply(_runtime, _tree, value, Console.Out);
+    }
 
     /// <summary>The title music voice, or null when the run has none.</summary>
     public SngPlayer? Music => _music;
@@ -88,11 +101,42 @@ public sealed class HostAudio : IDisposable
             if (!value)
             {
                 _music?.Stop();
+                _macTitle?.Stop();
             }
         }
     }
 
     private bool _musicEnabled = true;
+    private SampleMusicPlayer? _macTitle;
+    private bool _macTitleTried;
+
+    /// <summary>
+    /// The <c>title-music</c> setting: <c>dos</c> or <c>mac</c>.  <c>mac</c> without the Mac Intro (or
+    /// its decoder) prints one line and stays <c>dos</c>.  Applies from the next start.
+    /// </summary>
+    public string TitleMusic
+    {
+        get => _runtime.Mixer.MusicVoice is SampleMusicPlayer ? MacSoundBank.Mac : MacSoundBank.Dos;
+        set
+        {
+            if (_music is null)
+            {
+                return;
+            }
+
+            bool mac = MacSoundBank.IsMac(value);
+            if (mac && !_macTitleTried)
+            {
+                _macTitleTried = true;
+                SampleSound? tune = MacSoundBank.LoadTitleMusic(_tree, Console.Out);
+                _macTitle = tune is null ? null : new SampleMusicPlayer(tune);
+            }
+
+            _music.Stop();
+            _macTitle?.Stop();
+            _runtime.Mixer.MusicVoice = mac && _macTitle is not null ? _macTitle : _music;
+        }
+    }
 
     /// <summary>
     /// The boot titles are up: start the tune from the top — the driver's <c>cmd 0x16</c>, which
@@ -107,7 +151,14 @@ public sealed class HostAudio : IDisposable
     {
         if (_music is not null && _musicEnabled && (_runtime.MuteMask & (byte)AudioMuteFlags.Master) != 0)
         {
-            _music.Start();
+            if (_runtime.Mixer.MusicVoice is SampleMusicPlayer mac)
+            {
+                mac.Start();
+            }
+            else
+            {
+                _music.Start();
+            }
         }
     }
 
@@ -116,7 +167,11 @@ public sealed class HostAudio : IDisposable
     /// The driver cannot play both: while a song is loaded its tick never reaches the SFX
     /// generators (<see cref="AdlToneEngine"/>, drv <c>@0x02D9</c>), so a flight has no music.
     /// </remarks>
-    public void StopMusic() => _music?.Stop();
+    public void StopMusic()
+    {
+        _music?.Stop();
+        _macTitle?.Stop();
+    }
 
     /// <summary>
     /// The front end's UI click: <c>menu_key_sfx @image@0x29B8F</c> through the dispatcher, so the
@@ -257,7 +312,9 @@ public sealed class HostAudio : IDisposable
         AudioOutputKind outputKind = AudioOutputKind.Auto,
         bool streamWav = false,
         bool music = false,
-        bool speech = false)
+        bool speech = false,
+        string soundEdition = MacSoundBank.Dos,
+        string titleMusic = MacSoundBank.Dos)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -296,6 +353,8 @@ public sealed class HostAudio : IDisposable
         runtime.Sources.MaxSources = Math.Max(0, maxSources);
         runtime.Sources.AudibleRadiusFeet = Math.Max(0, audibleRadiusFeet);
         runtime.Sources.OutsideLowPassHz = Math.Max(0, outsideLowPassHz);
+
+        MacSoundBank.Apply(runtime, tree, soundEdition, diagnostics);
 
         // The live device.  --wav and a silent headless run still short-circuit it; every other
         // run goes through AudioOutputSelector, which is where the per-OS order lives.
@@ -339,8 +398,10 @@ public sealed class HostAudio : IDisposable
             runtime.Mixer.PcmVoice = voice.Voice;
         }
 
-        return new HostAudio(
-            runtime, output, wavPath, census, wavSeconds, resetOnReopen, streamWav && wavPath is not null, player, voice);
+        HostAudio audio = new HostAudio(
+            runtime, output, wavPath, census, wavSeconds, resetOnReopen, streamWav && wavPath is not null, player, voice, tree);
+        audio.TitleMusic = titleMusic;
+        return audio;
     }
 
     /// <summary>

@@ -192,12 +192,19 @@ public sealed record PortSetting
     /// A note the row prints after its value, from the live state; null or empty for none.
     /// </summary>
     /// <remarks>
-    /// <c>cockpit-art</c> is the first user: a Mac edition the data tree does not carry still cycles
-    /// (the choice is the player's), but the DOS art stays and the row reads
+    /// <c>cockpit-art</c> and the two sound rows use it: a Mac edition the data tree does not carry
+    /// still cycles (the choice is the player's), but the DOS one stays and the row reads
     /// <c>mac-13 (not installed)</c>, so the choice is never a silent no-op.  Only consulted while a
     /// rasterizer is attached (<see cref="PortSettingsStore.Annotation"/>).
     /// </remarks>
-    public Func<FlightRasterizer, SettingValue, string?>? Annotate { get; init; }
+    public Func<SettingContext, SettingValue, string?>? Annotate { get; init; }
+
+    /// <summary>
+    /// Whether a <see cref="PortSettingKind.Choice"/> word is offered by Left/Right, from the live
+    /// state; null offers every choice.  A word the row already holds, or that a command line or file
+    /// names, is never refused: this only hides a choice from the cycle.
+    /// </summary>
+    public Func<SettingContext, string, bool>? Offered { get; init; }
 
     /// <summary>Whether the setting takes effect at once, without restarting the sortie.</summary>
     public bool IsLive => Apply is not null || LiveWithoutApply;
@@ -245,7 +252,8 @@ public sealed record PortSetting
     /// How many host frames the key has been held; a number row multiplies its step by
     /// <c>1 + held / 12</c>, capped at ten, so a slow tap is exact and a hold sweeps the range.
     /// </param>
-    public SettingValue Advance(SettingValue value, int direction, int acceleration)
+    /// <param name="offered">A choice row's filter (<see cref="Offered"/> bound to the live state); null offers all.</param>
+    public SettingValue Advance(SettingValue value, int direction, int acceleration, Func<string, bool>? offered = null)
     {
         if (direction == 0)
         {
@@ -268,7 +276,15 @@ public sealed record PortSetting
                     }
                 }
 
-                index = ((index + direction) % Choices.Count + Choices.Count) % Choices.Count;
+                for (int tries = 0; tries < Choices.Count; tries++)
+                {
+                    index = ((index + direction) % Choices.Count + Choices.Count) % Choices.Count;
+                    if (offered is null || offered(Choices[index]))
+                    {
+                        break;
+                    }
+                }
+
                 return SettingValue.Choice(Choices[index]);
             }
 

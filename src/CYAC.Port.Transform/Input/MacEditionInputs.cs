@@ -16,6 +16,9 @@ public enum MacForkRole
 
     /// <summary><c>Extra Color Graphics</c>: the game palette <c>clut 256</c> and the other colour screens.</summary>
     Palette,
+
+    /// <summary><c>CYAC Sounds</c>: the <c>snd </c> resources (effects 85xx, the intro 2000, the speech clips).</summary>
+    Sounds,
 }
 
 /// <summary>What kind of note the Mac scan made.</summary>
@@ -193,6 +196,7 @@ public static class MacEditionInputs
     {
         MacForkRole.Graphics13 => "13\" Color Graphics",
         MacForkRole.Graphics12 => "12\" Color Graphics",
+        MacForkRole.Sounds => "CYAC Sounds",
         _ => "Extra Color Graphics",
     };
 
@@ -202,6 +206,7 @@ public static class MacEditionInputs
     {
         MacForkRole.Graphics13 => MacDisplayClass.Thirteen.Name,
         MacForkRole.Graphics12 => MacDisplayClass.Twelve.Name,
+        MacForkRole.Sounds => "sounds",
         _ => "extra",
     };
 
@@ -260,6 +265,11 @@ public static class MacEditionInputs
                 { } c when c == MacDisplayClass.Twelve => MacForkRole.Graphics12,
                 _ => null,
             };
+        }
+
+        if (fork.Find("snd ", 8500) is not null && !fork.OfType("PICT").Any())
+        {
+            return MacForkRole.Sounds;
         }
 
         return fork.Find("clut", 256) is not null ? MacForkRole.Palette : null;
@@ -392,7 +402,7 @@ public static class MacEditionInputs
             }
 
             // An archive this build cannot expand is only worth a word while a role is still missing.
-            bool complete = Enum.GetValues<MacForkRole>().All(role => chosen.Any(c => c.Role == role));
+            bool complete = Enum.GetValues<MacForkRole>().Where(role => role != MacForkRole.Sounds).All(role => chosen.Any(c => c.Role == role));
             List<MacDiagnostic> diagnostics = complete
                 ? [.. _diagnostics.Where(d => d.Kind != MacDiagnosticKind.NeedsExtraction)]
                 : _diagnostics;

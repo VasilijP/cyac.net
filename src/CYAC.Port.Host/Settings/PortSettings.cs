@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Reflection;
 using CommandLine;
+using CYAC.Port.Core.Data;
 using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Host.Configuration;
+using CYAC.Port.Host.Sound;
 using CYAC.Port.Render;
 using CYAC.Port.Render.Cockpit;
 using CYAC.Port.Render.Ground;
@@ -873,12 +875,17 @@ public static class PortSettings
             o => o.CockpitArt, (o, v) => o.CockpitArt = v,
             (r, v) => r.ApplyCockpitEdition(v.Word)) with
         {
-            Annotate = (r, v) =>
-                r.HasCockpitArt
-                && string.Equals(r.CockpitEdition, v.Word, StringComparison.Ordinal)
-                && !r.CockpitEditionAvailable
+            Annotate = (c, v) =>
+                c.Rasterizer.HasCockpitArt
+                && string.Equals(c.Rasterizer.CockpitEdition, v.Word, StringComparison.Ordinal)
+                && !c.Rasterizer.CockpitEditionAvailable
                     ? "(not installed)"
                     : null,
+
+            Offered = (c, word) =>
+                !string.Equals(word, CockpitAssets.Mac12Edition, StringComparison.Ordinal)
+                || c.Rasterizer.InstalledCockpitEditions is not { } installed
+                || installed.Contains(word, StringComparer.Ordinal),
         },
         Choice(
             "cockpit-view", "Cockpit & HUD", "View centre", ["viewport", "screen"], "viewport",
@@ -1054,6 +1061,47 @@ public static class PortSettings
                     audio.MusicEnabled = v.Flag;
                 }
             }),
+        Choice(
+            "title-music", "Sound", "Title music", ["dos", "mac"], "dos",
+            "Which title tune plays: DOS is the AdLib arrangement; MAC is the Macintosh Intro sample "
+                + "(needs the Mac edition's CYAC Sounds file, and ffmpeg on PATH "
+                + "at convert time; otherwise DOS stays). Takes effect at the next start.",
+            o => o.TitleMusic, (o, v) => o.TitleMusic = v,
+            (r, v) =>
+            {
+                if (r.Audio is { } audio)
+                {
+                    audio.TitleMusic = v.Word;
+                }
+            }) with
+        {
+            Annotate = (c, v) =>
+                c.Tree is { } tree && !tree.Info.Has(DataTree.MacIntroWavPath)
+                && string.Equals(v.Word, MacSoundBank.Mac, StringComparison.Ordinal)
+                    ? tree.MacSoundIds.Count == 0 ? "(no CYAC Sounds)" : "(needs ffmpeg)"
+                    : null,
+        },
+        Choice(
+            "sound-edition", "Sound", "Sound edition", ["dos", "mac"], "dos",
+            "Which effect sounds play: DOS is the 1991 AdLib tones; MAC is the 1993 Macintosh samples "
+                + "(needs the Mac edition's CYAC Sounds file, found at startup; otherwise DOS stays). The player's "
+                + "engine, lock and stall tones, gun, impacts, countermeasures, other aircraft's engines and "
+                + "guns, and the menu clicks change. Applies at once.",
+            o => o.SoundEdition, (o, v) => o.SoundEdition = v,
+            (r, v) =>
+            {
+                if (r.Audio is { } audio)
+                {
+                    audio.SoundEdition = v.Word;
+                }
+            }) with
+        {
+            Annotate = (c, v) =>
+                c.Tree is { MacSoundIds.Count: 0 }
+                && string.Equals(v.Word, MacSoundBank.Mac, StringComparison.Ordinal)
+                    ? "(no CYAC Sounds)"
+                    : null,
+        },
 
         // ------------------------------------------------------------------- Menu
         Number(

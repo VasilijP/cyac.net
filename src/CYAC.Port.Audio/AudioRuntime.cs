@@ -38,6 +38,7 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     /// <summary>Beyond this range the impact sound is dropped (<c>cmp si,0x2710</c> @<c>image@0x29BB5</c>).</summary>
     public const int ImpactAudibleRange = 0x2710;
 
+    private const int UiClickKey = -1;
     private readonly object _lock = new();
     private readonly AdlToneEngine _engine;
     private readonly AudioMixer _mixer;
@@ -46,9 +47,12 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     private readonly DriverCallCensus? _census;
     private readonly SourceVoicePool _sources;
     private readonly UiClickVoice _click;
+    private readonly SampleVoices _samples = new();
     private readonly Action<int, int, int, int> _engineDispatch;
     private readonly Action<int, int, int, int> _cockpitDispatch;
 
+    private IReadOnlyDictionary<int, SampleSound>? _macBank;
+    private bool _macEdition;
     private long _sample;
     private double _nextTick;
     private CombatPosition _listener;
@@ -72,6 +76,7 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
         _mixer.Add(this);
         _click = new UiClickVoice(driver);
         _mixer.Add(_click);
+        _mixer.Add(_samples);
 
         // The positional layer.  The player's own engine lives on its voice from the first frame,
         // which is what lets a view change be a placement change instead of a stop/start.
@@ -79,6 +84,41 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
         _mixer.AddStereo(_sources);
         _engineDispatch = (c, t, p, v) => DispatchToPlayerVoice(c, t, p, v);
         _cockpitDispatch = (c, t, p, v) => DispatchLocked(c, t, p, v);
+    }
+
+    /// <summary>
+    /// The Mac sound bank (sound id to sound).  Tones <see cref="MacSfxMap"/> maps are played from it
+    /// while <see cref="MacEdition"/> is on; null or empty leaves every tone on the FM generator.
+    /// </summary>
+    public IReadOnlyDictionary<int, SampleSound>? MacBank
+    {
+        get { lock (_lock) { return _macBank; } }
+        set { lock (_lock) { _macBank = value; } }
+    }
+
+    /// <summary>Whether mapped tones play from <see cref="MacBank"/> (and are silent on the FM generator).</summary>
+    /// <remarks>Changing it silences both paths and restarts the continuous channels.</remarks>
+    public bool MacEdition
+    {
+        get { lock (_lock) { return _macEdition; } }
+        set
+        {
+            lock (_lock)
+            {
+                if (_macEdition == value)
+                {
+                    return;
+                }
+
+                _macEdition = value;
+                _site = "edition_switch";
+                _samples.StopAll();
+                _continuous.Reset();
+                _engine.ApplyCommand(8, 0, 0, 0, _sample);
+                _sources.Reset(_sample);
+                _sources.Bank = value && _macBank is { Count: > 0 } ? _macBank : null;
+            }
+        }
     }
 
     /// <summary>The generator engine, for tests and diagnostics.</summary>
@@ -170,6 +210,11 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     {
         if ((MuteMask & (byte)AudioMuteFlags.Master) == 0 || !DriverLoaded)
         {
+            if (_macEdition)
+            {
+                _samples.StopAll();
+            }
+
             GuardedCalls++;
             return;
         }
@@ -178,9 +223,77 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
         ushort a0 = unchecked((ushort)toneId);
         ushort a1 = unchecked((ushort)pitch);
         ushort a2 = unchecked((ushort)volume);
-        _engine.ApplyCommand(cmd, a0, a1, a2, _sample);
+        if (!PlayMapped(command, toneId, pitch, volume))
+        {
+            _engine.ApplyCommand(cmd, a0, a1, a2, _sample);
+        }
+
         _census?.Note(new PortDriverCall(_sample, cmd, a0, a1, a2, _site));
         DriverCalls++;
+    }
+
+    /// <summary>Handles a driver command on the sampler when its tone is mapped; false leaves it to the FM generator.</summary>
+    private bool PlayMapped(int command, int toneId, int pitch, int volume)
+    {
+        if (!_macEdition || _macBank is not { Count: > 0 } bank)
+        {
+            return false;
+        }
+
+        if (command is 8 or 0x18 or 0x0A)
+        {
+            _samples.StopAll();
+            return false;
+        }
+
+        if (command is not (0 or 2 or 4) || MacSfxMap.Lookup(toneId, volume) is not { } map)
+        {
+            return false;
+        }
+
+        if (command == 2)
+        {
+            _samples.Stop(toneId);
+            return true;
+        }
+
+        if (!bank.TryGetValue(map.SoundId, out SampleSound? sound))
+        {
+            return false;
+        }
+
+        switch (map.Kind)
+        {
+            case MacSfxKind.Engine:
+                double gain = MacSfxMap.VolumeGain(map.Gain, volume);
+                double ratio = MacSfxMap.EngineRatio(toneId, pitch);
+                if (command == 0)
+                {
+                    _samples.Start(toneId, sound, gain, ratio, loop: true);
+                }
+                else
+                {
+                    _samples.Update(toneId, gain, ratio);
+                }
+
+                break;
+            case MacSfxKind.Cockpit:
+                if (command == 0)
+                {
+                    _samples.Start(toneId, sound, map.Gain, 1.0, loop: true);
+                }
+
+                break;
+            default:
+                if (command == 0)
+                {
+                    _samples.Start(toneId, sound, MacSfxMap.VolumeGain(map.Gain, volume), 1.0, loop: false);
+                }
+
+                break;
+        }
+
+        return true;
     }
 
     // ---------------------------------------------------------------------- the SFX trampolines
@@ -314,6 +427,12 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
             int toneId = selector == 0 ? SfxTone.MenuClick : SfxTone.Tone09;
             _census?.Note(new PortDriverCall(_sample, 0, unchecked((ushort)toneId), 0, 0, _site));
             DriverCalls++;
+            if (_macEdition && _macBank is { } bank && bank.TryGetValue(MacSfxMap.UiClickSoundId, out SampleSound? click))
+            {
+                _samples.Start(UiClickKey, click, MacSfxMap.UiClickGain, 1.0, loop: false);
+                return;
+            }
+
             _click.Play(toneId);
         }
     }
@@ -472,7 +591,21 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     {
         if ((MuteMask & (byte)AudioMuteFlags.Master) == 0 || !DriverLoaded)
         {
+            if (_macEdition)
+            {
+                _samples.StopAll();
+            }
+
             GuardedCalls++;
+            return;
+        }
+
+        if (PlayMapped(command, toneId, pitch, volume))
+        {
+            _census?.Note(new PortDriverCall(
+                _sample, unchecked((ushort)command), unchecked((ushort)toneId),
+                unchecked((ushort)pitch), unchecked((ushort)volume), "player_engine"));
+            DriverCalls++;
             return;
         }
 
