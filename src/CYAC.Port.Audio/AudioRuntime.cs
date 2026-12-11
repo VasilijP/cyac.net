@@ -45,6 +45,7 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     private readonly FxRandomStream _jitter;
     private readonly DriverCallCensus? _census;
     private readonly SourceVoicePool _sources;
+    private readonly UiClickVoice _click;
     private readonly Action<int, int, int, int> _engineDispatch;
     private readonly Action<int, int, int, int> _cockpitDispatch;
 
@@ -69,6 +70,8 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
         _census = census;
         _mixer = new AudioMixer();
         _mixer.Add(this);
+        _click = new UiClickVoice(driver);
+        _mixer.Add(_click);
 
         // The positional layer.  The player's own engine lives on its voice from the first frame,
         // which is what lets a view change be a placement change instead of a stop/start.
@@ -288,16 +291,30 @@ public sealed class AudioRuntime : IAudioEvents, IAudioSource
     }
 
     /// <summary>
-    /// <c>menu_key_sfx @image@0x29B8F</c> — the UI click; <c>AL == 1</c> plays 0x09, anything else
-    /// 0x1C.
+    /// <c>menu_key_sfx @image@0x29B8F</c> — the UI click: <c>AL == 0</c> plays 0x1C (a key), any other
+    /// value 0x09 (a button press); <c>cmp al,1 / sbb ax,ax</c> is the whole decision.
     /// </summary>
     /// <param name="selector">The original's <c>AL</c>.</param>
+    /// <remarks>
+    /// Gated like every driver call (<c>audio_event_dispatcher @image@0x29A40</c>: the master mute bit
+    /// and a loaded driver) and counted in the census, but rendered by <see cref="UiClickVoice"/> on
+    /// the chip model: the SFX generators render these two tones too softly or not at all.
+    /// </remarks>
     public void PlayMenuKey(int selector)
     {
         lock (_lock)
         {
             _site = "menu_key";
-            DispatchLocked(0, selector == 1 ? SfxTone.Tone09 : SfxTone.MenuClick, 0, 0);
+            if ((MuteMask & (byte)AudioMuteFlags.Master) == 0 || !DriverLoaded)
+            {
+                GuardedCalls++;
+                return;
+            }
+
+            int toneId = selector == 0 ? SfxTone.MenuClick : SfxTone.Tone09;
+            _census?.Note(new PortDriverCall(_sample, 0, unchecked((ushort)toneId), 0, 0, _site));
+            DriverCalls++;
+            _click.Play(toneId);
         }
     }
 

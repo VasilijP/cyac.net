@@ -106,6 +106,12 @@ public sealed class FrontEnd
     /// </summary>
     public Func<MissionProgression?>? Progression { get; init; }
 
+    /// <summary>
+    /// Raised when a screen opens that Yeager speaks on, with the speech group the original asks for
+    /// (<see cref="Sound.SpeechGroups"/>): MISSION DESCRIPTION and DEBRIEFING.
+    /// </summary>
+    public event Action<int>? SpeechRequested;
+
     /// <summary>The screen the player is looking at.</summary>
     public FrontEndScreen Current => _stack[^1];
 
@@ -278,6 +284,7 @@ public sealed class FrontEnd
         _stack.Add(new DebriefingScreen(_tree, _strings, outcome));
         Note($"DEBRIEFING: {outcome.MissionKey} — "
             + (outcome.Accomplished ? "accomplished" : "not accomplished"));
+        SpeechRequested?.Invoke(outcome.SpeechGroup);
     }
 
     /// <summary>Applies one key.</summary>
@@ -385,6 +392,13 @@ public sealed class FrontEnd
                         : DefaultDifficulty;
                     _stack.Add(new MissionDescriptionScreen(_tree, _strings, entry, startDifficulty));
                     Note($"MISSION: {entry.Title}");
+
+                    // The briefing's voice line is keyed by the mission's own rating (image@0x25B5D),
+                    // authored 1..3; anything else would land on the menu's or the debrief's group.
+                    if (entry.DifficultyRating is >= 1 and <= 3)
+                    {
+                        SpeechRequested?.Invoke(entry.DifficultyRating);
+                    }
                 }
 
                 return FrontEndRequest.None;

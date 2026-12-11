@@ -2285,6 +2285,18 @@ public sealed class FlyOptions : CommonOptions
     [Option("sound", Default = "on", HelpText = "on|off — the SOUND path: the adl tone generators (adldrive.drv, rendered at 48 kHz), the two continuous channels and every kernel sound seam. --wav renders it anywhere; --audio-output picks the live device.")]
     public string? Sound { get; set; }
 
+    /// <summary>The front end's music switch (the <c>music</c> settings row).</summary>
+    [Option("music", Default = "on", HelpText = "on|off — the title MUSIC: the AdLib arrangement (yeagadl), played by the adldrive.drv sequencer on an OPL2 model. It plays over the boot titles and stops when a key dismisses them. Needs --sound on; the master volume and bit 0 of --sound-mask apply.")]
+    public string? Music { get; set; }
+
+    /// <summary>Render the music alone to a WAV and exit.</summary>
+    [Option("music-wav", HelpText = "Render the AdLib title music to this WAV file (48 kHz stereo) and exit — no window, no sortie. The run prints the pass length, the peak, the notes played and dropped, and the pitch range.")]
+    public string? MusicWav { get; set; }
+
+    /// <summary>How much music <c>--music-wav</c> renders.</summary>
+    [Option("music-seconds", Default = 0.0, HelpText = "--music-wav: how many seconds to render; 0 = one full pass plus 10 s past the loop point, so the seam can be heard.")]
+    public double MusicSeconds { get; set; }
+
     /// <summary>Which live output device the host opens.</summary>
     [Option("audio-output", Default = "auto", HelpText = "auto|mac|sdl|none — the LIVE output device. 'auto' opens macOS' AudioToolbox AudioQueue on a Mac (with SDL2 behind it should the queue refuse) and SDL2's audio device on Windows and Linux; 'mac' and 'sdl' force one, which is how the cross-platform path is exercised on a Mac; 'none' opens nothing and the sortie plays in silence. --wav and a --headless run without --wav open no device whatever this says.")]
     public string? AudioOutput { get; set; }

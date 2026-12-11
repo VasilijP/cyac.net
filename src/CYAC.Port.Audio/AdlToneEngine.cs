@@ -34,7 +34,7 @@ namespace CYAC.Port.Audio;
 /// </para>
 /// <para>
 /// <b>Not modelled</b> (deliberately): the <c>.SNG</c> sequencer, the music patch bank and channel
-/// volume CC — music gets its own voice on the mixer when it is built.  The one music fact this
+/// volume CC — music has its own voice on the mixer (<see cref="SngPlayer"/>).  The one music fact this
 /// model needs is the driver's own mutual exclusion: <c>cmd06</c> returns before the SFX engine
 /// whenever a song is loaded (drv <c>@0x02D9..0x0321</c>), so a loaded song FREEZES the generators.
 /// </para>
