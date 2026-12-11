@@ -245,7 +245,7 @@ internal sealed class GameSession : IDisposable
         // One sound path for the whole RUN, not one per sortie: the device is opened once and
         // every sortie is attached to it (FlightFactory.Open) and detached from it
         // (FlightFactory.Close) as it comes and goes.
-        HostAudio? audio = Program.CreateAudio(options, tree, wav: null, headless: false);
+        HostAudio? audio = Program.CreateAudio(options, tree, wav: null, headless: false, frontEnd: true);
         FlightFactory factory = new FlightFactory(
             options, tree, readout, settings, stats, recorder, input, audio)
         {
@@ -253,6 +253,21 @@ internal sealed class GameSession : IDisposable
         };
         HostShell shell = new HostShell(
             tree, factory, input, Program.ReadPalette(tree), fonts, settings, withTitle: true);
+
+        // The tune plays over the boot titles only: the key that dismisses them stops it, and the menu
+        // that follows opens with Chuck's greeting, as in the original.  Direct mode builds no
+        // shell and so has no music.
+        if (audio is not null)
+        {
+            shell.TitleDismissed += audio.StopMusic;
+            shell.SpeechRequested += audio.PlaySpeechGroup;
+            shell.UiClick += audio.PlayMenuKey;
+        }
+
+        if (shell.Title is not null)
+        {
+            audio?.StartMusic();
+        }
         Console.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
             $"front end: CHOOSE ACTIVITY (Tab / Shift+Tab / arrows move, Space or Enter select, "

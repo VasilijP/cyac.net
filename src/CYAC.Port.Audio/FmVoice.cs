@@ -15,8 +15,13 @@ namespace CYAC.Port.Audio;
 /// </para>
 /// <para>
 /// The per-voice half of the refined model — see <see cref="AdlToneEngine"/>'s banner for the
-/// provenance.  The
-/// envelope-rate curve is a smooth monotonic approximation, NOT the chip's nonlinear rate table
+/// provenance.  Two chip rules are kept exact because they decide whether a tone is heard at all:
+/// the key-scale level is the chip's own (<see cref="Opl2Chip.KeyScaleAttenuationDb"/>), and an
+/// operator is rendered at ANY frequency, as the chip does — a tone built from sub-audible
+/// operators, such as a countermeasure's opening burst, is a thump and not silence.
+/// </para>
+/// <para>
+/// The envelope-rate curve is a smooth monotonic approximation, NOT the chip's nonlinear rate table
 /// (hypothesis, tuned so rate 1 is ~1/3 s and rate 15 ~1 ms).
 /// </para>
 /// </remarks>
@@ -57,17 +62,18 @@ internal sealed class FmVoice
     private double _envelopeModulator, _envelopeCarrier;
     private int _stageModulator = 4, _stageCarrier = 4;   // 0 attack 1 decay 2 sustain 3 release 4 off
 
-    private static readonly double[] MultiplierTable =
+    /// <summary>The MULT field's frequency multipliers (shared with <see cref="Opl2Chip"/>).</summary>
+    internal static readonly double[] MultiplierTable =
         [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15];
 
-    private static readonly double[] KeyScaleLevelDb = [0, 1.5, 3, 6];
-    private static readonly double[] FeedbackScale = [0, 0.03, 0.06, 0.12, 0.25, 0.5, 1.0, 2.0];
+    /// <summary>Feedback depth per FB value, in cycles of phase per unit output (shared with <see cref="Opl2Chip"/>).</summary>
+    internal static readonly double[] FeedbackScale = [0, 0.03, 0.06, 0.12, 0.25, 0.5, 1.0, 2.0];
 
     /// <summary>The FM phase-modulation index (tuned for character, not chip-calibrated).</summary>
-    private const double ModulationIndex = 4.0;
+    internal const double ModulationIndex = 4.0;
 
     /// <summary>The per-voice output trim.</summary>
-    private const double VoiceTrim = 0.18;
+    internal const double VoiceTrim = 0.18;
 
     /// <summary>Aims the voice's ramps at a new (F-Number, attenuation) pair.</summary>
     /// <param name="fnum">The un-quantized F-Number.</param>
@@ -143,7 +149,7 @@ internal sealed class FmVoice
                 (Patch[0] & 0x20) != 0,
                 (Patch[0] & 0x10) != 0);
             double frequency = channelFrequency * MultiplierTable[Patch[0] & 0x0F];
-            if (frequency is >= 20 and <= 22_000)
+            if (frequency is > 0 and <= 22_000)
             {
                 _phaseModulator += frequency / AudioFormat.SampleRate;
                 if (_phaseModulator >= 1)
@@ -158,7 +164,7 @@ internal sealed class FmVoice
                 // connection 0 (FM) leaves the modulator at the patch's own fixed TL, which is
                 // exactly the fixed modulation index the sound designer chose.
                 double modulatorAttenuation = AdditiveConnection ? attenuation : Patch[1] & 0x3F;
-                modulatorOut = raw * envelope * Amplitude(modulatorAttenuation, Patch[1] >> 6);
+                modulatorOut = raw * envelope * Amplitude(modulatorAttenuation, Patch[1] >> 6, fnum);
                 _feedbackMemory = (_feedbackMemory + modulatorOut) / 2;
                 if (AdditiveConnection)
                 {
@@ -176,7 +182,7 @@ internal sealed class FmVoice
                 (Patch[carrier] & 0x20) != 0,
                 (Patch[carrier] & 0x10) != 0);
             double frequency = channelFrequency * MultiplierTable[Patch[carrier] & 0x0F];
-            if (frequency is >= 20 and <= 22_000)
+            if (frequency is > 0 and <= 22_000)
             {
                 _phaseCarrier += frequency / AudioFormat.SampleRate;
                 if (_phaseCarrier >= 1)
@@ -187,7 +193,7 @@ internal sealed class FmVoice
                 double phaseModulation =
                     !SingleOperator && !AdditiveConnection ? modulatorOut * ModulationIndex : 0;
                 double raw = Waveform(Patch[carrier + 4] & 3, Fraction(_phaseCarrier + phaseModulation));
-                sum += raw * envelope * Amplitude(attenuation, Patch[carrier + 1] >> 6) * VoiceTrim;
+                sum += raw * envelope * Amplitude(attenuation, Patch[carrier + 1] >> 6, fnum) * VoiceTrim;
             }
         }
 
@@ -300,9 +306,12 @@ internal sealed class FmVoice
     /// <summary>
     /// Amplitude from a CONTINUOUS attenuation: the chip's TL field is 0.75 dB per step over 6 bits,
     /// so the driver's 12-bit <c>amp_accum</c> maps to 0.75/64 dB per unit — the resolution the
-    /// register write throws away.
+    /// register write throws away.  The key-scale level is the chip's own: the ROM value for the
+    /// F-Number's top four bits less 6 dB per block under 7, scaled by the KSL code
+    /// (<see cref="Opl2Chip.KeyScaleAttenuationDb"/>).
     /// </summary>
-    private double Amplitude(double attenuation64, int keyScaleLevel) => Math.Pow(
+    private double Amplitude(double attenuation64, int keyScaleCode, double fnum) => Math.Pow(
         10,
-        -((Math.Min(attenuation64, 63.0) * 0.75) + (KeyScaleLevelDb[keyScaleLevel] * _block)) / 20.0);
+        -((Math.Min(attenuation64, 63.0) * 0.75)
+            + Opl2Chip.KeyScaleAttenuationDb(keyScaleCode, (int)fnum, _block)) / 20.0);
 }
