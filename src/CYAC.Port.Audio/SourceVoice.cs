@@ -45,6 +45,16 @@ public sealed class SourceVoice
     private int _tone = ContinuousChannels.NoTone;
     private int _pitch;
     private int _volume;
+    private readonly SampleChannel _engineChannel = new();
+    private readonly SampleChannel[] _shotChannels = [new(), new(), new()];
+    private int _nextShot;
+    private bool _sampledEngine;
+
+    /// <summary>
+    /// The Mac sound bank, when this voice plays other aircraft's engines and guns from samples instead of the
+    /// FM generator; null for the FM generator.  Set by <see cref="SourceVoicePool"/> on a silent pool.
+    /// </summary>
+    public IReadOnlyDictionary<int, SampleSound>? Bank { get; set; }
 
     /// <summary>Builds a voice over its own copy of the driver module.</summary>
     /// <param name="driver">The <c>adldrive.drv</c> module.</param>
@@ -195,8 +205,65 @@ public sealed class SourceVoice
         ushort a0 = unchecked((ushort)toneId);
         ushort a1 = unchecked((ushort)pitch);
         ushort a2 = unchecked((ushort)volume);
-        _engine.ApplyCommand(cmd, a0, a1, a2, sample);
+        if (!TryPlaySampled(command, toneId, pitch, volume))
+        {
+            _engine.ApplyCommand(cmd, a0, a1, a2, sample);
+        }
+
         census?.Note(new PortDriverCall(sample, cmd, a0, a1, a2, site));
+    }
+
+    private bool TryPlaySampled(int command, int tone, int pitch, int volume)
+    {
+        if (Bank is not { Count: > 0 } bank)
+        {
+            return false;
+        }
+
+        if (command == 2)
+        {
+            if (!_sampledEngine || tone != _tone)
+            {
+                return false;
+            }
+
+            _engineChannel.Stop();
+            _sampledEngine = false;
+            return true;
+        }
+
+        if (command is not (0 or 4) || MacSfxMap.LookupSource(tone) is not { } map
+            || !bank.TryGetValue(map.SoundId, out SampleSound? sound))
+        {
+            return false;
+        }
+
+        if (map.Kind == MacSfxKind.Engine)
+        {
+            double gain = MacSfxMap.SourceGain(map.Gain, volume);
+            double ratio = MacSfxMap.EngineRatio(tone, pitch);
+            if (command == 0)
+            {
+                _engineChannel.Begin(sound, gain, ratio, loop: true);
+                _sampledEngine = true;
+            }
+            else
+            {
+                _engineChannel.Set(gain, ratio);
+            }
+
+            return true;
+        }
+
+        if (map.Kind == MacSfxKind.OneShot && command == 0)
+        {
+            double gain = tone == SfxTone.AirToGroundFire ? map.Gain : MacSfxMap.SourceGain(map.Gain, volume);
+            _shotChannels[_nextShot].Begin(sound, gain, 1.0, loop: false);
+            _nextShot = (_nextShot + 1) % _shotChannels.Length;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>The driver's 256 Hz tick (<c>cmd 6</c>), never censused — one per voice per tick.</summary>
@@ -216,6 +283,12 @@ public sealed class SourceVoice
         _volume = 0;
         _lowPassStateLeft = 0;
         _lowPassStateRight = 0;
+        _engineChannel.Clear();
+        _sampledEngine = false;
+        for (int i = 0; i < _shotChannels.Length; i++)
+        {
+            _shotChannels[i].Clear();
+        }
     }
 
     /// <summary>Renders one stereo frame.</summary>
@@ -227,7 +300,12 @@ public sealed class SourceVoice
         _gainLeft += (_targetLeft - _gainLeft) * _smoothing;
         _gainRight += (_targetRight - _gainRight) * _smoothing;
 
-        double mono = _engine.RenderSample(sample);
+        double mono = _engine.RenderSample(sample) + _engineChannel.Render();
+        for (int i = 0; i < _shotChannels.Length; i++)
+        {
+            mono += _shotChannels[i].Render();
+        }
+
         left = mono * _gainLeft;
         right = mono * _gainRight;
 

@@ -81,7 +81,7 @@ public static class OptionGroups
     /// <summary>The <see cref="OptionGroup.Sound"/> options, in the order <c>--help</c> prints them.</summary>
     private static readonly string[] SoundNames =
     [
-        "sound", "audio-output", "sound-volume",
+        "sound", "audio-output", "sound-volume", "music", "title-music", "sound-edition",
     ];
 
     /// <summary>The <see cref="OptionGroup.Instruments"/> options, in the order <c>--help</c> prints them.</summary>
@@ -95,7 +95,7 @@ public static class OptionGroups
         "effect-age", "effect-fork", "eject-at", "player-death-at", "readout", "no-readout", "gear-angle",
         "camera", "camera-step", "near-census", "ground-census", "line-census", "pixel-census",
         "census-rect", "crop", "crop-scale", "hud-demo", "frontend", "settings-census",
-        "stats-census", "menu-wiring", "wav", "wav-seconds", "tone-log", "record-dir", "strict",
+        "stats-census", "menu-wiring", "wav", "wav-seconds", "music-wav", "music-seconds", "tone-log", "record-dir", "strict",
         "movie", "profile", "fps", "speed", "from", "to", "camera-track", "pipe", "mux", "audio-only",
         "present-player", "movie-threads", "camera-preset", "dump-track", "mux-retime", "events",
         "leash-ctr", "session", "sortie", "movie-scene",

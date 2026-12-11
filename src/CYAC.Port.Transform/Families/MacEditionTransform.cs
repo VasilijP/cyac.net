@@ -647,6 +647,7 @@ public sealed class MacEditionTransform : IFamilyTransform
                 }
             }
 
+            TryIntro();
             WriteCockpits();
             WriteIndex();
             return _outputs;
@@ -1189,6 +1190,29 @@ public sealed class MacEditionTransform : IFamilyTransform
             {
                 notes.Add($"{input.Name} clut {entry.Id}: {ex.Message}; carried raw");
             }
+        }
+
+        private void TryIntro()
+        {
+            if (input.Role != MacForkRole.Sounds || input.Fork.Find("snd ", MacSound.IntroId) is not { } entry)
+            {
+                return;
+            }
+
+            byte[]? wav = MacIntroDecoder.TryDecode(entry.Body, out string? skipped);
+            if (wav is null)
+            {
+                if (skipped is not null)
+                {
+                    notes.Add($"{input.Name} snd {entry.Id}: {MacIntroDecoder.OutputName} not written, {skipped}; title-music mac needs ffmpeg on PATH when converting");
+                }
+
+                return;
+            }
+
+            string path = context.Allocate($"{Folder}/{MacIntroDecoder.OutputName}");
+            string raw = _plan[(entry.Type, entry.Id)].Files[0];
+            Emit(TransformOutput.View(path, wav, raw), SourceOf(entry));
         }
 
         private void Raw(ResourceEntry entry)

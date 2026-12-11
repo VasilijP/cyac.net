@@ -2,6 +2,7 @@ using System.Globalization;
 using CYAC.Port.Audio;
 using CYAC.Port.Core.Data;
 using CYAC.Port.Core.Model.Flight;
+using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Core.Model.World;
 using CYAC.Port.Core.Sim;
 using CYAC.Port.Core.Sim.Combat;
@@ -36,6 +37,9 @@ public sealed class HostAudio : IDisposable
     private readonly string? _wavPath;
     private readonly int _wavFrameCap;
     private readonly bool _streamWav;
+    private readonly SngPlayer? _music;
+    private readonly SpeechPlayer? _speech;
+    private readonly DataTree _tree;
     private StreamingWavWriter? _wavSink;
     private long _frameTime;
     private double _wavCarry;
@@ -50,9 +54,15 @@ public sealed class HostAudio : IDisposable
         DriverCallCensus census,
         double wavSeconds,
         bool resetOnReopen,
-        bool streamWav)
+        bool streamWav,
+        SngPlayer? music,
+        SpeechPlayer? speech,
+        DataTree tree)
     {
         _runtime = runtime;
+        _tree = tree;
+        _music = music;
+        _speech = speech;
         _streamWav = streamWav;
         _output = output;
         _wavPath = wavPath;
@@ -64,6 +74,168 @@ public sealed class HostAudio : IDisposable
 
     /// <summary>The sound path itself.</summary>
     public AudioRuntime Runtime => _runtime;
+
+    /// <summary>
+    /// The <c>sound-edition</c> setting: <c>dos</c> or <c>mac</c>.  Applies at once; <c>mac</c> without
+    /// Mac sounds in the tree prints one line and stays <c>dos</c>.
+    /// </summary>
+    public string SoundEdition
+    {
+        get => _runtime.MacEdition ? MacSoundBank.Mac : MacSoundBank.Dos;
+        set => MacSoundBank.Apply(_runtime, _tree, value, Console.Out);
+    }
+
+    /// <summary>The title music voice, or null when the run has none.</summary>
+    public SngPlayer? Music => _music;
+
+    /// <summary>
+    /// The <c>music</c> switch.  Off stops the tune at once; on lets the next
+    /// <see cref="StartMusic"/> (the next start) play it.
+    /// </summary>
+    public bool MusicEnabled
+    {
+        get => _musicEnabled;
+        set
+        {
+            _musicEnabled = value;
+            if (!value)
+            {
+                _music?.Stop();
+                _macTitle?.Stop();
+            }
+        }
+    }
+
+    private bool _musicEnabled = true;
+    private SampleMusicPlayer? _macTitle;
+    private bool _macTitleTried;
+
+    /// <summary>
+    /// The <c>title-music</c> setting: <c>dos</c> or <c>mac</c>.  <c>mac</c> without the Mac Intro (or
+    /// its decoder) prints one line and stays <c>dos</c>.  Applies from the next start.
+    /// </summary>
+    public string TitleMusic
+    {
+        get => _runtime.Mixer.MusicVoice is SampleMusicPlayer ? MacSoundBank.Mac : MacSoundBank.Dos;
+        set
+        {
+            if (_music is null)
+            {
+                return;
+            }
+
+            bool mac = MacSoundBank.IsMac(value);
+            if (mac && !_macTitleTried)
+            {
+                _macTitleTried = true;
+                SampleSound? tune = MacSoundBank.LoadTitleMusic(_tree, Console.Out);
+                _macTitle = tune is null ? null : new SampleMusicPlayer(tune);
+            }
+
+            _music.Stop();
+            _macTitle?.Stop();
+            _runtime.Mixer.MusicVoice = mac && _macTitle is not null ? _macTitle : _music;
+        }
+    }
+
+    /// <summary>
+    /// The boot titles are up: start the tune from the top — the driver's <c>cmd 0x16</c>, which
+    /// always begins at the stream's first byte.
+    /// </summary>
+    /// <remarks>
+    /// Gated like every other driver call: on <see cref="MusicEnabled"/> and on bit 0 of
+    /// <c>g_audio_mute_mask</c> (the System menu's master Sound row); the master volume applies in
+    /// the mixer as it does to the effects.
+    /// </remarks>
+    public void StartMusic()
+    {
+        if (_music is not null && _musicEnabled && (_runtime.MuteMask & (byte)AudioMuteFlags.Master) != 0)
+        {
+            if (_runtime.Mixer.MusicVoice is SampleMusicPlayer mac)
+            {
+                mac.Start();
+            }
+            else
+            {
+                _music.Start();
+            }
+        }
+    }
+
+    /// <summary>A flight scene is up: unload the tune — <c>cmd 0x18</c>.</summary>
+    /// <remarks>
+    /// The driver cannot play both: while a song is loaded its tick never reaches the SFX
+    /// generators (<see cref="AdlToneEngine"/>, drv <c>@0x02D9</c>), so a flight has no music.
+    /// </remarks>
+    public void StopMusic()
+    {
+        _music?.Stop();
+        _macTitle?.Stop();
+    }
+
+    /// <summary>
+    /// The front end's UI click: <c>menu_key_sfx @image@0x29B8F</c> through the dispatcher, so the
+    /// master mute bit gates it like every other driver call.
+    /// </summary>
+    /// <param name="selector">The original's <c>AL</c>: 0 for a key, 1 for a button press.</param>
+    public void PlayMenuKey(int selector) => _runtime.PlayMenuKey(selector);
+
+    /// <summary>
+    /// A screen asks for Yeager's voice: one clip drawn at random from a speech group
+    /// (<see cref="SpeechGroups"/>).
+    /// </summary>
+    /// <param name="group">The group number, as the original passes it.</param>
+    /// <remarks>
+    /// Gated like the other driver calls, on bit 0 of <c>g_audio_mute_mask</c>.  A new line replaces
+    /// the one still sounding, as the original's single digitised-sound channel does.
+    /// </remarks>
+    public void PlaySpeechGroup(int group)
+    {
+        if (_speech is not null && (_runtime.MuteMask & (byte)AudioMuteFlags.Master) != 0)
+        {
+            _speech.PlayGroup(group);
+        }
+    }
+
+    private static SpeechPlayer? CreateSpeech(DataTree tree, TextWriter diagnostics)
+    {
+        try
+        {
+            return new SpeechPlayer(tree, SpeechGroups.FromProgramImage(tree.ProgramImage), diagnostics);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            diagnostics.WriteLine($"warning: Yeager's voice is off — {error.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Builds the music voice for a run: <c>audio/music/yeagadl.json</c> on the driver's sequencer.
+    /// </summary>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="driver">The validated driver module.</param>
+    /// <param name="diagnostics">Where a refusal is reported.</param>
+    /// <returns>The player, or null (with the reason printed) when the tree cannot supply one.</returns>
+    public static SngPlayer? CreateMusic(DataTree tree, AdlDriverImage driver, TextWriter diagnostics)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(driver);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        try
+        {
+            return new SngPlayer(driver, tree.Music(MusicName));
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or System.Text.Json.JsonException
+                                          or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            diagnostics.WriteLine($"warning: music is off — {error.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>The music stream the AdLib driver plays: <c>g_audio_sng_name_table</c>'s entry for driver type 2.</summary>
+    public const string MusicName = "yeagadl";
 
     /// <summary>The driver-call census this run built.</summary>
     public DriverCallCensus Census => _census;
@@ -138,7 +310,11 @@ public sealed class HostAudio : IDisposable
         double outsideLowPassHz = SourceVoicePool.DefaultOutsideLowPassHz,
         bool resetOnReopen = true,
         AudioOutputKind outputKind = AudioOutputKind.Auto,
-        bool streamWav = false)
+        bool streamWav = false,
+        bool music = false,
+        bool speech = false,
+        string soundEdition = MacSoundBank.Dos,
+        string titleMusic = MacSoundBank.Dos)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -178,6 +354,8 @@ public sealed class HostAudio : IDisposable
         runtime.Sources.AudibleRadiusFeet = Math.Max(0, audibleRadiusFeet);
         runtime.Sources.OutsideLowPassHz = Math.Max(0, outsideLowPassHz);
 
+        MacSoundBank.Apply(runtime, tree, soundEdition, diagnostics);
+
         // The live device.  --wav and a silent headless run still short-circuit it; every other
         // run goes through AudioOutputSelector, which is where the per-OS order lives.
         IAudioOutput output = wavPath is not null
@@ -199,7 +377,31 @@ public sealed class HostAudio : IDisposable
                 + $"{runtime.Sources.AudibleRadiusFeet:N0} ft, outside low-pass "
                 + $"{(runtime.Sources.OutsideLowPassHz <= 0 ? "off" : $"{runtime.Sources.OutsideLowPassHz:N0} Hz")}"
                 + $", reset-on-reopen {(resetOnReopen ? "on" : "OFF (bug repro)")}"));
-        return new HostAudio(runtime, output, wavPath, census, wavSeconds, resetOnReopen, streamWav && wavPath is not null);
+        // The title music: only where somebody can hear the front end — a live device.  A
+        // --wav or headless run renders sorties, and the menu renders no audio at all there.
+        SngPlayer? player = music && wavPath is null && !silent
+            ? CreateMusic(tree, driver, diagnostics)
+            : null;
+        if (player is not null)
+        {
+            runtime.Mixer.MusicVoice = player;
+            diagnostics.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"music: {MusicName} on the adldrive.drv sequencer at {player.TickRate:0.#} ticks/s "
+                    + $"({player.LoopTicks:N0} ticks, {player.LoopSeconds:0.0} s a pass)"));
+        }
+
+        // Yeager's voice, on the mixer's PCM voice: live runs only, like the music.
+        SpeechPlayer? voice = speech && wavPath is null && !silent ? CreateSpeech(tree, diagnostics) : null;
+        if (voice is not null)
+        {
+            runtime.Mixer.PcmVoice = voice.Voice;
+        }
+
+        HostAudio audio = new HostAudio(
+            runtime, output, wavPath, census, wavSeconds, resetOnReopen, streamWav && wavPath is not null, player, voice, tree);
+        audio.TitleMusic = titleMusic;
+        return audio;
     }
 
     /// <summary>
@@ -225,6 +427,7 @@ public sealed class HostAudio : IDisposable
     public void Attach(FlightSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        StopMusic();
         if (session.Mission is { } mission)
         {
             mission.VmEffects.Audio = _runtime;
@@ -432,8 +635,8 @@ public sealed class HostAudio : IDisposable
     /// Same reason as the reopen: the continuous channels and the mechanism deadlines are
     /// stamped in the session's own <c>g_frame_time_accum</c>, and the next sortie's restarts at
     /// zero — leaving them behind is what made the gear sound loop for ever.  The difference is that
-    /// nothing is re-wired afterwards, because the player is in the menu and the menu makes no sound
-    /// (the front end has no sound of its own here).
+    /// nothing is re-wired afterwards, because the player is in the menu, which has no music
+    /// (the tune ends with the boot titles).
     /// </remarks>
     public void NoteSessionEnded()
     {
@@ -444,6 +647,8 @@ public sealed class HostAudio : IDisposable
         {
             _runtime.ResetForNewScene();
         }
+
+        // Back to the menu, which is silent: the tune belongs to the boot titles only.
     }
 
     /// <summary>Renders any remaining audio and writes the WAV.</summary>
@@ -501,6 +706,14 @@ public sealed class HostAudio : IDisposable
                 CultureInfo.InvariantCulture,
                 $"[audio] per-frame cost {PumpMilliseconds / PumpFrames:F3} ms mean over "
                     + $"{PumpFrames:N0} frame(s)");
+        }
+
+        if (_music is not null)
+        {
+            yield return string.Create(
+                CultureInfo.InvariantCulture,
+                $"[audio] music: {_music.Sequencer.NotesPlayed:N0} note(s), {_music.Sequencer.NotesDropped:N0} "
+                    + $"dropped, {_music.Sequencer.Loops:N0} loop(s), peak |x| {_music.PeakAmplitude:F3}");
         }
 
         if (_wavPath is not null)

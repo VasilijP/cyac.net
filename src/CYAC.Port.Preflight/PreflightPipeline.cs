@@ -8,6 +8,7 @@ using CYAC.Port.Core.Data;
 using CYAC.Port.Core.Markings;
 using CYAC.Port.Core.Model.World;
 using CYAC.Port.Transform;
+using CYAC.Port.Transform.Families;
 using CYAC.Port.Transform.Input;
 using CYAC.Port.Transform.Manifest;
 using CYAC.Port.Transform.Transform;
@@ -691,7 +692,9 @@ public sealed class PreflightPipeline
 
             if (!_mac.IsEmpty)
             {
-                summary += $" · Mac {string.Join(" + ", _mac.Graphics.Select(g => g.DisplayClass!.Label))}";
+                IEnumerable<string> parts = _mac.Graphics.Select(g => g.DisplayClass!.Label);
+                parts = _mac.Find(MacForkRole.Sounds) is null ? parts.Append("no sounds") : parts.Append("sounds");
+                summary += $" · Mac {string.Join(" + ", parts)}";
             }
 
             StepState state = found == KnownDistributions.RequiredNames.Count && notes.Count == 0
@@ -825,6 +828,10 @@ public sealed class PreflightPipeline
             else if (DifferingInputs(_installed.Manifest!) is { Count: > 0 } differing)
             {
                 reasons.Add($"the originals differ from the ones the tree was built from ({string.Join(", ", differing)})");
+            }
+            else if (_installed.Manifest!.MacIntroAwaitsFfmpeg && MacIntroDecoder.FindFfmpeg() is not null)
+            {
+                reasons.Add("ffmpeg is now on PATH, so the Mac title tune can be decoded");
             }
 
             _rebuildReasons = reasons;

@@ -2285,6 +2285,26 @@ public sealed class FlyOptions : CommonOptions
     [Option("sound", Default = "on", HelpText = "on|off — the SOUND path: the adl tone generators (adldrive.drv, rendered at 48 kHz), the two continuous channels and every kernel sound seam. --wav renders it anywhere; --audio-output picks the live device.")]
     public string? Sound { get; set; }
 
+    /// <summary>The front end's music switch (the <c>music</c> settings row).</summary>
+    [Option("music", Default = "on", HelpText = "on|off — the title MUSIC: the AdLib arrangement (yeagadl), played by the adldrive.drv sequencer on an OPL2 model. It plays over the boot titles and stops when a key dismisses them. Needs --sound on; the master volume and bit 0 of --sound-mask apply.")]
+    public string? Music { get; set; }
+
+    /// <summary>Which edition's effect sounds play (the <c>sound-edition</c> settings row).</summary>
+    [Option("sound-edition", Default = "dos", HelpText = "dos|mac — which effect sounds play: the 1991 AdLib tones (dos, the default), or the 1993 Macintosh samples (engines pitched with the throttle, lock and stall tones, gun, impacts, countermeasures) read from your Mac edition's CYAC Sounds file when it was found at startup (the 12\" and 13\" screen sizes only concern cockpit art). Other aircraft's engines and guns are sampled too (panned and attenuated with distance), and the menu clicks play one Mac sample; tones the Mac edition has no sample for stay as in dos. Without the Mac sounds it says so and dos stays. Changeable in the settings menu at once.")]
+    public string? SoundEdition { get; set; }
+
+    /// <summary>Which edition's title tune plays (the <c>title-music</c> settings row).</summary>
+    [Option("title-music", Default = "dos", HelpText = "dos|mac — which title tune plays: the AdLib arrangement (dos, the default), or the Macintosh Intro sample (looped) decoded from your Mac edition's CYAC Sounds file into mac/sounds/intro.wav, which the conversion writes only when ffmpeg was on PATH at convert time (install it later and the next start converts again). Without that file it says so and dos stays. The settings-menu change silences the tune and takes effect at the next start.")]
+    public string? TitleMusic { get; set; }
+
+    /// <summary>Render the music alone to a WAV and exit.</summary>
+    [Option("music-wav", HelpText = "Render the AdLib title music to this WAV file (48 kHz stereo) and exit — no window, no sortie. The run prints the pass length, the peak, the notes played and dropped, and the pitch range.")]
+    public string? MusicWav { get; set; }
+
+    /// <summary>How much music <c>--music-wav</c> renders.</summary>
+    [Option("music-seconds", Default = 0.0, HelpText = "--music-wav: how many seconds to render; 0 = one full pass plus 10 s past the loop point, so the seam can be heard.")]
+    public double MusicSeconds { get; set; }
+
     /// <summary>Which live output device the host opens.</summary>
     [Option("audio-output", Default = "auto", HelpText = "auto|mac|sdl|none — the LIVE output device. 'auto' opens macOS' AudioToolbox AudioQueue on a Mac (with SDL2 behind it should the queue refuse) and SDL2's audio device on Windows and Linux; 'mac' and 'sdl' force one, which is how the cross-platform path is exercised on a Mac; 'none' opens nothing and the sortie plays in silence. --wav and a --headless run without --wav open no device whatever this says.")]
     public string? AudioOutput { get; set; }

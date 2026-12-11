@@ -183,6 +183,9 @@ public static class TransformPipeline
             Families = registry.SelectedNames,
             Inputs = [.. inputs.Files, .. macInputs.Select(m => m.ToInputFile())],
             MacInputs = macInputs,
+            MacIntroAwaitsFfmpeg = macInputs.Any(m => m.Role == MacForkRole.Sounds)
+                && !outputs.Any(o => o.Path.EndsWith("/" + MacIntroDecoder.OutputName, StringComparison.Ordinal))
+                && MacIntroDecoder.FindFfmpeg() is null,
             Outputs = outputs,
         };
 

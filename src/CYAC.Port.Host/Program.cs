@@ -122,6 +122,7 @@ public static class Program
         options.Profile = Absolute(options.Profile);
         options.CameraTrack = Absolute(options.CameraTrack);
         options.Wav = Absolute(options.Wav);
+        options.MusicWav = Absolute(options.MusicWav);
         options.Mux = Absolute(options.Mux);
         if (options.Events is { } eventsPath && eventsPath != FlyOptions.EventsPrintOnly)
         {
@@ -134,6 +135,12 @@ public static class Program
         // A movie (and a replay's audio-only pass) is an offline render: no window, no device, and the
         // statistics file is never opened for writing.
         if (options.Movie is not null || (options.ReplayLog is not null && options.Wav is not null && !options.Watch))
+        {
+            options.Headless = true;
+        }
+
+        // `--music-wav` is an offline render too.
+        if (options.MusicWav is not null)
         {
             options.Headless = true;
         }
@@ -208,6 +215,12 @@ public static class Program
             options,
             PortSettingsStore.NamesOnCommandLine(args));
         PortStatsStore stats = PrepareGame(options, tree, settings);
+
+        // `--music-wav <file>`: the title/menu music alone, rendered offline, and exit.
+        if (options.MusicWav is not null)
+        {
+            return RunMusicWav(options, tree, Console.Out);
+        }
 
         // `--render-scene <dump>`: re-render an F12 scene dump to a PNG and exit. Before the
         // sortie checks, because a dump needs no mission, no trace and no aircraft.
@@ -1912,8 +1925,13 @@ public static class Program
     /// sortie out of the machine's speakers, and the device thread would pull the render in real
     /// time for no one.
     /// </param>
+    /// <param name="streamWav">Stream the WAV as it renders (the movie renderer).</param>
+    /// <param name="frontEnd">
+    /// True when the run opens the menus: only then are the title music and Yeager's voice built, so
+    /// direct mode (<c>--mission</c>, <c>--test-flight</c>) loads nothing it never plays.
+    /// </param>
     internal static HostAudio? CreateAudio(
-        FlyOptions options, DataTree tree, string? wav, bool headless, bool streamWav = false)
+        FlyOptions options, DataTree tree, string? wav, bool headless, bool streamWav = false, bool frontEnd = false)
     {
         bool on = !string.Equals(options.Sound?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
         if (!on)
@@ -1971,7 +1989,123 @@ public static class Program
             outsideLowPassHz: options.EngineLowPass,
             resetOnReopen: resetOnReopen,
             outputKind: outputKind,
-            streamWav: streamWav);
+            streamWav: streamWav,
+            music: frontEnd && !string.Equals(options.Music?.Trim(), "off", StringComparison.OrdinalIgnoreCase),
+            speech: frontEnd,
+            soundEdition: options.SoundEdition ?? MacSoundBank.Dos,
+            titleMusic: options.TitleMusic ?? MacSoundBank.Dos);
+    }
+
+    /// <summary>
+    /// <c>--music-wav</c>: renders the AdLib title/menu music to a WAV, offline, and reports what it
+    /// measured — the check that the tune is whole without anyone listening.
+    /// </summary>
+    /// <param name="options">The command line (<c>--music-seconds</c>, <c>--sound-volume</c>).</param>
+    /// <param name="tree">The data tree.</param>
+    /// <param name="output">Where the report goes.</param>
+    /// <returns>The process exit code.</returns>
+    internal static int RunMusicWav(FlyOptions options, DataTree tree, TextWriter output)
+    {
+        AdlDriverImage driver;
+        try
+        {
+            driver = AdlDriverImage.FromDataTree(tree.Root);
+        }
+        catch (Exception error) when (error is FileNotFoundException or InvalidDataException)
+        {
+            Console.Error.WriteLine($"music: {error.Message}");
+            return 1;
+        }
+
+        if (HostAudio.CreateMusic(tree, driver, Console.Error) is not { } player)
+        {
+            return 1;
+        }
+
+        SampleMusicPlayer? macTune = MacSoundBank.IsMac(options.TitleMusic)
+            && MacSoundBank.LoadTitleMusic(tree, Console.Out) is { } tune
+                ? new SampleMusicPlayer(tune)
+                : null;
+        IAudioSource source = macTune is not null ? macTune : player;
+        double seconds = options.MusicSeconds > 0 ? options.MusicSeconds : macTune is not null ? macTune.LoopSeconds + 10 : player.LoopSeconds + 10;
+        int frames = (int)Math.Ceiling(seconds * AudioFormat.SampleRate);
+        double volume = Math.Clamp(options.SoundVolume, 0, 1);
+        float[] stereo = new float[frames * AudioFormat.Channels];
+        long nonFinite = 0, clipped = 0, loopSample = -1;
+        double sumSquares = 0;
+        double clip = short.MaxValue / AudioFormat.Int16Scale;
+        if (macTune is not null)
+        {
+            macTune.Start();
+        }
+        else
+        {
+            player.Start();
+        }
+
+        for (int i = 0; i < frames; i++)
+        {
+            int loopsBefore = player.Sequencer.Loops;
+            double value = source.RenderSample(i) * volume;
+            if (macTune is null && loopSample < 0 && player.Sequencer.Loops > loopsBefore)
+            {
+                loopSample = i;
+            }
+
+            if (!double.IsFinite(value))
+            {
+                nonFinite++;
+                value = 0;
+            }
+
+            if (Math.Abs(value) > clip)
+            {
+                clipped++;
+            }
+
+            sumSquares += value * value;
+            stereo[i * 2] = (float)value;
+            stereo[(i * 2) + 1] = (float)value;
+        }
+
+        string path = options.MusicWav!;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        WavWriter.Write(path, WavWriter.ToInt16(stereo));
+
+        if (macTune is not null)
+        {
+            output.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"music: Mac Intro (snd {CYAC.Formats.Mac.MacSound.IntroId}) → {path}; one pass {macTune.LoopSeconds:0.000} s, rendered {seconds:0.000} s, "
+                    + $"RMS {Math.Sqrt(sumSquares / Math.Max(1, frames)):0.0000}; {clipped:N0} clipped, {nonFinite:N0} non-finite sample(s)"));
+            return nonFinite == 0 && clipped == 0 ? 0 : 2;
+        }
+
+        AdlSngSequencer sequencer = player.Sequencer;
+        AdlMusicLayout layout = sequencer.Layout;
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"music: {HostAudio.MusicName} → {path}"));
+        output.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"   tempo {player.TickRate:0.###} ticks/s; one pass {player.LoopTicks:N0} ticks = {player.LoopSeconds:0.000} s; "
+                + $"rendered {seconds:0.000} s ({frames:N0} frames), {player.Ticks:N0} ticks issued"));
+        output.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"   loop event taken {sequencer.Loops}× (first at {(loopSample < 0 ? "never" : $"{loopSample / (double)AudioFormat.SampleRate:0.000} s")})"));
+        output.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"   {sequencer.NotesPlayed:N0} note(s) keyed, {sequencer.NotesDropped:N0} dropped (no free voice), "
+                + $"peak {sequencer.PeakVoices} of {layout.TopMelodicVoice + 1} melodic voices; keyed pitches "
+                + $"{sequencer.PitchRange.Low:0.0}..{sequencer.PitchRange.High:0.0} Hz at MULT 1; {player.RegisterWrites:N0} register writes"));
+        output.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"   level: peak |x| {player.PeakAmplitude * volume:0.000} (clips above {clip:0.000}), "
+                + $"RMS {Math.Sqrt(sumSquares / Math.Max(1, frames)):0.0000}; {clipped:N0} clipped, {nonFinite:N0} non-finite sample(s)"));
+        output.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"   driver: bank drv 0x{layout.BankAddress:X4} ({layout.BankRecords} records), F-Numbers drv 0x{layout.FnumTable:X4}, "
+                + $"note base 0x{layout.NoteBase:X2}, rhythm F-Number 0x{layout.RhythmFnum:X3}/0x{layout.TomFnum:X3} block {layout.RhythmBlock}, "
+                + $"0xBD init 0x{layout.InitialRhythmRegister:X2}, standalone timer {layout.StandaloneTickRate:0.0} Hz"));
+        return nonFinite == 0 && clipped == 0 ? 0 : 2;
     }
 
     internal static FlightRasterizer CreateRasterizer(
@@ -2245,6 +2379,7 @@ public static class Program
 
         // The "Cockpit art" row swaps the panel's art live through the same cache.
         rasterizer.CockpitArtFactory = LoadCockpitEdition;
+        rasterizer.InstalledCockpitEditions = CockpitAssets.AvailableEditions(tree, cockpitAircraft);
         if (options.CockpitArt?.Trim() is { Length: > 0 } requestedEdition)
         {
             rasterizer.ApplyCockpitEdition(requestedEdition);
@@ -2286,6 +2421,7 @@ public static class Program
         // The settings store now has a rasterizer to push its live values into.  It is done AFTER
         // the menu is attached so the two menu rows (opacity and scale) reach the controller, and
         // after everything else because the constructor already read `options`.
+        settings.Tree = tree;
         rasterizer.AttachSettings(settings);
         settings.Attach(rasterizer);
 

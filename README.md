@@ -133,6 +133,32 @@ dotnet run --project src/CYAC.Port.Host -c Release -- --preflight               
   continuous model (`free-float`); J cycles them in flight.
 - **Cockpit radio and the damage report.** The wingmen's radio calls reach the cockpit, and D reads
   out the damage.
+- **Title music.** The AdLib arrangement of the theme plays over the boot titles and stops when
+  a key dismisses them, on the original driver's own sequencer and patch bank (read from your copy)
+  and a model of the OPL2 chip. `--music off` (or the `music` setting) turns it off;
+  `--music-wav <file>` renders it to a WAV without a window.
+- **Mac sound edition.** Both Mac sound options need the 1993 Macintosh edition's `CYAC Sounds` file
+  (the 12" and 13" graphics files are screen sizes and concern only the cockpit art). With the
+  file found at start-up,
+  `--sound-edition mac` (or the `sound-edition` setting, which applies at once) plays the player's
+  engine, lock and stall tones, gun, impacts and countermeasures from its samples, other aircraft's
+  engines (same pitch law) and guns (panned and attenuated with distance as before), and the menu
+  clicks (one Mac sample for both keys and mouse); everything else stays on the AdLib model, and
+  without the Mac sounds `dos` stays (the settings row reads `mac (no CYAC Sounds)`). `--title-music mac` (or the
+  `title-music` setting; default `dos`) plays the Mac edition's Intro instead of the AdLib theme. That
+  sound is compressed with Apple's MACE codec, and this repository ships no decoder: the transform
+  decodes it, only when an `ffmpeg` is on PATH while it converts, into `mac/sounds/intro.wav` in the
+  data tree (a derived file; the original resource is kept exactly and `--verify` is unaffected).
+  Without that file `title-music mac` says so and plays the AdLib theme; install ffmpeg and the next
+  start that finds your originals converts again to get it.
+- **Yeager's voice.** The original's spoken lines play where the original plays them, each drawn at
+  random from the group the original uses: a greeting when the menu first appears, a remark on the
+  mission briefing (keyed by the mission's own rating) and one on the debrief (accomplished, not
+  accomplished or shot down). The groups are read from your copy of the game, not from this
+  repository.
+- **Menu clicks.** Every key the menus read clicks, and so does a mouse press on a button, with the
+  original's two click sounds (in the Mac sound edition, one Mac sample), played through the same sound
+  path and gated like the other effects.
 
 ## Known limitations
 

@@ -42,12 +42,11 @@ public interface IStereoAudioSource
 /// really owns: the master volume and the source slots.
 /// </para>
 /// <para>
-/// <b>The two unbuilt slots</b> are named because the architecture has to have a place for them:
-/// <see cref="MusicVoice"/> for a <c>.SNG</c> stream re-rendered on an OPL2-class synth
-/// (front-end only in effect — a loaded song FREEZES the SFX generators, see
-/// <see cref="AdlToneEngine"/>), and <see cref="PcmVoice"/> for the 50 raw 8-bit 7,168 Hz
-/// <c>.SND</c> speech clips (briefing / debrief tiers, never in flight).  Neither is built;
-/// both are simply <c>null</c>.
+/// <b>The two named slots</b>: <see cref="MusicVoice"/> for the <c>.SNG</c> stream on its own OPL2
+/// model (<see cref="SngPlayer"/>; front-end only in effect — a loaded song FREEZES the SFX
+/// generators, see <see cref="AdlToneEngine"/>), and <see cref="PcmVoice"/> for the 50 raw 8-bit
+/// 7,168 Hz <c>.SND</c> speech clips (menu, briefing and debrief, never in flight;
+/// <see cref="PcmClipVoice"/>).  Both are <c>null</c> in a run that has none.
 /// </para>
 /// </remarks>
 public sealed class AudioMixer
@@ -59,16 +58,16 @@ public sealed class AudioMixer
     public double MasterVolume { get; set; } = 1.0;
 
     /// <summary>
-    /// The music voice — a <c>.SNG</c> stream on an OPL2-class synth.  Not built.
+    /// The music voice — a <c>.SNG</c> stream on an OPL2 model (<see cref="SngPlayer"/>), or null.
     /// </summary>
     public IAudioSource? MusicVoice { get; set; }
 
     /// <summary>
-    /// The PCM voice — a <c>.SND</c> speech clip resampled from 7,168 Hz.  Not built.
+    /// The PCM voice — a <c>.SND</c> speech clip resampled from 7,168 Hz (<see cref="PcmClipVoice"/>).
     /// </summary>
     public IAudioSource? PcmVoice { get; set; }
 
-    /// <summary>How many sources are mixed (excluding the two unbuilt slots).</summary>
+    /// <summary>How many sources are mixed (excluding the two named slots).</summary>
     public int SourceCount => _sources.Count;
 
     /// <summary>Adds a source.</summary>
