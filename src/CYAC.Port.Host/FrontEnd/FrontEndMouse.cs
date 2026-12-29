@@ -41,6 +41,12 @@ namespace CYAC.Port.Host.FrontEnd;
 /// </remarks>
 public sealed class FrontEndMouse
 {
+    /// <summary>The click's selector for a key — <c>AL = 0</c> at <c>image@0x2E62D</c>.</summary>
+    public const int KeyClick = 0;
+
+    /// <summary>The click's selector for a button press over a widget — <c>AL = 1</c> at <c>image@0x2E688</c>.</summary>
+    public const int ButtonClick = 1;
+
     private readonly FrontEndPointer? _pointer;
     private double _x;
     private double _y;
@@ -77,8 +83,13 @@ public sealed class FrontEndMouse
     /// <param name="input">The frame's input.</param>
     /// <param name="scale">Host pixels per design pixel, for the motion deltas.</param>
     /// <param name="act">What to do with each request the frame raises.</param>
+    /// <param name="click">
+    /// The UI click, given the original's <c>AL</c> (<c>menu_key_sfx @image@0x29B8F</c>): 0 for a key,
+    /// 1 for a button press over a widget.  Null makes no sound.
+    /// </param>
     public void Frame(
-        FrontEnd frontEnd, in FlightInputFrame input, int scale, Action<FrontEndRequest> act)
+        FrontEnd frontEnd, in FlightInputFrame input, int scale, Action<FrontEndRequest> act,
+        Action<int>? click = null)
     {
         ArgumentNullException.ThrowIfNull(frontEnd);
         ArgumentNullException.ThrowIfNull(act);
@@ -90,13 +101,18 @@ public sealed class FrontEndMouse
 
         (int X, int Y) before = frontEnd.PointerTarget;
         FrontEndScreen screen = frontEnd.Current;
+
+        // Every key the event poll returns clicks once, whatever it then does: the poll's caller
+        // zeroes AL before the call (image@0x2E62B..0x2E62D), which selects the key click.
         foreach (FrontEndKey key in input.FrontEndKeys ?? [])
         {
+            click?.Invoke(KeyClick);
             act(frontEnd.Press(key));
         }
 
         if (input.MenuTypeAhead != '\0')
         {
+            click?.Invoke(KeyClick);
             act(frontEnd.Type(input.MenuTypeAhead));
         }
 
@@ -109,7 +125,7 @@ public sealed class FrontEndMouse
             WarpTo(frontEnd.PointerTarget);
         }
 
-        Click(frontEnd, input, act);
+        Click(frontEnd, input, act, click);
     }
 
     /// <summary>Puts the pointer at a design point and resyncs the fractional position.</summary>
@@ -166,7 +182,8 @@ public sealed class FrontEndMouse
     /// <param name="frontEnd">The front end.</param>
     /// <param name="input">The frame's input.</param>
     /// <param name="act">What to do with the request the click raises.</param>
-    private void Click(FrontEnd frontEnd, in FlightInputFrame input, Action<FrontEndRequest> act)
+    private void Click(
+        FrontEnd frontEnd, in FlightInputFrame input, Action<FrontEndRequest> act, Action<int>? click)
     {
         if (_pointer is null)
         {
@@ -187,6 +204,13 @@ public sealed class FrontEndMouse
             _pressedWidget = frontEnd.Current.HitTest(_pointer.X, _pointer.Y);
             _pressedOn = frontEnd.Current;
             frontEnd.Hover(_pressedWidget);
+
+            // The press edge over a widget clicks (AL = 1, image@0x2E686); the release that activates
+            // it is silent.
+            if (_pressedWidget != FrontEndScreen.NoWidget)
+            {
+                click?.Invoke(ButtonClick);
+            }
         }
         else if (!down && _leftWasDown)
         {

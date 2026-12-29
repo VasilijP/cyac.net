@@ -2,6 +2,7 @@ using System.Globalization;
 using CYAC.Port.Core.Data;
 using CYAC.Port.Host.Input;
 using CYAC.Port.Host.Settings;
+using CYAC.Port.Host.Sound;
 using CYAC.Port.Host.Stats;
 using CYAC.Port.Render;
 using mode13hx;
@@ -69,6 +70,8 @@ public sealed class HostShell : IRasterizer, IDisposable
     // The boot title sequence, or null in a shell that was asked for none (and in any tree without
     // the title art).  It owns the palette while it runs; the shell owns nothing new.
     private readonly TitleSequence? _title;
+    private bool _titleSeen;
+    private bool _titleDismissed;
 
     // The pointer and the click, and the ONE cached delegate they hand requests back on (a
     // fresh Action per frame would allocate, which the front end must not).
@@ -116,6 +119,7 @@ public sealed class HostShell : IRasterizer, IDisposable
         {
             Progression = () => factory.Recorder.Store.Progression,   // the check marks
         };
+        _frontEnd.SpeechRequested += group => SpeechRequested?.Invoke(group);
 
         // The original's own arrow, from the original's own cursor.pic.  A tree without it simply
         // has no pointer (the keyboard model is untouched by its absence).
@@ -126,6 +130,25 @@ public sealed class HostShell : IRasterizer, IDisposable
         // menu is up on frame 0.
         _title = withTitle ? TitleSequence.Load(tree, palette) : null;
     }
+
+    /// <summary>
+    /// Raised once, when a key ends the boot titles and they leave the screen: the title tune stops
+    /// there, so the menu (and Yeager's greeting) is not played over it.
+    /// </summary>
+    public event Action? TitleDismissed;
+
+    /// <summary>
+    /// Raised when a front-end screen wants Yeager's voice, with the speech group the original asks
+    /// for: the main menu's greeting when the boot titles end, then what the front end asks.
+    /// </summary>
+    public event Action<int>? SpeechRequested;
+
+    /// <summary>
+    /// Raised for every UI click, with the original's <c>AL</c> (<see cref="FrontEndMouse.KeyClick"/>
+    /// or <see cref="FrontEndMouse.ButtonClick"/>): a key the front end reads, or a button pressed
+    /// over a widget.
+    /// </summary>
+    public event Action<int>? UiClick;
 
     /// <summary>The boot title sequence while it runs, null once it is over.</summary>
     public TitleSequence? Title => _title is { Done: false } running ? running : null;
@@ -380,10 +403,29 @@ public sealed class HostShell : IRasterizer, IDisposable
         int scale)
     {
         TitlePhase was = title.Phase;
-        title.Advance(secondsSinceLastFrame, AnyKey(input));
+        // The key that dismissed the start-up check ("Press Enter to fly") is still an unread press
+        // edge on the title's first frame.  The original has no such screen, and there a key already
+        // waiting skips the titles (image@0x24FFA), so the port discards that first frame's keys:
+        // the titles are skipped only by a key pressed after they are up.
+        bool firstFrame = !_titleSeen;
+        _titleSeen = true;
+        title.Advance(secondsSinceLastFrame, !firstFrame && AnyKey(input));
         if (title.Phase != was)
         {
             Note($"title: {was} → {title.Phase}");
+            // The titles are over for the player as soon as none is showing: a key before the first
+            // fade, or one slow frame, can step past FadeOut within a single Advance.
+            if (was != TitlePhase.Done && !title.ShowsTitles && !_titleDismissed)
+            {
+                _titleDismissed = true;
+                TitleDismissed?.Invoke();
+            }
+
+            if (title.Phase == TitlePhase.Done)
+            {
+                // The menu's event loop begins: its first pass plays the greeting (image@0x257FE).
+                SpeechRequested?.Invoke(SpeechGroups.Menu);
+            }
         }
 
         PixelTarget target = new PixelTarget(
@@ -445,7 +487,7 @@ public sealed class HostShell : IRasterizer, IDisposable
     /// <param name="input">The frame's input.</param>
     /// <param name="scale">Host pixels per design pixel, for the motion deltas.</param>
     private void HandleInput(in FlightInputFrame input, int scale) =>
-        _mouse.Frame(_frontEnd, input, scale, _act);
+        _mouse.Frame(_frontEnd, input, scale, _act, selector => UiClick?.Invoke(selector));
 
     private void Act(FrontEndRequest request)
     {

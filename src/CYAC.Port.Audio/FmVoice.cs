@@ -57,17 +57,19 @@ internal sealed class FmVoice
     private double _envelopeModulator, _envelopeCarrier;
     private int _stageModulator = 4, _stageCarrier = 4;   // 0 attack 1 decay 2 sustain 3 release 4 off
 
-    private static readonly double[] MultiplierTable =
+    /// <summary>The MULT field's frequency multipliers (shared with <see cref="Opl2Chip"/>).</summary>
+    internal static readonly double[] MultiplierTable =
         [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15];
 
     private static readonly double[] KeyScaleLevelDb = [0, 1.5, 3, 6];
-    private static readonly double[] FeedbackScale = [0, 0.03, 0.06, 0.12, 0.25, 0.5, 1.0, 2.0];
+    /// <summary>Feedback depth per FB value, in cycles of phase per unit output (shared with <see cref="Opl2Chip"/>).</summary>
+    internal static readonly double[] FeedbackScale = [0, 0.03, 0.06, 0.12, 0.25, 0.5, 1.0, 2.0];
 
     /// <summary>The FM phase-modulation index (tuned for character, not chip-calibrated).</summary>
-    private const double ModulationIndex = 4.0;
+    internal const double ModulationIndex = 4.0;
 
     /// <summary>The per-voice output trim.</summary>
-    private const double VoiceTrim = 0.18;
+    internal const double VoiceTrim = 0.18;
 
     /// <summary>Aims the voice's ramps at a new (F-Number, attenuation) pair.</summary>
     /// <param name="fnum">The un-quantized F-Number.</param>

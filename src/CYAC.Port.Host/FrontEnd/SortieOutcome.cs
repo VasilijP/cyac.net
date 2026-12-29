@@ -2,6 +2,7 @@ using CYAC.Port.Core.Sim.Combat;
 using CYAC.Port.Core.Sim.Mission;
 using CYAC.Port.Core.Sim.Session;
 using CYAC.Port.Host.Sim;
+using CYAC.Port.Host.Sound;
 using CYAC.Port.Host.Stats;
 
 namespace CYAC.Port.Host.FrontEnd;
@@ -63,6 +64,40 @@ public sealed record SortieOutcome(
     /// </para>
     /// </remarks>
     public bool LandsOnDebriefing => Choice.IsCustom || (Ended && Choice.IsMission);
+
+    /// <summary>
+    /// The speech group Yeager's debrief line is drawn from: 4 accomplished, 5 not, 6 destroyed
+    /// (<c>ui_post_mission_stats_screen @image@0x26138</c>, first pass of its loop).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A HISTORIC sortie says what <c>[0xBC31]</c> was left at, which is <see cref="PostMissionMode"/>
+    /// (<c>image@0x25C82</c>).  A CUSTOM sortie has no mission module and so no verdict: the original
+    /// ignores <c>[0xBC31]</c> and decides on the spot (<c>image@0x2620B..0x26245</c>) — destroyed is 6,
+    /// else the player must have downed at least half the enemies spawned, rounded up and never fewer
+    /// than one, for 4, otherwise 5.
+    /// </para>
+    /// </remarks>
+    public int SpeechGroup
+    {
+        get
+        {
+            if (!Choice.IsCustom)
+            {
+                return PostMissionMode;
+            }
+
+            // [0xEE58] is the original's test; the port's own DESTROYED verdict (SortieStats.Destroyed)
+            // is also taken, because the port's fate machine does not always raise that byte.
+            if (Stats.Destroyed || Stats.PlayerSlotDestroyed)
+            {
+                return SpeechGroups.Dead;
+            }
+
+            int required = Math.Max(1, (Stats.CustomSpawnCount + 1) / 2);
+            return required <= Stats.EnemyDowned ? SpeechGroups.Accomplished : SpeechGroups.NotAccomplished;
+        }
+    }
 
     /// <summary>
     /// The sortie's recording file, or null when it was not recorded; DEBRIEFING's W key opens it.
@@ -141,6 +176,14 @@ public sealed record SortieOutcome(
 /// <param name="ConditionDraw">
 /// 0..3 — which of the four words that arm's <c>prng_rand_bounded(4)</c> would pick.
 /// </param>
+/// <param name="CustomSpawnCount">
+/// <c>g_custom_mission_spawn_count [0xF292]</c> — how many enemies a CUSTOM mission spawned; the
+/// debrief's voice line compares half of it with <paramref name="EnemyDowned"/> (<c>image@0x26212</c>).
+/// </param>
+/// <param name="PlayerSlotDestroyed">
+/// <c>g_player_slot_destroyed_flag [0xEE58]</c> — the debrief's own test for the destroyed line
+/// (<c>image@0x2620B</c>).
+/// </param>
 public readonly record struct SortieStats(
     int EnemyDowned,
     int FriendlyDowned,
@@ -152,13 +195,21 @@ public readonly record struct SortieStats(
     int DamageAccumulated,
     int DamageCeiling,
     bool Destroyed,
-    int ConditionDraw)
+    int ConditionDraw,
+    int CustomSpawnCount = 0,
+    bool PlayerSlotDestroyed = false)
 {
     /// <summary><c>[0xF102]</c> — the FRIENDLY kill tally (<c>image@0x08746</c>).</summary>
     public const int FriendlyKillTally = 0xF102;
 
     /// <summary><c>[0xF106]</c> — the ENEMY kill tally (<c>image@0x08738</c>).</summary>
     public const int EnemyKillTally = 0xF106;
+
+    /// <summary><c>g_custom_mission_spawn_count [0xF292]</c>.</summary>
+    public const int CustomSpawnCountWord = 0xF292;
+
+    /// <summary><c>g_player_slot_destroyed_flag [0xEE58]</c>.</summary>
+    public const int PlayerSlotDestroyedFlag = 0xEE58;
 
     /// <summary><c>g_gun_rounds_fired [0xED34]</c>.</summary>
     public const int GunRoundsFired = 0xED34;
@@ -226,7 +277,9 @@ public readonly record struct SortieStats(
             unchecked((short)registers.Word(PlayerDamageAccum)),
             unchecked((short)registers.Word(DamageCeilingWord)),
             destroyed,
-            ConditionDrawOf(session));
+            ConditionDrawOf(session),
+            registers.Word(CustomSpawnCountWord),
+            registers.Byte(PlayerSlotDestroyedFlag) != 0);
     }
 
     /// <summary>

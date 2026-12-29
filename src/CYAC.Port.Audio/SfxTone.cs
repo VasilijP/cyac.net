@@ -6,8 +6,10 @@ namespace CYAC.Port.Audio;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The driver's SFX tone space is <c>0x00..0x21</c> — ids <c>0x22..0x2B</c> are the ten <c>.SNG</c>
-/// music program voices and never reach the tone table.
+/// The driver's SFX tone space is <c>0x00..0x21</c>.  Read as descriptors, "ids" <c>0x22..0x2B</c>
+/// would land on the bespoke start-stub pointer table at drv <c>0x1678</c> (= 0x1568 + 0x22 × 8),
+/// not on voices; the <c>.SNG</c> music's instruments are the separate 79-record patch bank at drv
+/// <c>0x0F20</c>, indexed by the program byte (<see cref="AdlMusicLayout"/>).
 /// </para>
 /// </remarks>
 public static class SfxTone
