@@ -84,6 +84,14 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
     private readonly CameraLens _baseLens;
     private CameraLens _lens;
 
+    // The ZOOM LEVEL, the original's g_map_zoom_level [0xD8A0]: 7..12, printed as ZOOM:1..ZOOM:32.
+    // ONE word, as there: the 3-D view's lens (_lens = the frame's lens at this level), the HUD's
+    // readout and the F9 map all read it, and `+` / `−` step it in every view. PRESENTATION ONLY in
+    // the port — the simulation's own copy of the word stays 7
+    // (RenderListBuilder.PublishCameraConstants), so the lock-on does not narrow with it; that is a
+    // labelled deviation from the original, whose lock-on projects through the same shift.
+    private int _zoomLevel = CameraLens.MinZoomLevel;
+
     private readonly SceneRenderer _scene = new();
 
     private readonly SceneSnapshot? _snapshot;
@@ -264,6 +272,66 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
 
     /// <summary>The lens the last frame was drawn with (diagnostics).</summary>
     internal CameraLens FrameLens => _lens;
+
+    /// <summary>
+    /// The view's zoom level, 7..12 (<c>g_map_zoom_level [0xD8A0]</c>; the HUD prints <c>ZOOM:</c>
+    /// and <see cref="CameraLens.ZoomFactor"/> of it).
+    /// </summary>
+    public int ZoomLevel => _zoomLevel;
+
+    /// <summary>The highest zoom level a flight STARTS at: 8, <c>ZOOM:2</c> (<c>image@0x00AA4</c>).</summary>
+    public const int FlightStartMaxZoomLevel = 8;
+
+    /// <summary>
+    /// Sets the zoom level, exactly as the keys do: clamped to 7..12, and the map follows unless it is showing the
+    /// port's FIT.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <param name="mapLeavesFit">Whether a map showing FIT drops it for the level (a zoom key pressed ON the map).</param>
+    public void SetZoomLevel(int level, bool mapLeavesFit = false)
+    {
+        _zoomLevel = Math.Clamp(level, CameraLens.MinZoomLevel, CameraLens.MaxZoomLevel);
+        if (mapLeavesFit)
+        {
+            _mapOptions = _mapOptions with { ZoomLevel = _zoomLevel, CentreOnPlayer = true };
+        }
+        else if (_mapOptions.ZoomLevel > 0)
+        {
+            _mapOptions = _mapOptions with { ZoomLevel = _zoomLevel };
+        }
+    }
+
+    /// <summary>
+    /// The scene options THIS frame is drawn with: the configured ones, carrying the zoom level and the
+    /// horizon band it leaves.
+    /// </summary>
+    /// <remarks>
+    /// The band is the one thing in the frame that must NOT magnify.  The original draws it a fixed
+    /// number of scanlines thick whatever the zoom: <c>gfx_scaled_span_dispatch @image@0x18EA6</c> forms
+    /// its two perpendicular extents from constants and the altitude (<c>image@0x18F34</c> /
+    /// <c>image@0x18F42</c>) and never reads the projector's shift.  The port's band is an ANGLE
+    /// (<see cref="HorizonRenderer.DefaultBandDegrees"/>, measured at <c>ZOOM:1</c>), so the same
+    /// thickness on screen is that angle through the same tangent rule as the lens — otherwise a level
+    /// view at <c>ZOOM:32</c>, 4.47° wide, is haze from edge to edge.
+    /// </remarks>
+    private SceneRenderOptions FrameSceneOptions
+    {
+        get
+        {
+            int factor = CameraLens.ZoomFactor(_zoomLevel);
+            if (factor == 1)
+            {
+                return _sceneOptions;
+            }
+
+            double halfTangent = Math.Tan(_sceneOptions.HorizonBandDegrees * Math.PI / 360.0) / factor;
+            return _sceneOptions with
+            {
+                ZoomLevel = _zoomLevel,
+                HorizonBandDegrees = 2.0 * Math.Atan(halfTangent) * 180.0 / Math.PI,
+            };
+        }
+    }
 
     /// <summary>The rig's stand-off distance scale on the last frame (diagnostics).</summary>
     internal double FrameSubjectScale => _rig.SubjectScale;
@@ -597,7 +665,16 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
         }
 
         _baseLens = new CameraLens(options.Fov);
-        _lens = _baseLens;
+
+        // The zoom the flight starts at: --zoom's ZOOM:n (a power of two, 1..32), or the level
+        // --map-zoom names — one word for the view and the map, as in the original.
+        _zoomLevel = _mapOptions.ZoomLevel > 0
+            ? _mapOptions.ZoomLevel
+            : CameraLens.MinZoomLevel + Math.Clamp(
+                System.Numerics.BitOperations.Log2((uint)Math.Max(1, options.Zoom)),
+                0,
+                CameraLens.MaxZoomLevel - CameraLens.MinZoomLevel);
+        _lens = _baseLens.AtZoomLevel(_zoomLevel);
         ChaseScaleFollow = !string.Equals(options.ChaseScaleFollow, "off", StringComparison.OrdinalIgnoreCase);
         ChaseFovExponent = options.ChaseFovExponent;
         _readout = readout;
@@ -1021,6 +1098,10 @@ public sealed partial class FlightRasterizer : IRasterizer, IDisposable
 
         _session = _reopen!();
         Respawns++;
+
+        // A new flight starts no closer than ZOOM:2: mission_state_machine's flight start has `cmp
+        // word [0xD8A0],8 / jle / mov word [0xD8A0],8` (image@0x00AA4).
+        SetZoomLevel(Math.Min(_zoomLevel, FlightStartMaxZoomLevel));
 
         // The fresh sortie flies the engine the player chose.
         _session.RequestKernel(_physics);

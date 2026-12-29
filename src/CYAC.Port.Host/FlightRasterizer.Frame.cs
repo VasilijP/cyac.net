@@ -256,41 +256,26 @@ public sealed partial class FlightRasterizer
         // `xor [master+0x124], bit`), so the sound path is handed the byte before and after.
         byte statusBefore = (byte)_session.State.Aircraft.StatusFlags;
 
-        // The map's own keys, honoured only while the map is up (the view this frame opened
-        // with).  ZOOM is the original's own + / − pair — gauge_zoom_in_keyhandler
-        // @image@0x0D8B5 clamps at 12 and gauge_zoom_out_keyhandler @image@0x0D8C4 at 7; the
-        // centre (m) and fit (n) keys are port additions.
-        IReadOnlyList<int> cockpitKeys = input.CockpitKeys;
-        if (_mapMode != MapMode.Off && _view == ViewMode.Map)
+        // The ZOOM keys, the original's own + / − pair, in EVERY view: gauge_zoom_in_keyhandler
+        // @image@0x0D8B5 clamps at 12 and gauge_zoom_out_keyhandler @image@0x0D8C4 at 7, and both
+        // post "ZOOM:n" on the message strip whether or not the level moved (their shared tail
+        // image@0x0D89B → show_cockpit_text_string).  One level for the 3-D view and the map; pressed
+        // ON the map it also takes the map out of the port's FIT.
+        bool mapKeys = _mapMode != MapMode.Off && _view == ViewMode.Map;
+        if (input.ZoomStep != 0)
         {
-            if (input.MapZoomStep != 0)
-            {
-                int level = _mapOptions.ZoomLevel <= 0
-                    ? MapProjection.MinZoomLevel
-                    : _mapOptions.ZoomLevel;
-                _mapOptions = _mapOptions with
-                {
-                    ZoomLevel = Math.Clamp(
-                        level + input.MapZoomStep,
-                        MapProjection.MinZoomLevel,
-                        MapProjection.MaxZoomLevel),
-                    CentreOnPlayer = true,
-                };
+            SetZoomLevel(_zoomLevel + input.ZoomStep, mapLeavesFit: mapKeys);
+            PostNotice(HudText.Zoom(_strings, _zoomLevel));
+        }
 
-                // The same physical key is the port's throttle: while the map is up it is the ZOOM
-                // key alone, so the throttle must not also move.
-                cockpitKeys = WithoutThrottleKeys(input.CockpitKeys);
-            }
-
+        // The map's own keys, honoured only while the map is up (the view this frame opened
+        // with): centre (m) and fit (n), both port additions.
+        IReadOnlyList<int> cockpitKeys = input.CockpitKeys;
+        if (mapKeys)
+        {
             if (input.MapCentre)
             {
-                _mapOptions = _mapOptions with
-                {
-                    CentreOnPlayer = true,
-                    ZoomLevel = _mapOptions.ZoomLevel <= 0
-                        ? MapProjection.MinZoomLevel
-                        : _mapOptions.ZoomLevel,
-                };
+                _mapOptions = _mapOptions with { CentreOnPlayer = true, ZoomLevel = _zoomLevel };
             }
 
             if (input.MapFit)
@@ -402,6 +387,7 @@ public sealed partial class FlightRasterizer
         // recording stamps the opening view at its first step).  Presentation only: nothing reads it back
         // into the simulation.
         _session.Recording?.Recorder.OnView((int)_view);
+        _session.Recording?.Recorder.OnZoom(_zoomLevel);   // And the zoom, the same way
 
         // The ONE line the pause turns off.  Everything below still runs, so the frame is
         // re-rendered from the frozen state rather than held as a picture.
@@ -474,6 +460,13 @@ public sealed partial class FlightRasterizer
         if (_session.Replay is { ExternalClock: false } followed && followed.TakeViewChange((uint)_session.StepsRun) is { } recordedView)
         {
             SelectView((ViewMode)recordedView);
+        }
+
+        // …and the RECORDED zoom, under the same rule (a zoom key pressed while watching holds until
+        // the next recorded change).
+        if (_session.Replay is { ExternalClock: false } zoomed && zoomed.TakeZoomChange((uint)_session.StepsRun) is { } recordedZoom)
+        {
+            SetZoomLevel(recordedZoom);
         }
 
         // A view key is a PRESENTATION decision: it never reaches the simulation.
@@ -667,10 +660,13 @@ public sealed partial class FlightRasterizer
         _lastCamera = camera;   // For the scene dump
 
         // And the field of view narrows PARTLY with it: fov × factor^k, k = ChaseFovExponent (0.5).  The base lens
-        // everywhere else, and always at the default.
-        _lens = rigBuilt && _rig.ScaledLastBuild
+        // everywhere else, and always at the default. The ZOOM is applied last: the focal length × ZOOM:n, in every
+        // view (the original's zoom is its projector's shift, image@0x016BF..0x016C6, and the gameplay render door
+        // has one projector).
+        CameraLens framed = rigBuilt && _rig.ScaledLastBuild
             ? new CameraLens(Math.Clamp(_baseLens.HorizontalFovDegrees * Math.Pow(_rig.SubjectScale, ChaseFovExponent), 1.0, MaxFollowedFovDegrees))
             : _baseLens;
+        _lens = framed.AtZoomLevel(_zoomLevel);
 
         // The sound path's per-frame step: continuous_audio_state_update @image@0x29D2E, with the
         // camera as the view anchor object_range_from_view_anchor measures from (the whole camera
@@ -712,7 +708,7 @@ public sealed partial class FlightRasterizer
                     _lens,
                     _colors,
                     _sceneOptions.Horizon,
-                    _sceneOptions.HorizonBandDegrees,
+                    FrameSceneOptions.HorizonBandDegrees,
                     camera.Eye.Y,
                     _sceneOptions.Edges),
                 0, 0, 0, 0, 0, 0);
@@ -821,7 +817,7 @@ public sealed partial class FlightRasterizer
             AddSmoke();
             Phase(ref phaseMark, ref _phaseSceneMilliseconds);
             LastScene = _scene.Render(
-                world, _snapshot, camera, _lens, _colors, _sceneOptions, Census, ProjectionCensus);
+                world, _snapshot, camera, _lens, _colors, FrameSceneOptions, Census, ProjectionCensus);
             Phase(ref phaseMark, ref _phaseWorldMilliseconds);
         }
 

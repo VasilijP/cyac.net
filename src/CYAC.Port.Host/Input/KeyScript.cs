@@ -99,7 +99,7 @@ public sealed class KeyScript : IFlightInputSource
             bool fire = false;
             int weaponStep = 0;
             int navStep = 0;
-            int mapZoomStep = 0;
+            int zoomStep = 0;
             int windowZoomStep = 0;                          // The MAP WINDOW's `.` / `,`
             bool mapCentre = false;
             bool mapFit = false;
@@ -177,17 +177,10 @@ public sealed class KeyScript : IFlightInputSource
                     case "navnext": navStep = 1; break;      // W
                     case "navprev": navStep = -1; break;     // Shift+W
                     case "viewmap": view = ViewMode.Map; break;          // F9
-                    // The map's ZOOM keys ARE the port's throttle keys (the original's `+` /
-                    // `−` are its zoom keys and nothing else), so a script presses BOTH
-                    // meanings, exactly as the keyboard does, and the rasterizer decides.
-                    case "mapzoomin":
-                        mapZoomStep = 1;
-                        keys.Add(CockpitKeys.ThrottleUpKey);
-                        break;
-                    case "mapzoomout":
-                        mapZoomStep = -1;
-                        keys.Add(CockpitKeys.ThrottleDownKey);
-                        break;
+                    // The ZOOM keys, `+` / `−`: the view's zoom and the map's, one level (the
+                    // original's g_map_zoom_level [0xD8A0]).  `mapzoomin` / `mapzoomout` are aliases.
+                    case "zoomin" or "mapzoomin": zoomStep = 1; break;
+                    case "zoomout" or "mapzoomout": zoomStep = -1; break;
                     case "mapcentre" or "mapcenter": mapCentre = true; break;   // M
                     case "mapfit": mapFit = true; break;                 // N
                     case "restart": restartNow = true; break;            // The ESC menu's item
@@ -391,7 +384,7 @@ public sealed class KeyScript : IFlightInputSource
 
             entries.Add(new Entry(
                 start, end, held, keys, view, fire, combat, weaponStep, eject, navStep,
-                mapZoomStep, mapCentre, mapFit, restartNow, respawn, menuKeys, typed, frontEndKeys,
+                zoomStep, mapCentre, mapFit, restartNow, respawn, menuKeys, typed, frontEndKeys,
                 warp, mouseLeft, overlays, radar, nearestBogey, nearestFriendly, damageReport,
                 windowZoomStep, advisorCode, debugKeys, stickX, stickY, lookX, lookY, throttle,
                 physicsToggle, physicsSet));
@@ -468,7 +461,7 @@ public sealed class KeyScript : IFlightInputSource
         bool eject = false;
         int weaponStep = 0;
         int navStep = 0;
-        int mapZoomStep = 0;
+        int zoomStep = 0;
         int windowZoomStep = 0;
         bool mapCentre = false;
         bool mapFit = false;
@@ -535,9 +528,9 @@ public sealed class KeyScript : IFlightInputSource
                     navStep = entry.NavStep;
                 }
 
-                if (entry.MapZoomStep != 0)
+                if (entry.ZoomStep != 0)
                 {
-                    mapZoomStep = entry.MapZoomStep;
+                    zoomStep = entry.ZoomStep;
                 }
 
                 if (entry.WindowZoomStep != 0)
@@ -593,7 +586,7 @@ public sealed class KeyScript : IFlightInputSource
 
         return new FlightInputFrame(
             held, _pressed, requested, ToggleView: false, fire, _combat, weaponStep,
-            Respawn: respawn, Eject: eject, NavStep: navStep, MapZoomStep: mapZoomStep,
+            Respawn: respawn, Eject: eject, NavStep: navStep, ZoomStep: zoomStep,
             MapCentre: mapCentre, MapFit: mapFit, RestartNow: restartNow,
             MenuKeys: _menuKeys, MenuTypeAhead: typed, FrontEndKeys: _frontEndKeys,
             MouseLeft: mouseLeft, MouseWarp: warp, OverlayToggles: _overlays,
@@ -623,7 +616,7 @@ public sealed class KeyScript : IFlightInputSource
         int WeaponStep,
         bool Eject,
         int NavStep,
-        int MapZoomStep,
+        int ZoomStep,
         bool MapCentre,
         bool MapFit,
         bool RestartNow,

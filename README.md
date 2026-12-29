@@ -119,6 +119,10 @@ dotnet run --project src/CYAC.Port.Host -c Release -- --preflight               
 - **Game controllers.** Any SDL2 gamepad, hot-pluggable, alongside keyboard and mouse. The in-game menu
   has **Controls** (bind any action to any key, button, stick or axis half; the file is `controls.json`
   beside `settings.json`) and **Input Devices** (what is connected, with a find-it capture).
+- **View zoom.** `+` and `-` zoom the view in and out, in every view and on the map, from `ZOOM:1`
+  to `ZOOM:32` as in the original; `--zoom` sets the level a flight starts at, and the zoom is
+  recorded with the sortie. The throttle keys are `8` and `7`, as in the original; a `controls.json`
+  saved with the earlier layout is converted on the first start.
 - **Cockpit art.** With the files of the 1993 Macintosh edition present beside the DOS ones, the
   hi-res cockpit panels are drawn by default; the `cockpit-art` setting switches back to the DOS art.
   Without the Macintosh files the DOS art is used.

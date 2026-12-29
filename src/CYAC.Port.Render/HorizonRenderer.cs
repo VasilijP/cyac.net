@@ -63,6 +63,44 @@ public readonly record struct CameraLens(double HorizontalFovDegrees)
         int viewportWidthPixels = OriginalViewportWidth, int zoomShift = OriginalZoomShift) =>
         2.0 * Math.Atan(viewportWidthPixels / 2.0 / (1 << zoomShift)) * 180.0 / Math.PI;
 
+    /// <summary>The lowest zoom level, <c>ZOOM:1</c>: <c>g_map_zoom_level [0xD8A0]</c> = 7.</summary>
+    public const int MinZoomLevel = OriginalZoomShift;
+
+    /// <summary>The highest zoom level, <c>ZOOM:32</c>: <c>[0xD8A0]</c> = 12.</summary>
+    public const int MaxZoomLevel = 12;
+
+    /// <summary>
+    /// The magnification a zoom level stands for, the number the HUD prints after <c>ZOOM:</c>:
+    /// <c>1 &lt;&lt; (level − 7)</c> (<c>gauge_dial_zoom_draw @image@0x0D85C</c>), 1..32.
+    /// </summary>
+    /// <param name="zoomLevel">The level; clamped to 7..12.</param>
+    public static int ZoomFactor(int zoomLevel) =>
+        1 << (Math.Clamp(zoomLevel, MinZoomLevel, MaxZoomLevel) - MinZoomLevel);
+
+    /// <summary>
+    /// This lens at a zoom level: the same lens with its focal length multiplied by
+    /// <see cref="ZoomFactor"/>.
+    /// </summary>
+    /// <param name="zoomLevel">The original's <c>g_map_zoom_level [0xD8A0]</c>, 7..12; 7 is this lens unchanged.</param>
+    /// <remarks>
+    /// The original's zoom IS its projector's shift — <c>S = [0xD8A2] + [0xD8A0]</c> is pushed at
+    /// <c>image@0x016BF..0x016C6</c> and the focal length is <c>2^S</c> pixels — so one step doubles the
+    /// focal length and nothing else moves.  In field-of-view terms that is
+    /// <c>fov' = 2·atan(tan(fov/2) / factor)</c>: 102.68° → 64.01° → 34.71° → 17.76° → 8.93° → 4.47°
+    /// for the original's 320-pixel window.
+    /// </remarks>
+    public CameraLens AtZoomLevel(int zoomLevel)
+    {
+        int factor = ZoomFactor(zoomLevel);
+        if (factor == 1)
+        {
+            return this;
+        }
+
+        double halfTangent = Math.Tan(HorizontalFovDegrees * Math.PI / 360.0) / factor;
+        return new CameraLens(2.0 * Math.Atan(halfTangent) * 180.0 / Math.PI);
+    }
+
     /// <summary>The default lens.</summary>
     /// <remarks>
     /// Spelled out rather than <c>new()</c>: a record struct's implicit parameterless constructor

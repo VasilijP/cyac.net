@@ -471,6 +471,31 @@ public static class FlyControls
     /// (<c>g_damage_effect_hit_counts [0xF1E0]</c>).
     /// </summary>
     public const ControlEnum DamageReport = ControlEnum.APP_BASE + 122;
+
+    /// <summary>
+    /// <b><c>+</c></b> / <b><c>=</c></b> / keypad <b><c>+</c></b>: ZOOM IN one step, in every view.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The original's <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c>
+    /// (<c>cmp word [0xD8A0],0x0C / jge / inc word [0xD8A0]</c>): <c>g_map_zoom_level [0xD8A0]</c> runs
+    /// 7..12 and the HUD prints <c>ZOOM:1</c>..<c>ZOOM:32</c> (<c>1 &lt;&lt; (level − 7)</c>).  The word is the
+    /// projector's shift (<c>image@0x016BF..0x016C6</c>), so each step doubles the focal length; the F9
+    /// map reads the same word (<c>image@0x1E480</c>).
+    /// </para>
+    /// <para>
+    /// The throttle is where the original has it, on <c>7</c> / <c>8</c> (<see cref="ThrottleDown"/> /
+    /// <see cref="ThrottleUp"/>).  DEVIATION: the zoom is presentation only here — the original's lock-on projects
+    /// through the same word, the port's keeps <c>ZOOM:1</c>.
+    /// </para>
+    /// </remarks>
+    public const ControlEnum ZoomIn = ControlEnum.APP_BASE + 123;
+
+    /// <summary>
+    /// <b><c>−</c></b> / keypad <b><c>−</c></b>: ZOOM OUT one step (<c>gauge_zoom_out_keyhandler
+    /// @image@0x0D8C4</c>: <c>cmp word [0xD8A0],7 / jle / dec word [0xD8A0]</c>). See <see cref="ZoomIn"/>.
+    /// </summary>
+    public const ControlEnum ZoomOut = ControlEnum.APP_BASE + 124;
 }
 
 /// <summary>
@@ -503,10 +528,16 @@ public sealed class FlyOptions : CommonOptions
         Bind(Key.Keypad3, FlyControls.StickBackRight);
         Bind(Key.Keypad5, FlyControls.StickCentre);
 
-        Bind(Key.Equal, FlyControls.ThrottleUp);
-        Bind(Key.KeypadAdd, FlyControls.ThrottleUp);
-        Bind(Key.Minus, FlyControls.ThrottleDown);
-        Bind(Key.KeypadSubtract, FlyControls.ThrottleDown);
+        // The ORIGINAL's layout: `8` / `7` are the throttle ±5 % (cockpit_key_dispatch
+        // @image@0x2A3FF) and `+` / `=` / keypad `+`, `−` / keypad `−` are the ZOOM
+        // (gauge_zoom_in/out_keyhandler @image@0x0D8B5 / @image@0x0D8C4).  A controls.json saved
+        // while `+` / `−` were the throttle is moved over once by Settings.ControlsStore.
+        Bind(Key.Number8, FlyControls.ThrottleUp);
+        Bind(Key.Number7, FlyControls.ThrottleDown);
+        Bind(Key.Equal, FlyControls.ZoomIn);
+        Bind(Key.KeypadAdd, FlyControls.ZoomIn);
+        Bind(Key.Minus, FlyControls.ZoomOut);
+        Bind(Key.KeypadSubtract, FlyControls.ZoomOut);
         Bind(Key.Number1, FlyControls.ThrottlePreset1 + 0);
         Bind(Key.Number2, FlyControls.ThrottlePreset1 + 1);
         Bind(Key.Number3, FlyControls.ThrottlePreset1 + 2);
@@ -563,9 +594,8 @@ public sealed class FlyOptions : CommonOptions
         Bind(Key.W, FlyControls.NavCycle);
 
         // The MAP's two port-added keys.  Its ZOOM keys are the original's own `+` / `−`
-        // (gauge_zoom_in/out_keyhandler @image@0x0D8B5 / @image@0x0D8C4), which are already bound
-        // above as the port's throttle: the rasterizer gives them to the map only while the map is
-        // the active view.
+        // (gauge_zoom_in/out_keyhandler @image@0x0D8B5 / @image@0x0D8C4), FlyControls.ZoomIn /
+        // ZoomOut above: one zoom for the 3-D view and the map, as in the original.
         Bind(Key.M, FlyControls.MapCentre);
         Bind(Key.N, FlyControls.MapFit);
 
@@ -1425,6 +1455,19 @@ public sealed class FlyOptions : CommonOptions
     [Option("fov", Default = CameraLens.DefaultHorizontalFovDegrees, HelpText = "Horizontal field of view in degrees (default = the original's own 102.68°, derived from its projector's 2^7-pixel focal length).")]
     public double Fov { get; set; }
 
+    /// <summary>
+    /// The view zoom the flight starts at, as the HUD prints it (<c>ZOOM:n</c>).
+    /// </summary>
+    /// <remarks>
+    /// The original's <c>g_map_zoom_level [0xD8A0]</c>, 7..12, is <c>7 + log2(n)</c>; it is the projector's
+    /// shift, so <c>n</c> multiplies the focal length <see cref="Fov"/> gives.  The original keeps the word
+    /// in <c>yeager.cfg</c> (shipped: 7; its no-file value is 8, <c>image@0x2D478</c>, the manual's
+    /// "default zoom level setting is 2") and caps it at 8 when a flight starts (<c>image@0x00AA4</c>); the
+    /// port keeps nothing between runs and starts where this says.
+    /// </remarks>
+    [Option("zoom", Default = 1, HelpText = "1|2|4|8|16|32 — the view zoom the flight starts at, as the HUD prints it (ZOOM:n). + and - step it in flight, in every view and on the map. The original's zoom: each step doubles the focal length the field of view gives.")]
+    public int Zoom { get; set; }
+
     /// <summary>Which view the frame is drawn from.</summary>
     [Option("view", Default = "cockpit", HelpText = "Which of the original's eighteen view keys to start in: cockpit|back|left|right|up|down (F1..F6), chase|extback|extright|extleft|below|above (Shift-F1..F6), planetotarget (F7), targettoplane (F8), flyby (F10), targetcockpit (Shift-F7), exttarget (Shift-F8), circling (Shift-F9), missile (Shift-F10). F9 (map) is out of scope.")]
     public string? View { get; set; }
@@ -1607,7 +1650,7 @@ public sealed class FlyOptions : CommonOptions
     public string? Map { get; set; }
 
     /// <summary>The map's zoom: the original's levels 7..12, or the port's fit.</summary>
-    [Option("map-zoom", Default = "fit", HelpText = "fit|7..12 — the map's zoom. 7..12 are the original's own g_map_zoom_level [0xD8A0] steps (the HUD prints ZOOM:1..ZOOM:32); note the shipped clamp at image@0x1E48A makes 7/8 and 11/12 the same map scale. 'fit' is a PORT ADDITION that frames the mission's objects. + and - step it while the map is up; m centres on the player, n re-fits.")]
+    [Option("map-zoom", Default = "fit", HelpText = "fit|7..12 — the map's zoom. 7..12 are the original's own g_map_zoom_level [0xD8A0] steps (the HUD prints ZOOM:1..ZOOM:32); note the shipped clamp at image@0x1E48A makes 7/8 and 11/12 the same map scale. 'fit' is a PORT ADDITION that frames the mission's objects. The level is the view's zoom too (one word in the original): a number here also starts the 3-D view at that level, over --zoom. + and - step it; on the map, m centres on the player and n re-fits.")]
     public string? MapZoom { get; set; }
 
     /// <summary>How much of the theatre the map draws.</summary>

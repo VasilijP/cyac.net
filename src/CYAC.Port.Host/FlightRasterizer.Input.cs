@@ -198,27 +198,4 @@ public sealed partial class FlightRasterizer
         }
     }
 
-    /// <summary>
-    /// The cockpit keys of a frame whose <c>+</c> / <c>−</c> press belonged to the MAP.
-    /// </summary>
-    /// <param name="keys">The frame's cooked cockpit keys.</param>
-    /// <remarks>
-    /// In the ORIGINAL <c>+</c> and <c>−</c> are not throttle keys at all — the throttle is
-    /// <c>7</c> / <c>8</c> and the five presets (<c>cockpit_key_dispatch @image@0x2A3FF</c>), and
-    /// <c>+</c> / <c>−</c> reach <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c>.  The port binds them
-    /// to the throttle as a convenience; while the map is up they mean what they mean in the original.
-    /// </remarks>
-    private static List<int> WithoutThrottleKeys(IReadOnlyList<int> keys)
-    {
-        List<int> kept = new List<int>(keys.Count);
-        foreach (int key in keys)
-        {
-            if (key != CockpitKeys.ThrottleUpKey && key != CockpitKeys.ThrottleDownKey)
-            {
-                kept.Add(key);
-            }
-        }
-
-        return kept;
-    }
 }

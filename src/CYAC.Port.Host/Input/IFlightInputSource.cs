@@ -44,12 +44,12 @@ namespace CYAC.Port.Host.Input;
 /// <c>image@0x0127D</c>), −1 for <b>Shift+W</b> (<c>nav_slot_cycle_prev @image@0x08D8A</c>, <c>image@0x0128C</c>), 0
 /// for neither.
 /// </param>
-/// <param name="MapZoomStep">
+/// <param name="ZoomStep">
 /// +1 when the ZOOM-IN key's press edge landed this frame, −1 for ZOOM-OUT, 0 for neither. The keys are the
 /// original's own: <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c> is reached from <c>+</c> / <c>=</c> /
-/// keypad-<c>+</c> and <c>gauge_zoom_out_keyhandler @image@0x0D8C4</c> from <c>−</c> / <c>_</c> / keypad-<c>−</c>
-/// They are the same physical keys the port's throttle uses, so the rasterizer honours the zoom only while the MAP
-/// is the active view and lets them be the throttle everywhere else.
+/// keypad-<c>+</c> and <c>gauge_zoom_out_keyhandler @image@0x0D8C4</c> from <c>−</c> / <c>_</c> / keypad-<c>−</c>.
+/// The step moves the ONE zoom level the 3-D view, the HUD readout and the map share; the controls are
+/// <c>FlyControls.ZoomIn</c> / <c>ZoomOut</c>.
 /// </param>
 /// <param name="MapCentre">
 /// PORT ADDITION — centre the map on the player.  The original's map is always centred on him, so it needs no
@@ -137,8 +137,8 @@ namespace CYAC.Port.Host.Input;
 /// <param name="WindowZoomStep">
 /// The MAP WINDOW's zoom keys, <c>.</c> and <c>,</c>: <c>−1</c> steps the shared pixel-obj scale shift
 /// <c>g_stipple_scale_shift [0x3234]</c> DOWN (zoom in, <c>image@0x012B2</c>), <c>+1</c> steps it up (zoom out,
-/// <c>image@0x012C7</c>).  Distinct from <see cref="FlightInputFrame.MapZoomStep"/>, which is the port-added zoom
-/// for the F9 FULL-SCREEN map — the two are different subsystems in the original and neither key touches the other.
+/// <c>image@0x012C7</c>).  Distinct from <see cref="FlightInputFrame.ZoomStep"/>, the view's and the F9 FULL-SCREEN
+/// map's zoom — the two are different subsystems in the original and neither key touches the other.
 /// </param>
 /// <param name="DebugKeys">
 /// The RENDER SCRUTINY key edges this frame, in order (<see cref="DebugKey"/>): F12 / P photograph, K flips the
@@ -179,7 +179,7 @@ public readonly record struct FlightInputFrame(
     bool ToggleCockpit = false,
     bool ToggleFlightInfo = false,
     int NavStep = 0,
-    int MapZoomStep = 0,
+    int ZoomStep = 0,
     bool MapCentre = false,
     bool MapFit = false,
     bool RestartNow = false,

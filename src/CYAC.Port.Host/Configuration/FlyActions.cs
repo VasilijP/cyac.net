@@ -132,6 +132,9 @@ public static class FlyActions
 
         list.AddRange(
         [
+            Button(FlyControls.ZoomIn, "Zoom in (view and map)", Views),
+            Button(FlyControls.ZoomOut, "Zoom out (view and map)", Views),
+
             // ---- Combat ----
             Button(FlyControls.Fire, "Fire (trigger)", Combat),
             Button(FlyControls.WeaponNext, "Next weapon", Combat),

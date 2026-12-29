@@ -33,6 +33,10 @@ public sealed class SessionInputRecorder : IMissionInputTap
     private bool? _trigger;
     private bool _anyFloat;
     private int? _view;
+    private int _zoom = UnzoomedLevel;
+
+    /// <summary>The zoom level a sortie starts at when nothing says otherwise, and the one no event is written for: 7, <c>ZOOM:1</c>.</summary>
+    public const int UnzoomedLevel = 7;
 
     /// <summary>The step the next event is stamped with (kept by the host).</summary>
     public uint Step { get; set; }
@@ -128,6 +132,24 @@ public sealed class SessionInputRecorder : IMissionInputTap
         Add(new ViewInputEvent(Step, NextSlot(), view));
     }
 
+    /// <summary>
+    /// The zoom level the pilot is looking at, taken by the host beside <see cref="OnView"/>
+    /// (<see cref="ZoomInputEvent"/>).  Written only when it differs from the last one written, and the
+    /// recording starts at <see cref="UnzoomedLevel"/>: a sortie flown without the zoom writes none.
+    /// PRESENTATION ONLY: nothing reads it back into the simulation.
+    /// </summary>
+    /// <param name="level">The zoom level, 7..12.</param>
+    public void OnZoom(int level)
+    {
+        if (Stopped || _zoom == level)
+        {
+            return;
+        }
+
+        _zoom = level;
+        Add(new ZoomInputEvent(Step, NextSlot(), level));
+    }
+
     /// <summary>Records a checkpoint at the top of step <paramref name="step"/>.</summary>
     /// <param name="step">The step.</param>
     /// <param name="clock">The clock's state.</param>
@@ -164,7 +186,10 @@ public sealed class SessionInputRecorder : IMissionInputTap
         return new SessionRecordingSnapshot(
             header with
             {
-                FormatVersion = InputLogHeader.SessionRecordingFormatVersion,
+                // Version 4 only when the pilot zoomed (InputLogHeader.ZoomRecordingFormatVersion).
+                FormatVersion = Array.Exists(events, e => e is ZoomInputEvent)
+                    ? InputLogHeader.ZoomRecordingFormatVersion
+                    : InputLogHeader.SessionRecordingFormatVersion,
                 InitialKernel = InitialKernel == ActiveKernel.Classic ? null : InitialKernel,
                 FloatKernel = _anyFloat ? FloatKernelEra.Current : null,
                 CombatKernel = CombatKernelEra.Current,

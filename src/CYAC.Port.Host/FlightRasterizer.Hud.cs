@@ -137,11 +137,10 @@ public sealed partial class FlightRasterizer
             HeadingBam: view.Heading.Units,
             StatusFlags: view.StatusFlags,
             LandingReady: LandingReady(view),
-            // The HUD's own "ZOOM:n" widget reads g_map_zoom_level [0xD8A0], the very word the
-            // map's + / − keys move (gauge_dial_zoom_draw @image@0x0D85C prints 1 << ([0xD8A0] −
-            // 7)).  So the widget follows the map, exactly as it does in the original — the port's
-            // FIT, which the original has no level for, keeps the default.
-            ZoomLevel: _mapOptions.ZoomLevel > 0 ? _mapOptions.ZoomLevel : DefaultZoomLevel,
+            // The HUD's own "ZOOM:n" widget reads g_map_zoom_level [0xD8A0], the very word the + / − keys
+            // move (gauge_dial_zoom_draw @image@0x0D85C prints 1 << ([0xD8A0] − 7)). It is the level the
+            // frame is DRAWN at.
+            ZoomLevel: _zoomLevel,
             TimeCompressionShift: _session.Clock.CompressionShift,
             WeaponName: readout.PaddedName,
             WeaponRounds: rounds,

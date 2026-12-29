@@ -243,6 +243,8 @@ public sealed class ControlInputSource : IFlightInputSource
         30 => FlyControls.ThrottlePreset1 + 3,          // 4
         31 => FlyControls.ThrottlePreset1 + 4,          // 5
         32 => FlyControls.Afterburner,                  // 6
+        33 => FlyControls.ThrottleDown,                 // 7 the original's throttle −5 %
+        34 => FlyControls.ThrottleUp,                   // 8 the original's throttle +5 %
         _ => FlyControls.MenuTypeAheadFirst + index,
     };
 
@@ -334,7 +336,6 @@ public sealed class ControlInputSource : IFlightInputSource
         _pressed.Clear();
         _edges.Clear();
         _overlayToggles.Clear();
-        int mapZoomStep = 0;
         foreach ((ControlEnum control, int key) in CockpitBindings)
         {
             bool active = Active(control);
@@ -361,19 +362,7 @@ public sealed class ControlInputSource : IFlightInputSource
                     _pressed.Add(key);
                     _edges[control] = true;
 
-                    // The same edge is the MAP's zoom key: `+` / `=` reach gauge_zoom_in_keyhandler
-                    // @image@0x0D8B5 and `−` / `_` gauge_zoom_out_keyhandler @image@0x0D8C4 in the
-                    // original, where they are not throttle keys at all (the throttle is 7/8 and
-                    // 1..5).  The rasterizer decides which meaning the frame gets, by whether the
-                    // map is up.
-                    if (control == FlyControls.ThrottleUp)
-                    {
-                        mapZoomStep = 1;
-                    }
-                    else if (control == FlyControls.ThrottleDown)
-                    {
-                        mapZoomStep = -1;
-                    }
+                    // The zoom has its own controls, read as edges below (zoomStep).
                 }
 
                 _releasedRun[control] = 0;
@@ -478,6 +467,19 @@ public sealed class ControlInputSource : IFlightInputSource
         bool flightInfoToggle = Edged(FlyControls.FlightInfoToggle);
         bool mapCentre = Edged(FlyControls.MapCentre);
         bool mapFit = Edged(FlyControls.MapFit);
+
+        // The ZOOM, the original's own `+` / `−` in every view: one step per press edge
+        // (gauge_zoom_in_keyhandler @image@0x0D8B5 / gauge_zoom_out_keyhandler @image@0x0D8C4 run
+        // once per cooked key; the 7..12 clamps live in the rasterizer).
+        int zoomStep = 0;
+        if (Edged(FlyControls.ZoomIn))
+        {
+            zoomStep = 1;
+        }
+        else if (Edged(FlyControls.ZoomOut))
+        {
+            zoomStep = -1;
+        }
 
         // The MAP WINDOW's zoom, the original's own two keys: `.` steps the shared pixel-obj
         // scale shift down (zoom IN, image@0x012B2) and `,` steps it up (zoom OUT,
@@ -635,7 +637,7 @@ public sealed class ControlInputSource : IFlightInputSource
         return new FlightInputFrame(
             held, _pressed, requested, toggle, Active(FlyControls.Fire), _combat, weaponStep,
             Respawn: false, ejectEdge, cockpitToggle,
-            flightInfoToggle, navStep, mapZoomStep,
+            flightInfoToggle, navStep, zoomStep,
             mapCentre, mapFit, RestartNow: false, _menuKeys, TypeAhead(), _frontEndKeys,
             mouseDx, mouseDy, LeftMouseButton(), MouseWarp: null,
             OverlayToggles: _overlayToggles, RadarToggle: radarEdge, PhysicsToggle: physicsEdge,

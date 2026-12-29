@@ -721,12 +721,6 @@ public sealed partial class FlightRasterizer
     private NavWaypointPlacement? NavWaypoint() => _session.Mission?.Nav.Current;
 
     /// <summary>
-    /// <c>g_camera_zoom_level [0xD8A0]</c>'s shipped value — the ZOOM readout's <c>1 &lt;&lt; (n − 7)</c>
-    /// is <c>2</c> in every in-flight screenshot, so the port starts there and has no zoom key yet.
-    /// </summary>
-    private const int DefaultZoomLevel = 8;
-
-    /// <summary>
     /// The NAV key ladder is bound, so the index is the register's own live value; see
     /// <see cref="CurrentNavSlot"/>.
     /// </summary>

@@ -1,5 +1,6 @@
 using CYAC.Port.Host.Configuration;
 using mode13hx.Input;
+using mode13hx.Model;
 
 namespace CYAC.Port.Host.Settings;
 
@@ -82,8 +83,86 @@ public sealed class ControlsStore
     public static ControlsStore Open(string path, FlyOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return new ControlsStore(path, InputMap.Load(path, Defaults(options)));
+        ControlsStore store = new ControlsStore(path, InputMap.Load(path, Defaults(options)));
+        if (PredatesZoomControls(path) && MoveZoomKeysOffTheThrottle(store.Map))
+        {
+            store.MarkChanged();   // written at the next save, after which the file names the zoom actions
+            Console.WriteLine(
+                $"controls: {path} was saved before the view zoom had keys; + and - zoom now, and the throttle "
+                    + "moved to 7 and 8 (rebind either in the Controls dialog)");
+        }
+
+        return store;
     }
+
+    /// <summary>
+    /// Whether a <c>controls.json</c> exists that was written before <see cref="FlyControls.ZoomIn"/> /
+    /// <see cref="FlyControls.ZoomOut"/> were actions: a saved file lists every action the map had (an
+    /// unbound one as an empty list), so a file that names neither is older.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    internal static bool PredatesZoomControls(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)
+                || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is not System.Text.Json.Nodes.JsonObject root
+                || root["bindings"] is not System.Text.Json.Nodes.JsonObject bindings)
+            {
+                return false;
+            }
+
+            return !bindings.ContainsKey(ActionKey(FlyControls.ZoomIn)) && !bindings.ContainsKey(ActionKey(FlyControls.ZoomOut));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;   // unreadable: InputMap.Load already fell back to the defaults
+        }
+    }
+
+    /// <summary>
+    /// Takes a map loaded from an older file to the original's layout: the keys that are the zoom's defaults
+    /// now (<c>+</c> / <c>=</c> / keypad <c>+</c>, <c>−</c> / keypad <c>−</c>) come off the throttle, where
+    /// such a file still has them, and the throttle gets its own defaults (<c>8</c> / <c>7</c>) where nothing
+    /// else in the file uses them.
+    /// </summary>
+    /// <param name="map">The loaded map.</param>
+    /// <returns>Whether a binding changed.</returns>
+    /// <remarks>
+    /// Without it the file's throttle bindings and the new zoom defaults would both hold <c>+</c> and
+    /// <c>−</c>, and one press would do both.  A player who had already moved the throttle elsewhere loses
+    /// nothing: only the zoom's own default keys are taken off it.
+    /// </remarks>
+    internal static bool MoveZoomKeysOffTheThrottle(InputMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        bool changed = false;
+        foreach ((ControlEnum zoom, ControlEnum throttle) in new[]
+                 {
+                     (FlyControls.ZoomIn, FlyControls.ThrottleUp),
+                     (FlyControls.ZoomOut, FlyControls.ThrottleDown),
+                 })
+        {
+            foreach (InputSource source in map.DefaultsFor(zoom))
+            {
+                changed |= map.Unbind(throttle, source);
+            }
+
+            IReadOnlyList<InputSource> bound = map.SourcesFor(throttle);
+            foreach (InputSource source in map.DefaultsFor(throttle))
+            {
+                if (!bound.Contains(source) && !map.Conflicts(source).Any())
+                {
+                    changed |= map.Bind(throttle, source);
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    private static string ActionKey(ControlEnum action) =>
+        ((int)action).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Notes that a dialog changed the map (the dialogs' <c>Changed</c> event).</summary>
     public void MarkChanged() => Volatile.Write(ref _changed, 1);

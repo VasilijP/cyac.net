@@ -178,6 +178,29 @@ public static class MovieRenderer
     /// <summary>The profile copy the render actually reads, inside the output directory.</summary>
     public const string ProfileCopyName = "movie.settings.json";
 
+    /// <summary>
+    /// The zoom level in effect once <paramref name="stepsRun"/> steps have run: the last recorded
+    /// change stamped at or before it, or <c>ZOOM:1</c> (7) before the first — the rule
+    /// <c>SessionReplayer.TakeZoomChange</c> follows step by step, for a movie that may seek.
+    /// </summary>
+    /// <param name="zooms">The log's zoom events, in step order (<see cref="InputLog.Zooms"/>).</param>
+    /// <param name="stepsRun">The session's step count.</param>
+    internal static int ZoomLevelAt(IReadOnlyList<ZoomInputEvent> zooms, long stepsRun)
+    {
+        int level = Core.Sim.Recording.SessionInputRecorder.UnzoomedLevel;
+        foreach (ZoomInputEvent zoom in zooms)
+        {
+            if (zoom.Step > stepsRun)
+            {
+                break;
+            }
+
+            level = zoom.Level;
+        }
+
+        return level;
+    }
+
     /// <summary>Renders a replay.</summary>
     /// <param name="request">What to render.</param>
     /// <param name="options">The parsed command line (mutated: the profile and the log are applied to it).</param>
@@ -447,6 +470,12 @@ public static class MovieRenderer
             rasterizer.BlinkOnSteps = true;
             ViewCamera trackRig = new ViewCamera { DistanceWorldUnits = options.ChaseDistance, ElevationDegrees = options.ChaseElevation };
             CameraTrackSample current = track.Sample(clock.FromSeconds);
+
+            // The pilot's own ZOOM goes with the pilot's own views: when the camera is the recorded one (no
+            // track file, no preset, no held --view) every frame is drawn at the level the log holds for its
+            // step.  Any other camera keeps the level the options start at (--zoom).
+            IReadOnlyList<ZoomInputEvent>? recordedZooms =
+                log is not null && request is { CameraTrackPath: null, CameraPreset: null, HoldView: false } ? log.Zooms() : null;
             rasterizer.CameraSource = frame => current.RigOnlyView is not null ? null : CameraTrack.Pose(in current, in frame, trackRig);
             HeadlessRunner runner = new HeadlessRunner(options, rasterizer);
 
@@ -490,6 +519,11 @@ public static class MovieRenderer
 
                     current = track.Sample(t);
                     rasterizer.SelectView(current.GateView);
+                    if (recordedZooms is not null)
+                    {
+                        rasterizer.SetZoomLevel(ZoomLevelAt(recordedZooms, session.StepsRun));
+                    }
+
                     long index = k;
                     runner.RenderFrameTo(clock.FramePeriodSimSeconds, (pixels, width, height, stride) => sink.Write(index, pixels, width, height, stride));
                     frameCameras.Add(rasterizer.LastCamera);

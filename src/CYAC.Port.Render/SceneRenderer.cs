@@ -276,6 +276,20 @@ public readonly record struct SceneRenderOptions(
     public const double DefaultLodHysteresis = 0.06;
 
     /// <summary>
+    /// The view's zoom level, the original's <c>g_map_zoom_level [0xD8A0]</c> (7..12; 0 or 7 = no zoom).  The
+    /// LENS already carries the magnification; this is for the one other reader the renderer has, the LOD
+    /// cascade under <see cref="LodPolicy.Classic"/>.
+    /// </summary>
+    /// <remarks>
+    /// <c>mesh_visibility_lod_select @image@0x16C83..0x16C95</c>: <c>mov cx,[0xE836] / sub cx,8 / jle</c>,
+    /// then — only when the Manhattan distance's high word is not past the class's outermost threshold
+    /// (<c>cmp [bx+0x0E],dx / jl</c>) — <c>shr dx,cl</c>.  So from <c>ZOOM:4</c> up a visible object is
+    /// ranked as if it were <c>2^(level − 8)</c> times nearer and draws a denser LOD; the draw distance
+    /// itself does not grow.  <see cref="LodPolicy.Max"/> draws the densest LOD anyway.
+    /// </remarks>
+    public int ZoomLevel { get; init; }
+
+    /// <summary>
     /// How near an instance has to be for the renderer to stop taking whole-instance visibility
     /// decisions about it: <b>20,000 world units</b>.
     /// </summary>
@@ -2582,8 +2596,19 @@ public sealed class SceneRenderer : IDisposable
 
         double hysteresis = options.LodHysteresis;
         bool classic = options.ClassicCull;
-        int Select(double distance) =>
-            classic ? mesh.SelectLod(distance) : mesh.SelectLodUncapped(distance);
+
+        // The zoom's LOD term (SceneRenderOptions.ZoomLevel): past ZOOM:2, an object inside its
+        // class's outermost threshold is ranked 2^(level − 8) times nearer.
+        int zoomShift = Math.Max(0, options.ZoomLevel - 8);
+        int Select(double distance)
+        {
+            if (zoomShift > 0 && distance <= mesh.CullDistanceWorldUnits)
+            {
+                distance /= 1 << zoomShift;
+            }
+
+            return classic ? mesh.SelectLod(distance) : mesh.SelectLodUncapped(distance);
+        }
 
         int want = Select(manhattan);
         if (hysteresis <= 0)

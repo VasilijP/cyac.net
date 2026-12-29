@@ -109,7 +109,7 @@ public static class OptionGroups
         "classic-cull", "alpha", "edges", "lod", "cloud-tiles", "ground-balls",
         "ground-ball-tiles", "hard-effects", "smoke-growth", "smoke-size", "smoke-trail",
         "smoke-life", "smoke-ramp", "smoke-fade", "wreck-smoke", "wreck-smoke-interval",
-        "wreck-smoke-color", "wreck-smoke-size", "nav-readout", "map-zoom", "map-scenery",
+        "wreck-smoke-color", "wreck-smoke-size", "nav-readout", "zoom", "map-zoom", "map-scenery",
         "map-units", "map-rings", "map-blink", "map-labels", "map-hud", "smoke-density", "smoke-profile", "smoke-render", "smoke-resolution", "chimneys", "chimney-interval", "chimney-radius",
         "seam-mask", "backface-cull", "wireframe", "wire-color", "wire-width", "weld",
         "face-colors", "face-color-seed", "bitmap-explosions", "no-effect-debris",

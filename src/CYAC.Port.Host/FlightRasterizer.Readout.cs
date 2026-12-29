@@ -94,7 +94,7 @@ public sealed partial class FlightRasterizer
             {
                 dump = Path.Combine(_shotDirectory, basename + ".scene.json");
                 SceneDumpDocument document = SceneDumpDocument.Capture(
-                    _snapshot, in _lastCamera, _lens, _colors, _palette, _sceneOptions,
+                    _snapshot, in _lastCamera, _lens, _colors, _palette, FrameSceneOptions,
                     buffer.Width, buffer.Height, worldRows, _conditioning);
                 document.Mission = CurrentMissionKey ?? _session.AircraftBasename;
                 document.Aircraft = _session.AircraftBasename;
@@ -130,7 +130,7 @@ public sealed partial class FlightRasterizer
         }
 
         SceneDumpDocument document = SceneDumpDocument.Capture(
-            _snapshot, in _lastCamera, _lens, _colors, _palette, _sceneOptions,
+            _snapshot, in _lastCamera, _lens, _colors, _palette, FrameSceneOptions,
             _frameWidth, _frameHeight, _worldRows, _conditioning);
         document.Mission = CurrentMissionKey ?? _session.AircraftBasename;
         document.Aircraft = _session.AircraftBasename;

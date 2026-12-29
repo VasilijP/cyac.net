@@ -264,6 +264,13 @@ public static class InputLogCodec
             Device = InputDevice.View.ToString(),
             Value = view.View,
         },
+        ZoomInputEvent zoom => new InputEventDto
+        {
+            Step = zoom.Step,
+            Slot = zoom.Slot,
+            Device = InputDevice.Zoom.ToString(),
+            Value = zoom.Level,
+        },
         _ => throw new InvalidDataException($"unknown input event type {e.GetType().Name}"),
     };
 
@@ -500,6 +507,10 @@ public static class InputLogCodec
                 dto.Step,
                 dto.Slot,
                 dto.Value ?? throw new InvalidDataException($"View event at step {dto.Step} has no value.")),
+            InputDevice.Zoom => new ZoomInputEvent(
+                dto.Step,
+                dto.Slot,
+                dto.Value ?? throw new InvalidDataException($"Zoom event at step {dto.Step} has no value.")),
             _ => throw new InvalidDataException($"unknown input device \"{dto.Device}\""),
         };
     }

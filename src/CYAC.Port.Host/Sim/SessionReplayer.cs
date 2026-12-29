@@ -33,8 +33,10 @@ public sealed class SessionReplayer : ISessionPlayback
     private readonly Dictionary<uint, InputLogCheckpoint> _checkpoints;
     private readonly IReadOnlyList<(uint FromStep, ActiveKernel Kernel)> _segments;
     private readonly IReadOnlyList<ViewInputEvent> _views;
+    private readonly IReadOnlyList<ZoomInputEvent> _zooms;
     private int _next;
     private int _nextView;
+    private int _nextZoom;
     private bool _trigger;
 
     /// <summary>Creates a replayer over a session log.</summary>
@@ -49,6 +51,7 @@ public sealed class SessionReplayer : ISessionPlayback
         _checkpoints = log.Checkpoints.GroupBy(c => c.Step).ToDictionary(g => g.Key, g => g.First());
         _segments = log.KernelSegments();
         _views = log.Views();
+        _zooms = log.Zooms();
         StepCount = log.Header.StepCount
                     ?? Math.Max(
                         (log.LastEventStep ?? 0) + 1,
@@ -232,6 +235,24 @@ public sealed class SessionReplayer : ISessionPlayback
         }
 
         return view;
+    }
+
+    /// <summary>
+    /// The recorded zoom level to switch to now that <paramref name="stepsRun"/> steps have run, or null when
+    /// no new <see cref="ZoomInputEvent"/> was passed — <see cref="TakeViewChange"/>'s rule, for the zoom.
+    /// Presentation only.
+    /// </summary>
+    /// <param name="stepsRun">The session's step count.</param>
+    /// <returns>The zoom level (7..12), or null.</returns>
+    public int? TakeZoomChange(uint stepsRun)
+    {
+        int? level = null;
+        for (; _nextZoom < _zooms.Count && _zooms[_nextZoom].Step <= stepsRun; _nextZoom++)
+        {
+            level = _zooms[_nextZoom].Level;
+        }
+
+        return level;
     }
 
     /// <summary>Checks the state hash at the top of <paramref name="step"/> against the log's checkpoint, if it has one.</summary>

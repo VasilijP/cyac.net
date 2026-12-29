@@ -55,6 +55,12 @@ public enum InputDevice
     /// the movie's default camera track and what <c>--watch</c> follows.
     /// </summary>
     View = 7,
+
+    /// <summary>
+    /// Not an input either: the ZOOM LEVEL the pilot was looking at from a step on
+    /// (<see cref="ZoomInputEvent"/>).  PRESENTATION ONLY, like <see cref="View"/>.
+    /// </summary>
+    Zoom = 8,
 }
 
 /// <summary>Which control a <see cref="ControlInputEvent"/> carries.</summary>
@@ -321,6 +327,30 @@ public sealed record ViewInputEvent(uint Step, int Slot, int View) : InputEvent(
 }
 
 /// <summary>
+/// The view zoom the pilot chose, from step <c>Step</c> on: the original's <c>g_map_zoom_level [0xD8A0]</c>,
+/// 7..12 (the HUD's <c>ZOOM:1</c>..<c>ZOOM:32</c>; stepped by <c>gauge_zoom_in_keyhandler @image@0x0D8B5</c> /
+/// <c>gauge_zoom_out_keyhandler @image@0x0D8C4</c>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// PRESENTATION ONLY in the port: the zoom changes the lens the frame is drawn through and nothing in the
+/// simulation (the lock-on keeps <c>ZOOM:1</c> — a labelled deviation from the original, whose lock-on
+/// projects through the same word), so the replayer skips this event and a recorded sortie steps
+/// identically with or without it.  Written when the level CHANGES; a log with none was flown at 7
+/// throughout.
+/// </para>
+/// <para>JSON: <c>{"device":"Zoom","value":9}</c> — the level as a decimal number.</para>
+/// </remarks>
+/// <param name="Step">The first step drawn at this level (the host's step count when the key was taken).</param>
+/// <param name="Slot">Ordering within the step.</param>
+/// <param name="Level">The zoom level, 7..12.</param>
+public sealed record ZoomInputEvent(uint Step, int Slot, int Level) : InputEvent(Step, Slot)
+{
+    /// <inheritdoc/>
+    public override InputDevice Device => InputDevice.Zoom;
+}
+
+/// <summary>
 /// A replay checkpoint: everything needed to resume the kernel at a step, plus a hash of the
 /// simulation's INT-only state so a divergence is localised to a step range.
 /// </summary>
@@ -360,8 +390,19 @@ public sealed record InputLogHeader
     /// </remarks>
     public const int SessionRecordingFormatVersion = 3;
 
+    /// <summary>
+    /// The version a live-session recording is stamped with when the pilot ZOOMED in it: 4, the
+    /// presentation-only <see cref="ZoomInputEvent"/> joined the event kinds.
+    /// </summary>
+    /// <remarks>
+    /// Stamped only on a recording that holds such an event, because a version-3 reader refuses the
+    /// unknown device: a sortie flown without touching the zoom is still a version-3 file, byte for
+    /// byte what it was, and an older build reads it.
+    /// </remarks>
+    public const int ZoomRecordingFormatVersion = 4;
+
     /// <summary>The highest format version this build reads.</summary>
-    public const int MaximumFormatVersion = SessionRecordingFormatVersion;
+    public const int MaximumFormatVersion = ZoomRecordingFormatVersion;
 
     /// <summary>The determinism era of record — the profile id the <c>det_v1</c> exes are stamped with.</summary>
     public const string DetV1Era = Flight.KernelEra.DetV1;
@@ -709,6 +750,12 @@ public sealed class InputLog
     /// them.  Presentation only.
     /// </summary>
     public IReadOnlyList<ViewInputEvent> Views() => [.. _events.OfType<ViewInputEvent>()];
+
+    /// <summary>
+    /// The recorded ZOOM changes (<see cref="ZoomInputEvent"/>), in step order; empty for a sortie flown
+    /// at <c>ZOOM:1</c> throughout and for a log that predates them.  Presentation only.
+    /// </summary>
+    public IReadOnlyList<ZoomInputEvent> Zooms() => [.. _events.OfType<ZoomInputEvent>()];
 
     /// <summary>The events a given step applies, in slot order.</summary>
     /// <param name="step">The step ordinal.</param>
