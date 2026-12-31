@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CYAC.Formats.Mac;
 using CYAC.Port.Core.Data;
 using CYAC.Port.Core.Markings;
 using CYAC.Port.Core.Model.Aircraft;
@@ -152,6 +153,11 @@ public static class TreeLoader
                     _ = IndexedPng.Load(tree.Resolve(cockpit.CanopyPixels ?? throw new InvalidDataException($"{path} names no canopy pixels")));
                     _ = IndexedPng.Load(tree.Resolve(cockpit.PanelPixels ?? throw new InvalidDataException($"{path} names no panel pixels")));
                 });
+            }
+
+            foreach (int soundId in tree.MacSoundIds)
+            {
+                reader.One("mac sounds", $"{DataTree.MacSoundFolder}/snd_{soundId}.bin", () => _ = MacSound.Parse(tree.MacSound(soundId)));
             }
 
             reader.Folder("palettes", "palettes", path => _ = tree.Palette(Stem(path)));

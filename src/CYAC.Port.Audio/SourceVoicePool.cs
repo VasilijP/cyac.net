@@ -74,6 +74,12 @@ public sealed class SourceVoicePool : IStereoAudioSource
     /// <summary>The player's own voice — placed here, but toned by <see cref="ContinuousChannels"/>.</summary>
     public SourceVoice PlayerVoice => _player;
 
+    /// <summary>
+    /// The Mac sound bank other aircraft's voices play from; null for the FM generator.  Set it while the pool holds no
+    /// voices (<see cref="Reset"/> first): voices created afterwards take it.
+    /// </summary>
+    public IReadOnlyDictionary<int, SampleSound>? Bank { get; set; }
+
     /// <summary>The live non-player voices.</summary>
     public IReadOnlyList<SourceVoice> Voices => _voices;
 
@@ -219,11 +225,12 @@ public sealed class SourceVoicePool : IStereoAudioSource
                     voice = _spare[^1];
                     _spare.RemoveAt(_spare.Count - 1);
                     voice.Reassign(state.Id);
+                    voice.Bank = Bank;
                     Reuses++;
                 }
                 else
                 {
-                    voice = new SourceVoice(_driver, state.Id);
+                    voice = new SourceVoice(_driver, state.Id) { Bank = Bank };
                     Allocations++;
                 }
 

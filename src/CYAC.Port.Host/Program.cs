@@ -1991,7 +1991,9 @@ public static class Program
             outputKind: outputKind,
             streamWav: streamWav,
             music: frontEnd && !string.Equals(options.Music?.Trim(), "off", StringComparison.OrdinalIgnoreCase),
-            speech: frontEnd);
+            speech: frontEnd,
+            soundEdition: options.SoundEdition ?? MacSoundBank.Dos,
+            titleMusic: options.TitleMusic ?? MacSoundBank.Dos);
     }
 
     /// <summary>
@@ -2020,19 +2022,32 @@ public static class Program
             return 1;
         }
 
-        double seconds = options.MusicSeconds > 0 ? options.MusicSeconds : player.LoopSeconds + 10;
+        SampleMusicPlayer? macTune = MacSoundBank.IsMac(options.TitleMusic)
+            && MacSoundBank.LoadTitleMusic(tree, Console.Out) is { } tune
+                ? new SampleMusicPlayer(tune)
+                : null;
+        IAudioSource source = macTune is not null ? macTune : player;
+        double seconds = options.MusicSeconds > 0 ? options.MusicSeconds : macTune is not null ? macTune.LoopSeconds + 10 : player.LoopSeconds + 10;
         int frames = (int)Math.Ceiling(seconds * AudioFormat.SampleRate);
         double volume = Math.Clamp(options.SoundVolume, 0, 1);
         float[] stereo = new float[frames * AudioFormat.Channels];
         long nonFinite = 0, clipped = 0, loopSample = -1;
         double sumSquares = 0;
         double clip = short.MaxValue / AudioFormat.Int16Scale;
-        player.Start();
+        if (macTune is not null)
+        {
+            macTune.Start();
+        }
+        else
+        {
+            player.Start();
+        }
+
         for (int i = 0; i < frames; i++)
         {
             int loopsBefore = player.Sequencer.Loops;
-            double value = player.RenderSample(i) * volume;
-            if (loopSample < 0 && player.Sequencer.Loops > loopsBefore)
+            double value = source.RenderSample(i) * volume;
+            if (macTune is null && loopSample < 0 && player.Sequencer.Loops > loopsBefore)
             {
                 loopSample = i;
             }
@@ -2056,6 +2071,15 @@ public static class Program
         string path = options.MusicWav!;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         WavWriter.Write(path, WavWriter.ToInt16(stereo));
+
+        if (macTune is not null)
+        {
+            output.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"music: Mac Intro (snd {CYAC.Formats.Mac.MacSound.IntroId}) → {path}; one pass {macTune.LoopSeconds:0.000} s, rendered {seconds:0.000} s, "
+                    + $"RMS {Math.Sqrt(sumSquares / Math.Max(1, frames)):0.0000}; {clipped:N0} clipped, {nonFinite:N0} non-finite sample(s)"));
+            return nonFinite == 0 && clipped == 0 ? 0 : 2;
+        }
 
         AdlSngSequencer sequencer = player.Sequencer;
         AdlMusicLayout layout = sequencer.Layout;
@@ -2355,6 +2379,7 @@ public static class Program
 
         // The "Cockpit art" row swaps the panel's art live through the same cache.
         rasterizer.CockpitArtFactory = LoadCockpitEdition;
+        rasterizer.InstalledCockpitEditions = CockpitAssets.AvailableEditions(tree, cockpitAircraft);
         if (options.CockpitArt?.Trim() is { Length: > 0 } requestedEdition)
         {
             rasterizer.ApplyCockpitEdition(requestedEdition);
@@ -2396,6 +2421,7 @@ public static class Program
         // The settings store now has a rasterizer to push its live values into.  It is done AFTER
         // the menu is attached so the two menu rows (opacity and scale) reach the controller, and
         // after everything else because the constructor already read `options`.
+        settings.Tree = tree;
         rasterizer.AttachSettings(settings);
         settings.Attach(rasterizer);
 

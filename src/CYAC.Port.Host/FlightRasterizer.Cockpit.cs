@@ -113,6 +113,9 @@ public sealed partial class FlightRasterizer
     /// </remarks>
     public Func<string, CockpitArt?>? CockpitArtFactory { get; set; }
 
+    /// <summary>The editions the tree carries for this aircraft, or null when unknown; the setting's cycle hides the others.</summary>
+    public IReadOnlyList<string>? InstalledCockpitEditions { get; set; }
+
     /// <summary>The edition last asked for (the setting's word).</summary>
     public string CockpitEdition { get; private set; } = CockpitArt.DosEdition;
 

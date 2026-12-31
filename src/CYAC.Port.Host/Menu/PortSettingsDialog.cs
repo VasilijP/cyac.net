@@ -653,7 +653,7 @@ public sealed class PortSettingsDialog
             return;
         }
 
-        _store.Set(setting, setting.Advance(_store.Value(setting), direction, acceleration));
+        _store.Set(setting, setting.Advance(_store.Value(setting), direction, acceleration, _store.Offering(setting)));
     }
 
     private void ResetRow()

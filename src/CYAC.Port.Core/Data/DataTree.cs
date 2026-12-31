@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using CYAC.Port.Core.Model.Flight;
@@ -508,6 +509,43 @@ public sealed class DataTree
         ArgumentNullException.ThrowIfNull(relativePath);
         return Cached($"mac-clut:{relativePath}", () => Read(relativePath, Json.MacColorTableDocumentDto));
     }
+
+    /// <summary>The folder of the Mac sound resources carried verbatim.</summary>
+    public const string MacSoundFolder = "mac/sounds/raw";
+
+    /// <summary>The Mac Intro decoded to WAV at convert time (needs ffmpeg then); absent otherwise.</summary>
+    public const string MacIntroWavPath = "mac/sounds/intro.wav";
+
+    /// <summary>The decoded Mac Intro WAV.</summary>
+    /// <exception cref="DataTreeNotFoundException">The tree has no such file.</exception>
+    public byte[] MacIntroWav() => Cached("mac-intro-wav", () => File.ReadAllBytes(Resolve(MacIntroWavPath)));
+
+    /// <summary>The ids of the Mac <c>snd </c> resources the tree carries, ascending; empty without the Mac sounds.</summary>
+    public IReadOnlyList<int> MacSoundIds => Cached(
+        "mac-sound-ids",
+        () =>
+        {
+            string directory = Info.Resolve(MacSoundFolder);
+            if (!Directory.Exists(directory))
+            {
+                return (IReadOnlyList<int>)[];
+            }
+
+            return (IReadOnlyList<int>)[
+                .. Directory.EnumerateFiles(directory, "snd_*.bin")
+                    .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)[4..], NumberStyles.None, CultureInfo.InvariantCulture, out int id) ? id : -1)
+                    .Where(id => id >= 0)
+                    .Order(),
+            ];
+        });
+
+    /// <summary>One Mac <c>snd </c> resource body, exactly as the original holds it.</summary>
+    /// <param name="id">The resource id.</param>
+    /// <exception cref="DataTreeNotFoundException">The tree has no such sound.</exception>
+    public byte[] MacSound(int id) =>
+        Cached(
+            $"mac-sound:{id}",
+            () => File.ReadAllBytes(Resolve(string.Create(CultureInfo.InvariantCulture, $"{MacSoundFolder}/snd_{id}.bin"))));
 
     // The larger the window, the earlier the class is listed; unknown folders go last.
     private static int ClassRank(string name) => name switch

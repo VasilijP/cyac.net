@@ -14,6 +14,9 @@ namespace CYAC.Port.Audio;
 /// </remarks>
 public static class SfxTone
 {
+    /// <summary>How many tone ids the driver has (0x00..0x21).</summary>
+    public const int Count = 0x22;
+
     /// <summary>0x00 — jet engine, normal (continuous channel A; cmd-04 updatable).</summary>
     public const int JetEngine = 0x00;
 

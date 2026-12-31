@@ -51,6 +51,26 @@ public sealed class Opl2Chip
 
     private static readonly int[] KeyScaleShift = [-1, 1, 2, 0];
 
+    /// <summary>
+    /// The key-scale-level attenuation, in dB, of an operator whose register <c>0x40</c> top two
+    /// bits are <paramref name="code"/>, at a given F-Number and block.
+    /// </summary>
+    /// <param name="code">Register <c>0x40</c> bits 6..7: 0 none, 1 half, 2 a quarter, 3 the whole ROM value.</param>
+    /// <param name="fnum">The F-Number; only its top four of ten bits matter.</param>
+    /// <param name="block">The block (octave), 0..7.</param>
+    /// <returns>Zero or more dB of attenuation.</returns>
+    internal static double KeyScaleAttenuationDb(int code, int fnum, int block)
+    {
+        int shift = KeyScaleShift[code & 3];
+        if (shift < 0)
+        {
+            return 0;
+        }
+
+        double ksl = KeyScaleDb[(fnum >> 6) & 0xF] - (6.0 * (7 - block));
+        return ksl > 0 ? ksl / (1 << shift) : 0;
+    }
+
     private readonly byte[] _reg = new byte[256];
     private readonly Operator[] _op = new Operator[0x16];
     private long _clock;          // output samples rendered (the LFO time base)
@@ -401,15 +421,7 @@ public sealed class Opl2Chip
 
         int r20 = _reg[0x20 + off], r40 = _reg[0x40 + off];
         double db = o.Envelope + ((r40 & 0x3F) * 0.75);
-        int shift = KeyScaleShift[r40 >> 6];
-        if (shift >= 0)
-        {
-            double ksl = KeyScaleDb[fnum >> 6] - (6.0 * (7 - block));
-            if (ksl > 0)
-            {
-                db += ksl / (1 << shift);
-            }
-        }
+        db += KeyScaleAttenuationDb(r40 >> 6, fnum, block);
 
         if ((r20 & 0x80) != 0)
         {

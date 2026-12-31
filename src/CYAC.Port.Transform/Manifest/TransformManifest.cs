@@ -157,6 +157,12 @@ public sealed class TransformManifest
     /// </summary>
     public IReadOnlyList<MacInputRecord> MacInputs { get; init; } = [];
 
+    /// <summary>
+    /// True when the Mac sounds were converted without an <c>ffmpeg</c> to decode the Intro, so that a later start
+    /// which finds one builds the tree again.  False after a decode that failed for any other reason.
+    /// </summary>
+    public bool MacIntroAwaitsFfmpeg { get; init; }
+
     /// <summary>Everything written into the tree.</summary>
     public required IReadOnlyList<ManifestOutput> Outputs { get; init; }
 
@@ -191,6 +197,7 @@ public sealed class TransformManifest
                 Verified = SourceVerified,
             },
             Families = [.. Families],
+            MacIntroAwaitsFfmpeg = MacIntroAwaitsFfmpeg ? true : null,
             Inputs =
             [
                 .. Inputs.Select(i =>
@@ -284,6 +291,7 @@ public sealed class TransformManifest
             DistributionId = dto.Distribution?.Id,
             DistributionDescription = dto.Distribution?.Description,
             Families = dto.Families ?? [],
+            MacIntroAwaitsFfmpeg = dto.MacIntroAwaitsFfmpeg ?? false,
             Inputs =
             [
                 .. (dto.Inputs ?? []).Select(i => new InputFile(

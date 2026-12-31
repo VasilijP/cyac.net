@@ -81,7 +81,7 @@ public static class OptionGroups
     /// <summary>The <see cref="OptionGroup.Sound"/> options, in the order <c>--help</c> prints them.</summary>
     private static readonly string[] SoundNames =
     [
-        "sound", "audio-output", "sound-volume", "music",
+        "sound", "audio-output", "sound-volume", "music", "title-music", "sound-edition",
     ];
 
     /// <summary>The <see cref="OptionGroup.Instruments"/> options, in the order <c>--help</c> prints them.</summary>

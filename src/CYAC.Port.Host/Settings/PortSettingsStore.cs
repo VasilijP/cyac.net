@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using CYAC.Port.Core.Data;
 using CYAC.Port.Core.Model.Mission;
 using CYAC.Port.Host.Configuration;
 using CYAC.Port.Host.FrontEnd;
@@ -45,6 +46,9 @@ public sealed class PortSettingsStore
     private readonly List<string> _warnings = [];
     private readonly FlyOptions _options;
     private FlightRasterizer? _host;
+
+    /// <summary>The data tree the rows' notes check for optional data (the Mac sounds); set by the host.</summary>
+    public DataTree? Tree { get; set; }
 
     private PortSettingsStore(string path, FlyOptions options)
     {
@@ -314,8 +318,18 @@ public sealed class PortSettingsStore
     {
         ArgumentNullException.ThrowIfNull(setting);
         return _host is { } host && setting.Annotate is { } annotate
-            && annotate(host, Value(setting)) is { Length: > 0 } note
+            && annotate(new SettingContext(host, Tree), Value(setting)) is { Length: > 0 } note
             ? note
+            : null;
+    }
+
+    /// <summary>The filter a choice row's Left/Right cycle uses (<see cref="PortSetting.Offered"/>), or null for none.</summary>
+    /// <param name="setting">The setting.</param>
+    public Func<string, bool>? Offering(PortSetting setting)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        return _host is { } host && setting.Offered is { } offered
+            ? word => offered(new SettingContext(host, Tree), word)
             : null;
     }
 
